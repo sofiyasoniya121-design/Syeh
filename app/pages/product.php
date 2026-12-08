@@ -1,0 +1,166 @@
+<?php
+require_once __DIR__ . '/../product-images.php';
+
+$slug = trim((string)($_GET['slug'] ?? ''));
+$id = (int)($_GET['id'] ?? 0);
+$product = null;
+$productError = '';
+try {
+    $pdo = db();
+    if ($slug) {
+        $stmt = $pdo->prepare("SELECT p.*,v.id AS seller_id,v.shop_name AS seller_name,v.store_open AS seller_open FROM products p INNER JOIN vendors v ON v.id=p.vendor_id WHERE p.slug=? AND p.status='approved' AND p.deleted_at IS NULL AND v.status='approved'");
+        $stmt->execute([$slug]);
+        $product = $stmt->fetch();
+    } elseif ($id) {
+        $stmt = $pdo->prepare("SELECT p.*,v.id AS seller_id,v.shop_name AS seller_name,v.store_open AS seller_open FROM products p INNER JOIN vendors v ON v.id=p.vendor_id WHERE p.id=? AND p.status='approved' AND p.deleted_at IS NULL AND v.status='approved'");
+        $stmt->execute([$id]);
+        $product = $stmt->fetch();
+    }
+    if ($product) {
+        try {
+            $viewStmt = $pdo->prepare('UPDATE products SET view_count=view_count+1 WHERE id=?');
+            $viewStmt->execute([(int)$product['id']]);
+        } catch (Throwable $e) {
+            error_log('Product view counter update failed: ' . $e->getMessage());
+        }
+    }
+} catch (Throwable $e) {
+    error_log('Product detail lookup failed: ' . $e->getMessage());
+    $productError = 'Product details are temporarily unavailable.';
+}
+if ($productError) {
+    echo '<section class="section"><div class="container"><p class="form-error" role="alert">' . esc($productError) . '</p></div></section>';
+    return;
+}
+if (!$product) { http_response_code(404); echo '<section class="section"><div class="container"><h1>Product not found</h1><a class="button primary" href="' . esc(app_url('shop')) . '">Back to shop</a></div></section>'; return; }
+$productImage = product_image_details($product);
+
+$reviewError = '';
+$reviewSuccess = (($_GET['review'] ?? '') === 'success') ? 'Your review was submitted for moderation.' : '';
+if (($_POST['action'] ?? '') === 'submit_review') {
+    require_csrf();
+    $reviewOrderId = filter_var($_POST['order_id'] ?? null, FILTER_VALIDATE_INT);
+    $rating = filter_var($_POST['rating'] ?? null, FILTER_VALIDATE_INT);
+    $reviewTitle = trim((string)($_POST['title'] ?? ''));
+    $reviewComment = trim((string)($_POST['comment'] ?? ''));
+    if (!$user || ($user['role'] ?? '') !== 'customer') {
+        $reviewError = 'Sign in with a customer account to review a purchased product.';
+    } elseif ($reviewOrderId === false || $reviewOrderId < 1 || $rating === false || $rating < 1 || $rating > 5 || $reviewTitle === '' || strlen($reviewTitle) > 200 || $reviewComment === '' || strlen($reviewComment) > 4000) {
+        $reviewError = 'Choose a delivered order, a 1–5 star rating, and a short title and review.';
+    } else {
+        try {
+            $pdo->beginTransaction();
+            $orderLock = $pdo->prepare('SELECT id FROM orders WHERE id=? AND user_id=? FOR UPDATE');
+            $orderLock->execute([$reviewOrderId, (int)$user['id']]);
+            if (!$orderLock->fetchColumn()) {
+                throw new RuntimeException('This order is not available in your account.');
+            }
+            $purchaseStmt = $pdo->prepare("SELECT s.id FROM order_shipments s INNER JOIN order_items oi ON oi.order_id=s.order_id AND oi.vendor_id=s.vendor_id WHERE s.order_id=? AND s.vendor_id=? AND s.status='delivered' AND oi.product_id=? LIMIT 1");
+            $purchaseStmt->execute([$reviewOrderId, (int)$product['seller_id'], (int)$product['id']]);
+            if (!$purchaseStmt->fetchColumn()) {
+                throw new RuntimeException('Reviews are available only for products in delivered orders.');
+            }
+            $existingStmt = $pdo->prepare('SELECT id FROM product_reviews WHERE product_id=? AND user_id=? AND order_id=? LIMIT 1 FOR UPDATE');
+            $existingStmt->execute([(int)$product['id'], (int)$user['id'], $reviewOrderId]);
+            $existingReviewId = $existingStmt->fetchColumn();
+            if ($existingReviewId) {
+                $saveReview = $pdo->prepare("UPDATE product_reviews SET rating=?,title=?,comment=?,verified_purchase=1,status='pending' WHERE id=? AND user_id=?");
+                $saveReview->execute([$rating, $reviewTitle, $reviewComment, (int)$existingReviewId, (int)$user['id']]);
+            } else {
+                $saveReview = $pdo->prepare("INSERT INTO product_reviews (product_id,user_id,order_id,rating,title,comment,verified_purchase,status) VALUES (?,?,?,?,?,?,1,'pending')");
+                $saveReview->execute([(int)$product['id'], (int)$user['id'], $reviewOrderId, $rating, $reviewTitle, $reviewComment]);
+            }
+            $ratingStmt = $pdo->prepare("SELECT COALESCE(AVG(rating),0),COUNT(*) FROM product_reviews WHERE product_id=? AND status='approved'");
+            $ratingStmt->execute([(int)$product['id']]);
+            [$ratingAverage, $ratingCount] = $ratingStmt->fetch(PDO::FETCH_NUM);
+            $productRatingUpdate = $pdo->prepare('UPDATE products SET rating_avg=?,review_count=? WHERE id=?');
+            $productRatingUpdate->execute([$ratingAverage, $ratingCount, (int)$product['id']]);
+            $pdo->commit();
+            audit_log('product_review_submitted', ['product_id' => (int)$product['id'], 'order_id' => $reviewOrderId]);
+            header('Location: ' . rtrim(app_url('product'), '/') . '/' . rawurlencode((string)$product['slug']) . '?review=success#reviews');
+            exit;
+        } catch (Throwable $e) {
+            if ($pdo && $pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            if ($e instanceof RuntimeException) {
+                $reviewError = $e->getMessage();
+            } else {
+                error_log('Product review submission failed: ' . $e->getMessage());
+                $reviewError = 'Your review could not be submitted. Please try again.';
+            }
+        }
+    }
+}
+
+$approvedReviews = [];
+$eligibleReviewOrders = [];
+try {
+    $reviewsStmt = $pdo->prepare("SELECT r.rating,r.title,r.comment,r.verified_purchase,r.created_at,SUBSTRING_INDEX(u.name,' ',1) AS display_name FROM product_reviews r INNER JOIN users u ON u.id=r.user_id WHERE r.product_id=? AND r.status='approved' ORDER BY r.created_at DESC LIMIT 50");
+    $reviewsStmt->execute([(int)$product['id']]);
+    $approvedReviews = $reviewsStmt->fetchAll(PDO::FETCH_ASSOC);
+    if ($user && ($user['role'] ?? '') === 'customer') {
+        $eligibleOrdersStmt = $pdo->prepare("SELECT DISTINCT o.id,o.order_number FROM orders o INNER JOIN order_shipments s ON s.order_id=o.id INNER JOIN order_items oi ON oi.order_id=o.id AND oi.vendor_id=s.vendor_id WHERE o.user_id=? AND s.vendor_id=? AND s.status='delivered' AND oi.product_id=? ORDER BY o.created_at DESC");
+        $eligibleOrdersStmt->execute([(int)$user['id'], (int)$product['seller_id'], (int)$product['id']]);
+        $eligibleReviewOrders = $eligibleOrdersStmt->fetchAll(PDO::FETCH_ASSOC);
+    }
+} catch (Throwable $e) {
+    error_log('Product review lookup failed: ' . $e->getMessage());
+    $reviewError = $reviewError ?: 'Reviews are temporarily unavailable.';
+}
+?>
+<section class="section product-detail">
+    <div class="container detail-grid">
+        <div class="detail-image"><img src="<?= esc($productImage['url']) ?>" alt="<?= esc(!empty($productImage['representative']) ? $product['category'] . ' representative image' : $product['name']) ?>"><?php require __DIR__ . '/../parts/product-image-caption.php'; ?></div>
+        <div class="detail-copy">
+            <p class="section-label"><?= esc($product['category']) ?></p>
+            <h1><?= esc($product['name']) ?></h1>
+            <p class="detail-unit"><?= esc($product['unit']) ?></p>
+            <p class="product-rating" aria-label="Average rating <?= esc(number_format((float)$product['rating_avg'], 1)) ?> out of 5">★ <?= number_format((float)$product['rating_avg'], 1) ?> / 5 · <?= (int)$product['review_count'] ?> reviews</p>
+            <p class="unit">Sold by <a href="<?= esc(app_url('shop', ['seller' => (int)$product['seller_id']])) ?>"><?= esc($product['seller_name']) ?></a> · <?= !empty($product['seller_open']) ? 'Store open' : 'Store currently closed' ?></p>
+            <?php if ((int)$product['stock'] < 1): ?><p class="stock-badge stock-out">Out of stock</p><?php elseif ((int)$product['stock'] <= 5): ?><p class="stock-badge stock-low">Only <?= (int)$product['stock'] ?> left</p><?php endif; ?>
+            <div class="detail-price"><strong>₹<?= number_format((float)$product['price'], 2) ?></strong>
+                <?php if ((float)($product['mrp'] ?? 0) > (float)$product['price']): ?><del>₹<?= number_format((float)$product['mrp'], 2) ?></del><?php endif; ?>
+            </div>
+            <p><?= esc(product_description_for_display($product, $productImage) ?: 'No description available.') ?></p>
+            <?php if ((int)$product['stock'] < 1): ?><p class="form-error" role="status">Currently out of stock.</p><?php endif; ?>
+            <form action="<?= esc(app_url('cart')) ?>" method="post" class="detail-actions">
+                <?= csrf_field() ?>
+                <input type="hidden" name="action" value="add">
+                <input type="hidden" name="id" value="<?= (int)$product['id'] ?>">
+                <input type="number" name="qty" value="1" min="1" max="<?= min(20, (int)$product['stock']) ?>" aria-label="Quantity" <?= (int)$product['stock'] < 1 ? 'disabled' : '' ?>>
+                <button class="button primary" type="submit" <?= (int)$product['stock'] < 1 || empty($product['seller_open']) ? 'disabled' : '' ?>><?= empty($product['seller_open']) ? 'Store closed' : 'Add to cart' ?></button>
+            </form>
+            <div class="detail-trust">✓ Secure checkout &nbsp; · &nbsp; ✓ COD available &nbsp; · &nbsp; ✓ Seller managed delivery</div>
+        </div>
+    </div>
+</section>
+<section class="section product-reviews" id="reviews">
+    <div class="container">
+        <div class="section-heading"><div><p class="section-label">Customer feedback</p><h2>Product reviews</h2></div></div>
+        <?php if ($reviewError): ?><p class="form-error" role="alert"><?= esc($reviewError) ?></p><?php endif; ?>
+        <?php if ($reviewSuccess): ?><p class="form-success" role="status"><?= esc($reviewSuccess) ?></p><?php endif; ?>
+        <?php if ($user && ($user['role'] ?? '') === 'customer' && $eligibleReviewOrders): ?>
+            <form method="post" class="review-form">
+                <?= csrf_field() ?>
+                <input type="hidden" name="action" value="submit_review">
+                <h3>Review a delivered purchase</h3>
+                <label><span>Delivered order</span><select name="order_id" required><?php foreach ($eligibleReviewOrders as $eligibleOrder): ?><option value="<?= (int)$eligibleOrder['id'] ?>"><?= esc($eligibleOrder['order_number']) ?></option><?php endforeach; ?></select></label>
+                <label><span>Rating</span><select name="rating" required><option value="">Choose stars</option><?php for ($stars = 5; $stars >= 1; $stars--): ?><option value="<?= $stars ?>"><?= $stars ?> star<?= $stars === 1 ? '' : 's' ?></option><?php endfor; ?></select></label>
+                <label><span>Title</span><input name="title" maxlength="200" required></label>
+                <label><span>Your review</span><textarea name="comment" maxlength="4000" rows="4" required></textarea></label>
+                <button class="button primary" type="submit">Submit review</button>
+                <small>Only verified delivered purchases are accepted. Reviews appear after moderation.</small>
+            </form>
+        <?php elseif (!$user): ?>
+            <p><a href="<?= esc(app_url('login')) ?>">Sign in</a> as a customer to review this item after delivery.</p>
+        <?php endif; ?>
+        <?php if (!$approvedReviews): ?><p>No approved reviews yet.</p><?php else: ?>
+            <div class="review-list">
+                <?php foreach ($approvedReviews as $review): ?>
+                    <article class="review-card"><p class="review-stars" aria-label="<?= (int)$review['rating'] ?> out of 5 stars"><?= str_repeat('★', (int)$review['rating']) ?><?= str_repeat('☆', 5 - (int)$review['rating']) ?></p><h3><?= esc($review['title']) ?></h3><p><?= nl2br(esc($review['comment'])) ?></p><small><?= esc($review['display_name']) ?><?= (int)$review['verified_purchase'] === 1 ? ' · Verified purchase' : '' ?> · <?= esc(date('d M Y', strtotime((string)$review['created_at']))) ?></small></article>
+                <?php endforeach; ?>
+            </div>
+        <?php endif; ?>
+    </div>
+</section>

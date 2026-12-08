@@ -1,0 +1,12 @@
+.env
+.env.*
+!.env.example
+credentials/
+secrets/
+**/credentials/
+**/secrets/
+WordPress-Backup/
+*.zip
+vendor/
+node_modules/
+*.log

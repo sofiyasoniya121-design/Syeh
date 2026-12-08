@@ -1,0 +1,115 @@
+<?php
+$success = '';
+$error = '';
+$vendorApplication = null;
+if (($_POST['vendor_register'] ?? '') === '1') {
+    require_csrf();
+    if (!$user) {
+        $error = 'Please sign in or create an account before submitting a seller application.';
+    } else {
+        $ownerName = trim((string)($_POST['owner_name'] ?? ''));
+        $email = trim((string)($_POST['email'] ?? ''));
+        $phone = preg_replace('/\D/', '', (string)($_POST['phone'] ?? ''));
+        $shopName = trim((string)($_POST['shop_name'] ?? ''));
+        $gstin = strtoupper(trim((string)($_POST['gstin'] ?? '')));
+        $pan = strtoupper(trim((string)($_POST['pan'] ?? '')));
+        $address = trim((string)($_POST['address'] ?? ''));
+
+        if ($ownerName === '' || strlen($ownerName) > 120 || $shopName === '' || strlen($shopName) > 160 || $address === '' || strlen($address) > 10000 || strlen($phone) !== 10 || strlen($email) > 190 || !filter_var($email, FILTER_VALIDATE_EMAIL) || $gstin === '') {
+            $error = 'Enter a shop name, owner name, valid email, 10-digit mobile number, store address, and GSTIN.';
+        } elseif ($pan !== '' && !preg_match('/^[A-Z]{5}[0-9]{4}[A-Z]$/', $pan)) {
+            $error = 'Enter a valid PAN or leave the field blank.';
+        } elseif (!preg_match('/^[0-9A-Z]{15}$/', $gstin)) {
+            $error = 'Enter a valid 15-character GSTIN.';
+        } else {
+            $pdo->beginTransaction();
+            try {
+                $existingVendor = $pdo->prepare('SELECT id FROM vendors WHERE user_id=? LIMIT 1');
+                $existingVendor->execute([(int)$user['id']]);
+                if ($existingVendor->fetchColumn()) {
+                    throw new InvalidArgumentException('A seller application already exists for this account.');
+                }
+                $role = strtolower((string)($user['role'] ?? ''));
+                if (!in_array($role, ['customer', 'seller'], true)) {
+                    throw new InvalidArgumentException('This account type cannot submit a seller application.');
+                }
+                $emailChanged = strtolower((string)($user['email'] ?? '')) !== strtolower($email);
+                $mobileChanged = (string)($user['mobile'] ?? '') !== $phone;
+                $updateUser = $pdo->prepare("UPDATE users SET name=?,email=?,mobile=?,email_verified=?,mobile_verified=?,role=CASE WHEN role='customer' THEN 'seller' ELSE role END WHERE id=? AND role IN ('customer','seller')");
+                $updateUser->execute([
+                    $ownerName,
+                    $email,
+                    $phone,
+                    $emailChanged ? 0 : (int)($user['email_verified'] ?? 0),
+                    $mobileChanged ? 0 : (int)($user['mobile_verified'] ?? 0),
+                    (int)$user['id'],
+                ]);
+                $insertVendor = $pdo->prepare('INSERT INTO vendors (user_id,shop_name,gstin,pan,phone,address,status) VALUES (?,?,?,?,?,?,\'pending\')');
+                $insertVendor->execute([(int)$user['id'], $shopName, $gstin ?: null, $pan ?: null, $phone, $address]);
+                $updateRole = $pdo->prepare("UPDATE users SET role='seller' WHERE id=? AND role='customer'");
+                $updateRole->execute([(int)$user['id']]);
+                $pdo->commit();
+                $success = 'Seller application received. It will be reviewed before activation.';
+            } catch (InvalidArgumentException $e) {
+                if ($pdo->inTransaction()) {
+                    $pdo->rollBack();
+                }
+                $error = $e->getMessage();
+            } catch (Throwable $e) {
+                if ($pdo->inTransaction()) {
+                    $pdo->rollBack();
+                }
+                error_log('Seller application submission failed: ' . $e->getMessage());
+                $error = 'We could not submit your application. Please try again.';
+            }
+        }
+    }
+}
+if ($user && in_array((string)($user['role'] ?? ''), ['customer', 'seller'], true)) {
+    $applicationQuery = $pdo->prepare('SELECT shop_name,status FROM vendors WHERE user_id=? LIMIT 1');
+    $applicationQuery->execute([(int)$user['id']]);
+    $vendorApplication = $applicationQuery->fetch(PDO::FETCH_ASSOC) ?: null;
+}
+?>
+<section class="page-head"><div class="container"><p class="section-label">Seller registration</p><h1>Open your grocery store</h1></div></section>
+<section class="section"><div class="container vendor-grid">
+    <div class="form-card">
+        <h2>Shop and owner details</h2>
+        <?php if ($success): ?><p class="form-success" role="status"><?= esc($success) ?></p><?php endif; ?>
+        <?php if ($error): ?><p class="form-error" role="alert"><?= esc($error) ?></p><?php endif; ?>
+        <?php if (!$user): ?>
+            <p>Step 1: sign in or create a customer account. After sign-in, you will return here to submit your seller application.</p>
+            <a class="button primary" href="<?= esc(app_url('login', ['next' => 'seller'])) ?>">Sign in</a>
+            <a class="button ghost" href="<?= esc(app_url('register', ['next' => 'seller'])) ?>">Create account</a>
+        <?php elseif (in_array((string)($user['role'] ?? ''), admin_panel_roles(), true)): ?>
+            <p>An Admin or Staff account cannot also be used as a seller account. Create a separate account with a different email address to apply.</p>
+            <a class="button primary" href="<?= esc(app_url('register', ['next' => 'seller'])) ?>">Create separate seller account</a>
+        <?php elseif ($vendorApplication): ?>
+            <p><strong><?= esc($vendorApplication['shop_name']) ?></strong> — application status: <strong><?= esc(ucfirst((string)$vendorApplication['status'])) ?></strong></p>
+            <?php if ($vendorApplication['status'] === 'pending'): ?>
+                <p>Your application is awaiting administrator approval. Product listings are available after approval.</p>
+                <a class="button primary" href="<?= esc(app_url('seller-dashboard')) ?>">View application status</a>
+            <?php elseif ($vendorApplication['status'] === 'approved'): ?>
+                <p>Your store is approved. Open your seller dashboard to add products and manage orders.</p>
+                <a class="button primary" href="<?= esc(app_url('seller-dashboard')) ?>">Open seller dashboard</a>
+            <?php else: ?>
+                <p>Please contact support about this application before submitting another one.</p>
+            <?php endif; ?>
+        <?php else: ?>
+        <p>Complete every required field, including GSTIN. Applications are reviewed before product listing is enabled.</p>
+        <form method="post" class="form-grid">
+            <?= csrf_field() ?>
+            <input type="hidden" name="vendor_register" value="1">
+            <label><span>Shop name</span><input name="shop_name" required></label>
+            <label><span>Owner name</span><input name="owner_name" required></label>
+            <label><span>Mobile number</span><input name="phone" type="tel" pattern="[0-9]{10}" required></label>
+            <label><span>Email</span><input name="email" type="email" required></label>
+            <label><span>GSTIN</span><input name="gstin" maxlength="15" pattern="[0-9A-Za-z]{15}" title="Enter a valid 15-character GSTIN" required></label>
+            <label><span>PAN (optional)</span><input name="pan" maxlength="10"></label>
+            <label class="full"><span>Store address</span><textarea name="address" rows="4" required></textarea></label>
+            <button class="button primary full" type="submit">Submit seller application</button>
+        </form>
+        <?php endif; ?>
+    </div>
+    <aside class="seller-benefits"><h2>Sell across India</h2><ul><li>Own vendor dashboard</li><li>Manage stock and prices</li><li>Receive customer orders</li><li>Flexible payment settlement</li></ul></aside>
+</div></section>

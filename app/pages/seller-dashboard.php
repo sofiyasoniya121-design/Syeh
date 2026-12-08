@@ -1,0 +1,557 @@
+<?php
+require_once __DIR__ . '/../parts/seller-product-xlsx.php';
+require_once __DIR__ . '/../product-images.php';
+
+if (!$user || (string)($user['role'] ?? '') !== 'seller') {
+    require_role(['seller'], 'seller-login');
+}
+$vendorQuery = $pdo->prepare('SELECT id,shop_name,status FROM vendors WHERE user_id=? LIMIT 1');
+$vendorQuery->execute([(int)$user['id']]);
+$vendorApplication = $vendorQuery->fetch(PDO::FETCH_ASSOC);
+if (!$vendorApplication || $vendorApplication['status'] !== 'approved') {
+    $applicationStatus = $vendorApplication['status'] ?? '';
+    $statusHeading = match ($applicationStatus) {
+        'pending' => 'Seller application under review',
+        'rejected' => 'Seller application needs attention',
+        'suspended' => 'Seller access is suspended',
+        default => 'Seller application not found',
+    };
+    $statusMessage = match ($applicationStatus) {
+        'pending' => 'Your application is being reviewed. You can add products after an administrator approves your store.',
+        'rejected' => 'Please contact marketplace support about your application.',
+        'suspended' => 'Please contact marketplace support for help restoring access.',
+        default => 'Submit a seller application before opening the seller dashboard.',
+    };
+    echo '<section class="section"><div class="container empty-state"><h2>' . esc($statusHeading) . '</h2><p>' . esc($statusMessage) . '</p>';
+    if (!$vendorApplication) {
+        echo '<a class="button primary" href="' . esc(app_url('vendor-register')) . '">Apply to sell</a>';
+    }
+    echo '</div></section>';
+    return;
+}
+$vendorId = (int)$vendorApplication['id'];
+$sellerTabs = [
+    'overview' => 'Overview',
+    'profile' => 'Store profile',
+    'coupons' => 'Coupons',
+    'products' => 'Products',
+    'orders' => 'Orders',
+    'returns' => 'Returns',
+    'earnings' => 'Earnings',
+    'payouts' => 'Payouts',
+];
+$activeSellerTab = (string)($_GET['tab'] ?? 'overview');
+if (!isset($sellerTabs[$activeSellerTab])) {
+    $activeSellerTab = 'overview';
+}
+
+$sellerError = '';
+$sellerSuccess = '';
+$newProductImage = null;
+$masterCatalogItems = [];
+$action = (string)($_POST['action'] ?? '');
+if (in_array($action, ['create_coupon', 'update_coupon', 'deactivate_coupon', 'activate_coupon'], true)) {
+    require_csrf();
+    try {
+        manage_coupon($pdo, $user, $vendorId, $action);
+        $sellerSuccess = match ($action) {
+            'create_coupon' => 'Coupon created.',
+            'update_coupon' => 'Coupon updated.',
+            'activate_coupon' => 'Coupon activated.',
+            default => 'Coupon deactivated.',
+        };
+    } catch (InvalidArgumentException | RuntimeException $e) {
+        $sellerError = $e->getMessage();
+    } catch (Throwable $e) {
+        error_log('Seller coupon action failed: ' . $e->getMessage());
+        $sellerError = 'The coupon could not be saved. Please try again.';
+    }
+}
+if (in_array($action, ['add', 'import_workbook', 'edit', 'delete', 'update_store', 'update_bank_details', 'toggle_store', 'update_shipment', 'request_payout', 'approve_return', 'reject_return'], true)) {
+    require_csrf();
+    try {
+        $pdo = db();
+        if ($action === 'import_workbook') {
+            $workbookRows = parse_seller_product_xlsx_upload($_FILES['product_workbook'] ?? []);
+            $preparedImport = prepare_seller_product_xlsx_rows($workbookRows);
+            $pdo->beginTransaction();
+            $vendorLock = $pdo->prepare("SELECT id FROM vendors WHERE id=? AND user_id=? AND status='approved' FOR UPDATE");
+            $vendorLock->execute([$vendorId, (int)$user['id']]);
+            if (!$vendorLock->fetchColumn()) {
+                throw new RuntimeException('Your approved store could not be verified.');
+            }
+
+            $findBySku = $pdo->prepare("SELECT id,name,unit FROM products WHERE vendor_id=? AND sku=? AND status<>'deleted' ORDER BY id LIMIT 1 FOR UPDATE");
+            $findUnassignedMatch = $pdo->prepare("SELECT id FROM products WHERE vendor_id=? AND sku IS NULL AND name=? AND unit=? AND status<>'deleted' ORDER BY id LIMIT 1 FOR UPDATE");
+            $linkExisting = $pdo->prepare("UPDATE products SET sku=?,brand=COALESCE(NULLIF(brand,''),?) WHERE id=? AND vendor_id=? AND sku IS NULL");
+            $insertProduct = $pdo->prepare("INSERT INTO products (vendor_id,master_catalog_id,name,slug,sku,category,description,price,mrp,stock,unit,image_url,brand,status) VALUES (?,NULL,?,?,?,?,?,?,?,?,?,?,?,'pending')");
+            $createdCount = 0;
+            $matchedCount = 0;
+            foreach ($preparedImport['products'] as $product) {
+                $findBySku->execute([$vendorId, $product['sku']]);
+                $existingBySku = $findBySku->fetch(PDO::FETCH_ASSOC);
+                if ($existingBySku) {
+                    if ((string)$existingBySku['name'] !== $product['name'] || (string)$existingBySku['unit'] !== $product['unit']) {
+                        throw new InvalidArgumentException('Excel row ' . $product['row_number'] . ': SKU "' . $product['sku'] . '" already belongs to a different product.');
+                    }
+                    $matchedCount++;
+                    continue;
+                }
+
+                $findUnassignedMatch->execute([$vendorId, $product['name'], $product['unit']]);
+                $existingByName = $findUnassignedMatch->fetchColumn();
+                if ($existingByName) {
+                    $linkExisting->execute([$product['sku'], $product['brand'], (int)$existingByName, $vendorId]);
+                    $matchedCount++;
+                    continue;
+                }
+
+                $slugBase = strtolower(trim((string)preg_replace('/[^a-z0-9]+/i', '-', $product['name']), '-'));
+                $slug = ($slugBase !== '' ? $slugBase : 'product') . '-' . bin2hex(random_bytes(4));
+                $insertProduct->execute([
+                    $vendorId,
+                    $product['name'],
+                    $slug,
+                    $product['sku'],
+                    $product['category'],
+                    $product['description'],
+                    $product['price'],
+                    $product['mrp'],
+                    $product['stock'],
+                    $product['unit'],
+                    $product['image_url'],
+                    $product['brand'] !== '' ? $product['brand'] : null,
+                ]);
+                $createdCount++;
+            }
+            $pdo->commit();
+            audit_log('seller_bulk_product_imported', [
+                'vendor_id' => $vendorId,
+                'created_count' => $createdCount,
+                'matched_count' => $matchedCount,
+                'excluded_count' => $preparedImport['excluded'],
+            ]);
+            $sellerSuccess = 'Excel import completed: ' . $createdCount . ' new product(s) sent for Admin review, ' . $matchedCount . ' existing product(s) matched, and ' . $preparedImport['excluded'] . ' row(s) marked NO were skipped.';
+        } elseif (in_array($action, ['approve_return', 'reject_return'], true)) {
+            $returnStatus = $action === 'approve_return' ? 'approved' : 'rejected';
+            $returnId = filter_var($_POST['id'] ?? null, FILTER_VALIDATE_INT);
+            if ($returnId === false || $returnId < 1) {
+                throw new InvalidArgumentException('Choose a valid return request.');
+            }
+            resolve_return_request($pdo, $returnId, $vendorId, (int)$user['id'], $returnStatus, trim((string)($_POST['resolution_note'] ?? '')));
+            $sellerSuccess = $returnStatus === 'approved' ? 'Return approved for manual refund review.' : 'Return request rejected.';
+        } elseif ($action === 'request_payout') {
+            $amount = filter_var($_POST['amount'] ?? null, FILTER_VALIDATE_FLOAT);
+            if ($amount === false || $amount < 1 || $amount > 99999999.99) {
+                throw new InvalidArgumentException('Enter a payout request of at least ₹1.');
+            }
+            $pdo->beginTransaction();
+            $vendorLock = $pdo->prepare('SELECT id FROM vendors WHERE id=? AND user_id=? AND status=\'approved\' FOR UPDATE');
+            $vendorLock->execute([$vendorId, (int)$user['id']]);
+            if (!$vendorLock->fetchColumn()) {
+                throw new RuntimeException('Your approved store could not be verified.');
+            }
+            $availablePayout = seller_available_payout($pdo, $vendorId);
+            if ($amount > $availablePayout) {
+                throw new InvalidArgumentException('The requested amount exceeds your current available payout balance.');
+            }
+            $payoutInsert = $pdo->prepare("INSERT INTO seller_payout_requests (vendor_id,requested_by_user_id,amount) VALUES (?,?,?)");
+            $payoutInsert->execute([$vendorId, (int)$user['id'], round($amount, 2)]);
+            $pdo->commit();
+            audit_log('seller_payout_requested', ['vendor_id' => $vendorId, 'amount' => round($amount, 2)]);
+            $sellerSuccess = 'Payout request submitted for admin review.';
+        } elseif ($action === 'update_shipment') {
+            $shipmentId = filter_var($_POST['shipment_id'] ?? null, FILTER_VALIDATE_INT);
+            $nextStatus = (string)($_POST['shipment_status'] ?? '');
+            $trackingId = trim((string)($_POST['tracking_id'] ?? ''));
+            $trackingNote = trim((string)($_POST['tracking_note'] ?? ''));
+            $shipmentTransitions = [
+                'order_placed' => ['dispatched'],
+                'dispatched' => ['shipped'],
+                'shipped' => ['out_for_delivery'],
+                'out_for_delivery' => ['delivered'],
+            ];
+            if ($shipmentId === false || $shipmentId < 1 || strlen($trackingId) > 100 || strlen($trackingNote) > 1000) {
+                throw new InvalidArgumentException('Enter a valid shipment and tracking details.');
+            }
+            $pdo->beginTransaction();
+            $shipmentOrderLookup = $pdo->prepare('SELECT order_id FROM order_shipments WHERE id=? AND vendor_id=?');
+            $shipmentOrderLookup->execute([$shipmentId, $vendorId]);
+            $shipmentOrderId = $shipmentOrderLookup->fetchColumn();
+            if (!$shipmentOrderId) {
+                throw new RuntimeException('Shipment does not belong to your store.');
+            }
+            $parentOrderLock = $pdo->prepare('SELECT id FROM orders WHERE id=? FOR UPDATE');
+            $parentOrderLock->execute([(int)$shipmentOrderId]);
+            if (!$parentOrderLock->fetchColumn()) {
+                throw new RuntimeException('The order for this shipment could not be found.');
+            }
+            $shipmentLock = $pdo->prepare('SELECT id,order_id,status FROM order_shipments WHERE id=? AND vendor_id=? FOR UPDATE');
+            $shipmentLock->execute([$shipmentId, $vendorId]);
+            $shipment = $shipmentLock->fetch(PDO::FETCH_ASSOC);
+            if (!$shipment || !in_array($nextStatus, $shipmentTransitions[$shipment['status']] ?? [], true)) {
+                throw new RuntimeException('This shipment transition is not allowed or does not belong to your store.');
+            }
+            $timestampColumn = [
+                'dispatched' => 'dispatched_at',
+                'shipped' => 'shipped_at',
+                'out_for_delivery' => 'out_for_delivery_at',
+                'delivered' => 'delivered_at',
+            ][$nextStatus];
+            $updateShipment = $pdo->prepare("UPDATE order_shipments SET status=?,tracking_id=?,tracking_note=?,{$timestampColumn}=NOW() WHERE id=? AND vendor_id=?");
+            $updateShipment->execute([$nextStatus, $trackingId !== '' ? $trackingId : null, $trackingNote !== '' ? $trackingNote : null, $shipmentId, $vendorId]);
+            $insertEvent = $pdo->prepare('INSERT INTO order_shipment_events (shipment_id,status,tracking_id,note,changed_by_user_id) VALUES (?,?,?,?,?)');
+            $insertEvent->execute([$shipmentId, $nextStatus, $trackingId !== '' ? $trackingId : null, $trackingNote !== '' ? $trackingNote : null, (int)$user['id']]);
+            if ($nextStatus === 'delivered') {
+                $remainingShipments = $pdo->prepare("SELECT COUNT(*) FROM order_shipments WHERE order_id=? AND status NOT IN ('delivered','cancelled','returned','refunded')");
+                $remainingShipments->execute([(int)$shipment['order_id']]);
+                if ((int)$remainingShipments->fetchColumn() === 0) {
+                    $completeOrder = $pdo->prepare("UPDATE orders SET order_status='delivered' WHERE id=? AND order_status NOT IN ('cancelled','returned','refunded')");
+                    $completeOrder->execute([(int)$shipment['order_id']]);
+                }
+            }
+            $pdo->commit();
+            $sellerSuccess = 'Shipment tracking updated.';
+            audit_log('seller_shipment_updated', ['vendor_id' => $vendorId, 'shipment_id' => $shipmentId, 'status' => $nextStatus]);
+        } elseif ($action === 'toggle_store') {
+            $storeOpen = filter_var($_POST['store_open'] ?? null, FILTER_VALIDATE_INT);
+            if ($storeOpen === false || !in_array($storeOpen, [0, 1], true)) {
+                throw new InvalidArgumentException('Choose whether your store is open or closed.');
+            }
+            $stmt = $pdo->prepare('UPDATE vendors SET store_open=? WHERE id=? AND user_id=? AND status=\'approved\'');
+            $stmt->execute([$storeOpen, $vendorId, (int)$user['id']]);
+            $sellerSuccess = $storeOpen ? 'Your store is now open.' : 'Your store is now closed to new orders.';
+        } elseif ($action === 'update_bank_details') {
+            $accountHolder = trim((string)($_POST['account_holder_name'] ?? ''));
+            $bankName = trim((string)($_POST['bank_name'] ?? ''));
+            $accountNumber = trim((string)($_POST['account_number'] ?? ''));
+            $ifsc = strtoupper(trim((string)($_POST['ifsc_code'] ?? '')));
+            $accountType = (string)($_POST['account_type'] ?? '');
+            if ($accountHolder === '' || strlen($accountHolder) > 120 || $bankName === '' || strlen($bankName) > 120
+                || !preg_match('/^\d{6,24}$/', $accountNumber)
+                || !preg_match('/^[A-Z]{4}0[A-Z0-9]{6}$/', $ifsc)
+                || !in_array($accountType, ['savings', 'current'], true)) {
+                throw new InvalidArgumentException('Enter the account holder, bank, valid account number, IFSC, and account type.');
+            }
+            try {
+                app_encryption_key();
+            } catch (RuntimeException) {
+                throw new InvalidArgumentException('Bank detail encryption is not configured. Please contact support.');
+            }
+            $encryptedDetails = encrypt_bank_details([
+                'account_holder_name' => $accountHolder,
+                'bank_name' => $bankName,
+                'account_number' => $accountNumber,
+                'ifsc_code' => $ifsc,
+                'account_type' => $accountType,
+            ]);
+            $bankUpdate = $pdo->prepare('INSERT INTO vendor_bank_accounts (vendor_id,encrypted_details,updated_by_user_id) VALUES (?,?,?) ON DUPLICATE KEY UPDATE encrypted_details=VALUES(encrypted_details),updated_by_user_id=VALUES(updated_by_user_id),updated_at=NOW()');
+            $bankUpdate->execute([$vendorId, $encryptedDetails, (int)$user['id']]);
+            $sellerSuccess = 'Bank details saved securely for settlement.';
+            audit_log('seller_bank_details_updated', ['vendor_id' => $vendorId]);
+        } elseif ($action === 'update_store') {
+            $shopName = trim((string)($_POST['shop_name'] ?? ''));
+            $shopDescription = trim((string)($_POST['shop_description'] ?? ''));
+            $shopPhone = preg_replace('/\D/', '', (string)($_POST['phone'] ?? ''));
+            $shopAddress = trim((string)($_POST['address'] ?? ''));
+            $city = trim((string)($_POST['city'] ?? ''));
+            $state = trim((string)($_POST['state'] ?? ''));
+            $pincode = trim((string)($_POST['pincode'] ?? ''));
+            if ($shopName === '' || strlen($shopName) > 160 || strlen($shopDescription) > 5000 || strlen($shopPhone) !== 10 || strlen($shopAddress) > 10000 || strlen($city) > 100 || strlen($state) > 100 || !preg_match('/^\d{6}$/', $pincode)) {
+                throw new InvalidArgumentException('Enter a shop name, valid 10-digit phone, full address, city, state, and 6-digit PIN code.');
+            }
+            $stmt = $pdo->prepare('UPDATE vendors SET shop_name=?,shop_description=?,phone=?,address=?,city=?,state=?,pincode=? WHERE id=? AND user_id=? AND status=\'approved\'');
+            $stmt->execute([$shopName, $shopDescription, $shopPhone, $shopAddress, $city ?: null, $state ?: null, $pincode, $vendorId, (int)$user['id']]);
+            $sellerSuccess = 'Store profile updated.';
+        } elseif ($action === 'add') {
+            $catalogIdInput = trim((string)($_POST['master_catalog_id'] ?? ''));
+            $catalogId = $catalogIdInput === '' ? null : filter_var($catalogIdInput, FILTER_VALIDATE_INT);
+            if ($catalogId === false || ($catalogId !== null && $catalogId < 1)) {
+                throw new InvalidArgumentException('Choose a valid master catalog item.');
+            }
+            $catalogItem = $catalogId !== null ? active_master_catalog_item($pdo, (int)$catalogId) : null;
+            $name = $catalogItem['name'] ?? trim((string)($_POST['name'] ?? ''));
+            $category = $catalogItem['category'] ?? trim((string)($_POST['category'] ?? ''));
+            $description = trim((string)($_POST['description'] ?? ''));
+            if ($description === '' && $catalogItem) {
+                $description = (string)$catalogItem['description'];
+            }
+            $priceInput = trim((string)($_POST['price'] ?? ''));
+            $price = $priceInput === '' && $catalogItem
+                ? (float)$catalogItem['suggested_price']
+                : filter_var($priceInput, FILTER_VALIDATE_FLOAT);
+            $mrpInput = trim((string)($_POST['mrp'] ?? ''));
+            $mrp = $catalogItem
+                ? (float)$catalogItem['mrp']
+                : ($mrpInput === '' ? null : filter_var($mrpInput, FILTER_VALIDATE_FLOAT));
+            $stock = filter_var($_POST['stock'] ?? null, FILTER_VALIDATE_INT);
+            $unit = $catalogItem['unit'] ?? trim((string)($_POST['unit'] ?? ''));
+            $image = trim((string)($_POST['image'] ?? ''));
+            if ($image === '' && $catalogItem) {
+                $image = (string)($catalogItem['image_url'] ?? '');
+            }
+            if ($name === '' || strlen($name) > 180 || $category === '' || strlen($category) > 80 || $unit === '' || strlen($unit) > 30 || strlen($description) > 65535 || $price === false || $price <= 0 || $price > 99999999.99 || ($mrp !== null && ($mrp === false || $mrp < $price || $mrp > 99999999.99)) || $stock === false || $stock < 0 || $stock > 4294967295) {
+                throw new InvalidArgumentException('Enter a product name, category, unit, positive price, and non-negative stock.');
+            }
+            validate_product_image_reference($image);
+            $uploadedImage = store_product_image_upload($_FILES['image_file'] ?? null);
+            if ($uploadedImage !== null) {
+                $newProductImage = $uploadedImage;
+                $image = $uploadedImage;
+            }
+            $slug = strtolower(trim(preg_replace('/[^a-z0-9]+/i', '-', $name), '-')) . '-' . bin2hex(random_bytes(4));
+            $stmt = $pdo->prepare('INSERT INTO products (vendor_id,master_catalog_id,name,slug,category,description,price,mrp,stock,unit,image_url,status) VALUES (?,?,?,?,?,?,?,?,?,?,?,\'pending\')');
+            $stmt->execute([$vendorId, $catalogId, $name, $slug, $category, $description, $price, $mrp, $stock, $unit, $image !== '' ? $image : null]);
+            $newProductImage = null;
+            $sellerSuccess = 'Product submitted for review.';
+        } elseif ($action === 'delete') {
+            $stmt = $pdo->prepare("UPDATE products SET status='deleted',deleted_at=NOW() WHERE id=? AND vendor_id=? AND status<>'deleted'");
+            $stmt->execute([(int)($_POST['id'] ?? 0), $vendorId]);
+            if ($stmt->rowCount() !== 1) {
+                throw new RuntimeException('Product was not found or is no longer available.');
+            }
+            $sellerSuccess = 'Product removed from your listings.';
+        } else {
+            $catalogIdInput = trim((string)($_POST['master_catalog_id'] ?? ''));
+            $catalogId = $catalogIdInput === '' ? null : filter_var($catalogIdInput, FILTER_VALIDATE_INT);
+            if ($catalogId === false || ($catalogId !== null && $catalogId < 1)) {
+                throw new InvalidArgumentException('Choose a valid master catalog item.');
+            }
+            $catalogItem = $catalogId !== null ? active_master_catalog_item($pdo, (int)$catalogId) : null;
+            $name = $catalogItem['name'] ?? trim((string)($_POST['name'] ?? ''));
+            $category = $catalogItem['category'] ?? trim((string)($_POST['category'] ?? ''));
+            $description = trim((string)($_POST['description'] ?? ''));
+            if ($description === '' && $catalogItem) {
+                $description = (string)$catalogItem['description'];
+            }
+            $priceInput = trim((string)($_POST['price'] ?? ''));
+            $price = $priceInput === '' && $catalogItem
+                ? (float)$catalogItem['suggested_price']
+                : filter_var($priceInput, FILTER_VALIDATE_FLOAT);
+            $mrpInput = trim((string)($_POST['mrp'] ?? ''));
+            $mrp = $catalogItem
+                ? (float)$catalogItem['mrp']
+                : ($mrpInput === '' ? null : filter_var($mrpInput, FILTER_VALIDATE_FLOAT));
+            $stock = filter_var($_POST['stock'] ?? null, FILTER_VALIDATE_INT);
+            $unit = $catalogItem['unit'] ?? trim((string)($_POST['unit'] ?? ''));
+            $image = trim((string)($_POST['image'] ?? ''));
+            if ($image === '' && $catalogItem) {
+                $image = (string)($catalogItem['image_url'] ?? '');
+            }
+            if ($name === '' || strlen($name) > 180 || $category === '' || strlen($category) > 80 || $unit === '' || strlen($unit) > 30 || strlen($description) > 65535 || $price === false || $price <= 0 || $price > 99999999.99 || ($mrp !== null && ($mrp === false || $mrp < $price || $mrp > 99999999.99)) || $stock === false || $stock < 0 || $stock > 4294967295) {
+                throw new InvalidArgumentException('Enter valid product details, a positive price, and non-negative stock.');
+            }
+            validate_product_image_reference($image);
+            $productId = filter_var($_POST['id'] ?? null, FILTER_VALIDATE_INT);
+            if ($productId === false || $productId < 1) {
+                throw new InvalidArgumentException('Choose a valid product.');
+            }
+            $ownedProduct = $pdo->prepare("SELECT id FROM products WHERE id=? AND vendor_id=? AND status<>'deleted'");
+            $ownedProduct->execute([$productId, $vendorId]);
+            if (!$ownedProduct->fetchColumn()) {
+                throw new RuntimeException('Product was not found or is no longer available.');
+            }
+            $uploadedImage = store_product_image_upload($_FILES['image_file'] ?? null);
+            if ($uploadedImage !== null) {
+                $newProductImage = $uploadedImage;
+                $image = $uploadedImage;
+            }
+            $stmt = $pdo->prepare("UPDATE products SET master_catalog_id=?,name=?,category=?,description=?,image_url=?,price=?,mrp=?,stock=?,unit=?,status=IF(status='rejected','pending',status) WHERE id=? AND vendor_id=? AND status<>'deleted'");
+            $stmt->execute([$catalogId, $name, $category, $description, $image !== '' ? $image : null, $price, $mrp, $stock, $unit, $productId, $vendorId]);
+            $newProductImage = null;
+            $sellerSuccess = 'Product details updated.';
+        }
+        if (!in_array($action, ['update_shipment', 'update_bank_details', 'import_workbook'], true)) {
+            audit_log('seller_action', ['action' => $action, 'vendor_id' => $vendorId, 'record_id' => (int)($_POST['id'] ?? 0)]);
+        }
+    } catch (InvalidArgumentException $e) {
+        if ($newProductImage !== null) {
+            delete_product_image_upload($newProductImage);
+            $newProductImage = null;
+        }
+        if ($pdo && $pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        $sellerError = $e->getMessage();
+    } catch (Throwable $e) {
+        if ($newProductImage !== null) {
+            delete_product_image_upload($newProductImage);
+            $newProductImage = null;
+        }
+        if ($pdo && $pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        error_log('Seller product update failed: ' . $e->getMessage());
+        $sellerError = 'The product could not be updated. Please try again.';
+    }
+}
+
+try {
+    $countStmt = $pdo->prepare("SELECT COUNT(*) FROM products WHERE vendor_id=? AND status='approved'");
+    $countStmt->execute([$vendorId]);
+    $activeProductCount = (int)$countStmt->fetchColumn();
+
+    $pendingStmt = $pdo->prepare("SELECT COUNT(*) FROM products WHERE vendor_id=? AND status='pending'");
+    $pendingStmt->execute([$vendorId]);
+    $pendingProductCount = (int)$pendingStmt->fetchColumn();
+
+    $lowStockStmt = $pdo->prepare("SELECT COUNT(*) FROM products WHERE vendor_id=? AND status='approved' AND stock<=5");
+    $lowStockStmt->execute([$vendorId]);
+    $lowStockCount = (int)$lowStockStmt->fetchColumn();
+
+    $orderCountStmt = $pdo->prepare("SELECT COUNT(DISTINCT o.id) FROM orders o INNER JOIN order_items oi ON oi.order_id=o.id WHERE oi.vendor_id=? AND o.order_status NOT IN ('awaiting_payment','delivered','cancelled','returned','refunded')");
+    $orderCountStmt->execute([$vendorId]);
+    $openOrderCount = (int)$orderCountStmt->fetchColumn();
+
+    $commissionStmt = $pdo->prepare('SELECT commission_percent FROM vendors WHERE id=?');
+    $commissionStmt->execute([$vendorId]);
+    $commissionPercent = (float)$commissionStmt->fetchColumn();
+    $storeStmt = $pdo->prepare('SELECT shop_name,shop_description,phone,address,city,state,pincode,store_open FROM vendors WHERE id=? AND user_id=?');
+    $storeStmt->execute([$vendorId, (int)$user['id']]);
+    $storeProfile = $storeStmt->fetch(PDO::FETCH_ASSOC) ?: [];
+
+    $paidSalesStmt = $pdo->prepare("SELECT COALESCE(SUM(oi.subtotal),0) FROM orders o INNER JOIN order_items oi ON oi.order_id=o.id INNER JOIN order_shipments s ON s.order_id=o.id AND s.vendor_id=oi.vendor_id AND s.status='delivered' WHERE oi.vendor_id=? AND o.payment_status='paid'");
+    $paidSalesStmt->execute([$vendorId]);
+    $paidSales = (float)$paidSalesStmt->fetchColumn();
+    $estimatedCommission = $paidSales * $commissionPercent / 100;
+    $estimatedNetPayout = $paidSales - $estimatedCommission;
+
+    $productsStmt = $pdo->prepare("SELECT id,sku,master_catalog_id,name,category,description,image_url,price,mrp,unit,stock,status FROM products WHERE vendor_id=? AND status<>'deleted' ORDER BY id DESC LIMIT 50");
+    $productsStmt->execute([$vendorId]);
+    $sellerProducts = $productsStmt->fetchAll(PDO::FETCH_ASSOC);
+
+    $sellerCategories = array_values(array_unique(array_merge(
+        grocery_categories(),
+        $pdo->query("SELECT DISTINCT category FROM products WHERE status='approved' AND deleted_at IS NULL ORDER BY category")->fetchAll(PDO::FETCH_COLUMN)
+    )));
+    $masterCatalogItems = $pdo->query('SELECT id,name,brand,category,description,unit,suggested_price,mrp,image_url FROM master_product_catalog WHERE is_active=1 ORDER BY category,name LIMIT 250')->fetchAll(PDO::FETCH_ASSOC);
+    $couponStmt = $pdo->prepare("SELECT id,code,discount_type,discount_value,min_order,max_discount,starts_on,expires_on,usage_limit,used_count,is_active,'Your store' AS shop_name FROM coupons WHERE owner_user_id=? AND vendor_id=? ORDER BY created_at DESC LIMIT 50");
+    $couponStmt->execute([(int)$user['id'], $vendorId]);
+    $couponRows = $couponStmt->fetchAll(PDO::FETCH_ASSOC);
+
+    $ordersStmt = $pdo->prepare('SELECT s.id AS shipment_id,s.status AS shipment_status,s.tracking_id,s.tracking_note,o.id AS order_id,o.order_number,o.created_at,COUNT(oi.id) AS item_count,SUM(oi.subtotal) AS vendor_subtotal FROM order_shipments s INNER JOIN orders o ON o.id=s.order_id INNER JOIN order_items oi ON oi.order_id=o.id AND oi.vendor_id=s.vendor_id WHERE s.vendor_id=? GROUP BY s.id,s.status,s.tracking_id,s.tracking_note,o.id,o.order_number,o.created_at ORDER BY o.created_at DESC LIMIT 20');
+    $ordersStmt->execute([$vendorId]);
+    $sellerOrders = $ordersStmt->fetchAll(PDO::FETCH_ASSOC);
+    $availablePayout = seller_available_payout($pdo, $vendorId);
+    $payoutHistoryStmt = $pdo->prepare('SELECT id,amount,status,provider_reference,resolution_note,created_at FROM seller_payout_requests WHERE vendor_id=? ORDER BY created_at DESC LIMIT 50');
+    $payoutHistoryStmt->execute([$vendorId]);
+    $payoutHistory = $payoutHistoryStmt->fetchAll(PDO::FETCH_ASSOC);
+    $returnRequestsStmt = $pdo->prepare("SELECT r.id,r.order_id,r.reason,r.status,r.created_at,o.order_number,u.name AS customer_name FROM return_requests r INNER JOIN orders o ON o.id=r.order_id INNER JOIN users u ON u.id=r.requested_by_user_id WHERE r.vendor_id=? ORDER BY (r.status='pending') DESC,r.created_at DESC LIMIT 50");
+    $returnRequestsStmt->execute([$vendorId]);
+    $sellerReturnRequests = $returnRequestsStmt->fetchAll(PDO::FETCH_ASSOC);
+    $bankDetailsStmt = $pdo->prepare('SELECT encrypted_details FROM vendor_bank_accounts WHERE vendor_id=?');
+    $bankDetailsStmt->execute([$vendorId]);
+    $encryptedBankDetails = $bankDetailsStmt->fetchColumn();
+} catch (Throwable $e) {
+    error_log('Seller dashboard data lookup failed: ' . $e->getMessage());
+    $sellerError = 'Seller dashboard data is temporarily unavailable.';
+    $activeProductCount = 0;
+    $pendingProductCount = 0;
+    $lowStockCount = 0;
+    $openOrderCount = 0;
+    $commissionPercent = 0;
+    $storeProfile = [];
+    $paidSales = 0;
+    $estimatedCommission = 0;
+    $estimatedNetPayout = 0;
+    $sellerProducts = [];
+    $sellerCategories = [];
+    $couponRows = [];
+    $sellerOrders = [];
+    $availablePayout = 0;
+    $payoutHistory = [];
+    $sellerReturnRequests = [];
+    $encryptedBankDetails = null;
+}
+$sellerBankDetails = [];
+$bankEncryptionReady = true;
+try {
+    app_encryption_key();
+    if ($encryptedBankDetails) {
+        $sellerBankDetails = decrypt_bank_details((string)$encryptedBankDetails);
+    }
+} catch (RuntimeException $e) {
+    $bankEncryptionReady = false;
+    error_log('Seller bank detail decryption failed for vendor id ' . $vendorId . ': ' . $e->getMessage());
+    $sellerError = 'Bank details cannot be loaded because the encryption key is missing or invalid.';
+}
+?>
+<section class="panel-page seller-panel"><div class="container panel-layout">
+<details class="panel-sidebar panel-sidebar-drawer" open><summary>Seller Center navigation</summary><strong>Seller Center</strong>
+<?php foreach ($sellerTabs as $tab => $label): ?><a data-panel-nav-link href="<?= esc(app_url('seller-dashboard', ['tab' => $tab])) ?>"<?= $activeSellerTab === $tab ? ' class="active" aria-current="page"' : '' ?>><?= esc($label) ?></a><?php endforeach; ?>
+</details>
+<main id="seller-dashboard-content"><div class="panel-heading"><div><p>Seller dashboard</p><h1><?= esc($sellerTabs[$activeSellerTab]) ?></h1></div><div><a class="button ghost" href="<?= esc(app_url('account')) ?>">Edit personal profile</a> <a class="button primary" href="<?= esc(app_url('seller-dashboard', ['tab' => 'products'])) ?>#add-product">Add product</a> <a class="button primary" href="<?= esc(app_url('shop')) ?>">View storefront</a></div></div>
+<?php if ($sellerError): ?><p class="form-error" role="alert"><?= esc($sellerError) ?></p><?php endif; ?>
+<?php if ($sellerSuccess): ?><p class="form-success" role="status"><?= esc($sellerSuccess) ?></p><?php endif; ?>
+<?php if ($activeSellerTab === 'overview'): ?>
+<div class="stat-grid"><article><span>Active products</span><strong><?= $activeProductCount ?></strong><small>Approved listings</small></article><article><span>Pending review</span><strong><?= $pendingProductCount ?></strong><small>Awaiting moderation</small></article><article><span>Low stock</span><strong><?= $lowStockCount ?></strong><small>Five units or fewer</small></article><article><span>Open orders</span><strong><?= $openOrderCount ?></strong><small>Across your products</small></article></div>
+<?php elseif ($activeSellerTab === 'earnings'): ?>
+<div class="stat-grid" id="seller-earnings"><article><span>Gross sales</span><strong>₹<?= number_format($paidSales, 2) ?></strong><small>Paid, delivered orders</small></article><article><span>Estimated commission</span><strong>₹<?= number_format($estimatedCommission, 2) ?></strong><small>Current rate: <?= number_format($commissionPercent, 2) ?>%</small></article><article><span>Estimated net payout</span><strong>₹<?= number_format($estimatedNetPayout, 2) ?></strong><small>Before any other adjustments</small></article></div>
+<?php elseif ($activeSellerTab === 'profile'): ?>
+<div class="panel-card" id="seller-profile"><div class="panel-card-head"><h2>Store profile</h2></div>
+<form method="post" class="form-grid"><?= csrf_field() ?><input type="hidden" name="action" value="update_store"><label><span>Shop name</span><input name="shop_name" maxlength="160" value="<?= esc($storeProfile['shop_name'] ?? '') ?>" required></label><label><span>Store mobile</span><input name="phone" type="tel" pattern="[0-9]{10}" value="<?= esc($storeProfile['phone'] ?? '') ?>" required></label><label><span>PIN code</span><input name="pincode" inputmode="numeric" pattern="[0-9]{6}" value="<?= esc($storeProfile['pincode'] ?? '') ?>" required></label><label><span>City</span><input name="city" maxlength="100" value="<?= esc($storeProfile['city'] ?? '') ?>"></label><label><span>State</span><input name="state" maxlength="100" value="<?= esc($storeProfile['state'] ?? '') ?>"></label><label class="full"><span>Store address</span><textarea name="address" rows="3" maxlength="10000" required><?= esc($storeProfile['address'] ?? '') ?></textarea></label><label class="full"><span>Store description</span><textarea name="shop_description" rows="3" maxlength="5000"><?= esc($storeProfile['shop_description'] ?? '') ?></textarea></label><button class="button primary" type="submit">Save store profile</button></form>
+<form method="post" class="form-grid store-toggle-form"><?= csrf_field() ?><input type="hidden" name="action" value="toggle_store"><input type="hidden" name="store_open" value="<?= !empty($storeProfile['store_open']) ? '0' : '1' ?>"><p>Store status: <strong><?= !empty($storeProfile['store_open']) ? 'Open for orders' : 'Closed to new orders' ?></strong></p><button class="button ghost" type="submit"><?= !empty($storeProfile['store_open']) ? 'Close store' : 'Open store' ?></button></form>
+</div>
+<div class="panel-card" id="seller-bank-details"><div class="panel-card-head"><h2>Bank details for payouts</h2></div>
+<p>Bank account details are encrypted before storage. Only you and authorized administrators can view them.</p>
+<?php if (!$bankEncryptionReady): ?><p class="form-error" role="alert">Bank details are unavailable until the encryption key is configured correctly.</p><?php else: ?>
+<form method="post" class="form-grid"><?= csrf_field() ?><input type="hidden" name="action" value="update_bank_details">
+<label><span>Account holder name</span><input name="account_holder_name" maxlength="120" value="<?= esc($sellerBankDetails['account_holder_name'] ?? '') ?>" autocomplete="name" required></label>
+<label><span>Bank name</span><input name="bank_name" maxlength="120" value="<?= esc($sellerBankDetails['bank_name'] ?? '') ?>" required></label>
+<label><span>Account number</span><input name="account_number" inputmode="numeric" pattern="[0-9]{6,24}" maxlength="24" value="<?= esc($sellerBankDetails['account_number'] ?? '') ?>" autocomplete="off" required></label>
+<label><span>IFSC code</span><input name="ifsc_code" maxlength="11" pattern="[A-Za-z]{4}0[A-Za-z0-9]{6}" value="<?= esc($sellerBankDetails['ifsc_code'] ?? '') ?>" required></label>
+<label><span>Account type</span><select name="account_type" required><option value="savings" <?= ($sellerBankDetails['account_type'] ?? '') === 'savings' ? 'selected' : '' ?>>Savings</option><option value="current" <?= ($sellerBankDetails['account_type'] ?? '') === 'current' ? 'selected' : '' ?>>Current</option></select></label>
+<button class="button primary" type="submit">Save bank details</button></form>
+<?php endif; ?>
+</div>
+<?php elseif ($activeSellerTab === 'coupons'): ?>
+<?php require __DIR__ . '/../parts/coupon-manager.php'; ?>
+<?php elseif ($activeSellerTab === 'products'): ?>
+<div class="panel-card" id="seller-products"><div class="panel-card-head"><h2>Your products</h2><a class="button primary" href="#add-product">Add product</a></div>
+<p>New products are reviewed by an administrator before they appear in the marketplace.</p>
+<form method="post" enctype="multipart/form-data" class="form-grid seller-workbook-import" id="import-product-workbook">
+<?= csrf_field() ?><input type="hidden" name="action" value="import_workbook">
+<label class="full"><span>Import products from Excel (.xlsx, max 5 MB)</span><input type="file" name="product_workbook" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" required></label>
+<p class="full">Imports the first worksheet using SKU, Category, Product_Title, Pack_Size_Weight, MRP_INR, Selling_Price_INR, Stock_Qty, and Keep_In_Store (YES/NO). Rows marked NO are skipped; existing SKUs are not overwritten. New products stay pending until Admin review.</p>
+<button class="button primary" type="submit">Import Excel and submit products for review</button>
+</form>
+<form method="post" enctype="multipart/form-data" class="seller-add-form" id="add-product">
+<?= csrf_field() ?><input type="hidden" name="action" value="add">
+<label class="catalog-picker-field"><span>Choose a master catalog item (optional)</span><select name="master_catalog_id" class="master-catalog-picker" aria-label="Choose a master catalog item"><option value="">Custom product — enter details</option><?php foreach ($masterCatalogItems as $catalogItem): ?><option value="<?= (int)$catalogItem['id'] ?>" data-name="<?= esc($catalogItem['name']) ?>" data-category="<?= esc($catalogItem['category']) ?>" data-description="<?= esc($catalogItem['description']) ?>" data-unit="<?= esc($catalogItem['unit']) ?>" data-mrp="<?= esc($catalogItem['mrp']) ?>" data-price="<?= esc($catalogItem['suggested_price']) ?>" data-image-url="<?= esc($catalogItem['image_url'] ?? '') ?>"><?= esc(($catalogItem['brand'] ? $catalogItem['brand'] . ' · ' : '') . $catalogItem['name'] . ' · ' . $catalogItem['unit'] . ' · ' . $catalogItem['category']) ?></option><?php endforeach; ?></select></label>
+<input name="name" placeholder="Product name" required><input name="category" list="seller-category-options" placeholder="Category" required><datalist id="seller-category-options"><?php foreach ($sellerCategories as $sellerCategory): ?><option value="<?= esc($sellerCategory) ?>"><?php endforeach; ?></datalist>
+<input name="price" type="number" min="0.01" max="99999999.99" step="0.01" placeholder="Selling price" required><input name="mrp" type="number" min="0.01" max="99999999.99" step="0.01" placeholder="MRP (optional)">
+<input name="unit" placeholder="Pack size" required><input name="stock" type="number" min="0" step="1" placeholder="Stock" required><input name="image" type="text" placeholder="Image URL (optional)" aria-label="Image URL (optional)">
+<label class="product-image-upload"><span>Or upload JPEG, PNG, or WebP (max 5 MB)</span><input name="image_file" type="file" accept="image/jpeg,image/png,image/webp"></label><label class="catalog-description-field"><span>Product description</span><textarea name="description" rows="2" maxlength="65535"></textarea></label><button type="submit">Submit for review</button></form>
+<div class="table-wrap"><table><thead><tr><th>Product</th><th>Category</th><th>Price</th><th>Pack</th><th>Stock</th><th>Status</th><th>Action</th></tr></thead><tbody>
+<?php foreach ($sellerProducts as $product): ?>
+<?php $productImage = product_image_details($product); ?>
+<tr><td><img class="product-row-image" src="<?= esc($productImage['url']) ?>" alt="" loading="lazy"><strong><?= esc($product['name']) ?></strong><?php require __DIR__ . '/../parts/product-image-caption.php'; ?></td><td><?= esc($product['category']) ?></td><td>₹<?= esc($product['price']) ?></td><td><?= esc($product['unit']) ?></td><td><?= (int)$product['stock'] ?><?php if ((int)$product['stock'] < 1): ?> · Out of stock<?php elseif ((int)$product['stock'] <= 5): ?> · Low stock<?php endif; ?></td><td><?= esc(ucfirst($product['status'])) ?></td><td>
+<?php if ($product['status'] !== 'deleted'): ?>
+<form method="post" enctype="multipart/form-data" class="inline-product-edit"><?= csrf_field() ?><input type="hidden" name="action" value="edit"><input type="hidden" name="id" value="<?= (int)$product['id'] ?>">
+<label class="catalog-picker-field"><span>Master catalog item</span><select name="master_catalog_id" class="master-catalog-picker" aria-label="Master catalog item"><option value="">Custom product</option><?php foreach ($masterCatalogItems as $catalogItem): ?><option value="<?= (int)$catalogItem['id'] ?>" data-name="<?= esc($catalogItem['name']) ?>" data-category="<?= esc($catalogItem['category']) ?>" data-description="<?= esc($catalogItem['description']) ?>" data-unit="<?= esc($catalogItem['unit']) ?>" data-mrp="<?= esc($catalogItem['mrp']) ?>" data-price="<?= esc($catalogItem['suggested_price']) ?>" data-image-url="<?= esc($catalogItem['image_url'] ?? '') ?>" <?= (int)($product['master_catalog_id'] ?? 0) === (int)$catalogItem['id'] ? 'selected' : '' ?>><?= esc(($catalogItem['brand'] ? $catalogItem['brand'] . ' · ' : '') . $catalogItem['name'] . ' · ' . $catalogItem['unit'] . ' · ' . $catalogItem['category']) ?></option><?php endforeach; ?></select></label>
+<input name="name" value="<?= esc($product['name']) ?>" aria-label="Edit name" required><input name="category" value="<?= esc($product['category']) ?>" aria-label="Edit category" required><textarea name="description" aria-label="Edit description" maxlength="65535"><?= esc($product['description'] ?? '') ?></textarea><input name="image" type="text" value="<?= esc($product['image_url'] ?? '') ?>" aria-label="Edit image URL or stored image path">
+<label class="product-image-upload"><span>Replace with JPEG, PNG, or WebP (max 5 MB)</span><input name="image_file" type="file" accept="image/jpeg,image/png,image/webp" aria-label="Upload replacement image"></label><input name="price" type="number" min="0.01" max="99999999.99" step="0.01" value="<?= esc($product['price']) ?>" aria-label="Edit selling price" required><input name="mrp" type="number" min="0.01" max="99999999.99" step="0.01" value="<?= esc($product['mrp'] ?? '') ?>" aria-label="Edit MRP"><input name="stock" type="number" min="0" step="1" value="<?= (int)$product['stock'] ?>" aria-label="Edit stock" required><input name="unit" value="<?= esc($product['unit']) ?>" aria-label="Edit pack size" required><button type="submit">Save</button></form>
+<form method="post" style="display:inline"><?= csrf_field() ?><input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="<?= (int)$product['id'] ?>"><button type="submit" data-confirm="Remove this product from your listings?">Remove</button></form>
+<?php endif; ?>
+</td></tr>
+<?php endforeach; ?>
+</tbody></table></div></div>
+<?php elseif ($activeSellerTab === 'orders'): ?>
+<div class="panel-card" id="seller-orders"><div class="panel-card-head"><h2>Orders for your products</h2></div>
+<?php if (!$sellerOrders): ?><p>No orders yet.</p><?php else: ?>
+<div class="table-wrap"><table><thead><tr><th>Order</th><th>Date</th><th>Items</th><th>Your subtotal</th><th>Status</th></tr></thead><tbody>
+<?php foreach ($sellerOrders as $order): ?>
+<?php $nextShipmentStatuses = ['order_placed' => ['dispatched'], 'dispatched' => ['shipped'], 'shipped' => ['out_for_delivery'], 'out_for_delivery' => ['delivered']][$order['shipment_status']] ?? []; ?>
+<tr><td><a href="<?= esc(app_url('invoice', ['order_id' => (int)$order['order_id']])) ?>"><?= esc($order['order_number']) ?></a></td><td><?= esc(date('d M Y', strtotime((string)$order['created_at']))) ?></td><td><?= (int)$order['item_count'] ?></td><td>₹<?= number_format((float)$order['vendor_subtotal'], 2) ?></td><td><?= esc(ucwords(str_replace('_', ' ', (string)$order['shipment_status']))) ?><?php if (!empty($order['tracking_id'])): ?><br><small>Tracking: <?= esc($order['tracking_id']) ?></small><?php endif; ?><?php if ($nextShipmentStatuses): ?><details><summary>Update shipment</summary><form method="post" class="form-grid"><?= csrf_field() ?><input type="hidden" name="action" value="update_shipment"><input type="hidden" name="shipment_id" value="<?= (int)$order['shipment_id'] ?>"><label><span>Next status</span><select name="shipment_status" required><?php foreach ($nextShipmentStatuses as $nextShipmentStatus): ?><option value="<?= esc($nextShipmentStatus) ?>"><?= esc(ucwords(str_replace('_', ' ', $nextShipmentStatus))) ?></option><?php endforeach; ?></select></label><label><span>Tracking ID</span><input name="tracking_id" maxlength="100" value="<?= esc($order['tracking_id'] ?? '') ?>"></label><label class="full"><span>Tracking note</span><input name="tracking_note" maxlength="1000" value="<?= esc($order['tracking_note'] ?? '') ?>"></label><button type="submit">Save status</button></form></details><?php endif; ?></td></tr>
+<?php endforeach; ?>
+</tbody></table></div>
+<?php endif; ?></div>
+<?php elseif ($activeSellerTab === 'returns'): ?>
+<div class="panel-card" id="seller-returns"><div class="panel-card-head"><h2>Return / refund requests</h2><p>Approved returns require a separate manual refund through the payment provider.</p></div>
+<?php if (!$sellerReturnRequests): ?><p>No return requests for your store.</p><?php else: ?><?php foreach ($sellerReturnRequests as $request): ?><div class="moderation-row"><div><strong><?= esc($request['order_number']) ?> · <?= esc($request['customer_name']) ?></strong><span><?= esc($request['reason']) ?> · <?= esc(ucfirst($request['status'])) ?></span></div><?php if ($request['status'] === 'pending'): ?><form method="post" class="form-grid"><?= csrf_field() ?><input type="hidden" name="id" value="<?= (int)$request['id'] ?>"><input name="resolution_note" maxlength="1000" placeholder="Decision note"><button name="action" value="approve_return" type="submit">Approve</button><button name="action" value="reject_return" type="submit">Reject</button></form><?php endif; ?></div><?php endforeach; ?><?php endif; ?></div>
+<?php elseif ($activeSellerTab === 'payouts'): ?>
+<div class="panel-card" id="seller-payouts"><div class="panel-card-head"><h2>Payout requests &amp; history</h2><p>Available estimate: <strong>₹<?= number_format($availablePayout, 2) ?></strong>. Pending and approved requests are reserved.</p></div>
+<form method="post" class="form-grid"><?= csrf_field() ?><input type="hidden" name="action" value="request_payout"><label><span>Request amount</span><input type="number" name="amount" min="1" max="<?= esc(number_format($availablePayout, 2, '.', '')) ?>" step="0.01" required></label><button class="button primary" type="submit" <?= $availablePayout < 1 ? 'disabled' : '' ?>>Request payout</button></form>
+<?php if (!$payoutHistory): ?><p>No payout requests yet.</p><?php else: ?><div class="table-wrap"><table><thead><tr><th>Date</th><th>Amount</th><th>Status</th><th>Provider reference</th><th>Note</th></tr></thead><tbody><?php foreach ($payoutHistory as $payout): ?><tr><td><?= esc(date('d M Y', strtotime((string)$payout['created_at']))) ?></td><td>₹<?= number_format((float)$payout['amount'], 2) ?></td><td><?= esc(ucfirst($payout['status'])) ?></td><td><?= esc($payout['provider_reference'] ?? '—') ?></td><td><?= esc($payout['resolution_note'] ?? '—') ?></td></tr><?php endforeach; ?></tbody></table></div><?php endif; ?></div>
+<?php endif; ?>
+</main></div></section>

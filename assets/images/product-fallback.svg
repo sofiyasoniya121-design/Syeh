@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="900" viewBox="0 0 900 900">
+  <rect width="900" height="900" fill="#eef5ef"/>
+  <circle cx="450" cy="400" r="210" fill="#ffffff"/>
+  <path d="M315 475c40-155 230-155 270 0" fill="#168b64" opacity=".14"/>
+  <text x="450" y="445" text-anchor="middle" font-family="Arial" font-size="92" font-weight="700" fill="#168b64">ALIEN</text>
+  <text x="450" y="510" text-anchor="middle" font-family="Arial" font-size="34" letter-spacing="8" fill="#627a6a">ENTERPRISE</text>
+</svg>

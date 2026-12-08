@@ -1,0 +1,926 @@
+<?php
+require_once __DIR__ . '/../product-images.php';
+require_role(admin_panel_roles(), 'admin-login');
+$adminError = '';
+$adminSuccess = '';
+$productImportPreview = null;
+$productImportError = '';
+$isTopAdmin = admin_panel_can($user, 'manage_staff');
+$adminCan = static fn(string $capability): bool => admin_panel_can($user, $capability);
+$adminTabs = [
+    'overview' => ['Overview', null],
+    'seller-applications' => ['Seller applications', 'manage_sellers'],
+    'seller-bank-accounts' => ['Seller bank accounts', 'view_bank_accounts'],
+    'product-moderation' => ['Product moderation', 'manage_products'],
+    'master-catalog' => ['Master grocery catalog', 'manage_catalog'],
+    'orders' => ['Orders', 'manage_orders'],
+    'customers' => ['Customers', 'manage_customers'],
+    'coupons' => ['Coupons', 'manage_coupons'],
+    'returns' => ['Returns/refunds', 'manage_returns'],
+    'seller-payouts' => ['Seller payouts', 'manage_payouts'],
+    'seller-commissions' => ['Seller commissions', 'manage_commissions'],
+    'reviews' => ['Reviews', 'manage_reviews'],
+    'homepage-banners' => ['Homepage banners', 'manage_banners'],
+    'staff-management' => ['Staff Management', 'manage_staff'],
+    'otp-settings' => ['OTP settings', 'manage_otp'],
+    'audit-logs' => ['Audit logs', 'view_audit'],
+];
+$adminTabAllowed = static function (string $tab) use ($adminTabs, $adminCan, $isTopAdmin): bool {
+    if (!isset($adminTabs[$tab])) {
+        return false;
+    }
+    if (in_array($tab, ['staff-management', 'otp-settings'], true) && !$isTopAdmin) {
+        return false;
+    }
+    $capability = $adminTabs[$tab][1];
+    return $capability === null || $adminCan($capability);
+};
+$requestedAdminTab = (string)($_GET['tab'] ?? 'overview');
+$activeAdminTab = $adminTabAllowed($requestedAdminTab) ? $requestedAdminTab : 'overview';
+if (($_GET['export'] ?? '') === 'orders') {
+    if (!admin_panel_can($user, 'export_orders')) {
+        http_response_code(403);
+        exit('Access denied.');
+    }
+    $exportStmt = $pdo->query('SELECT order_number,customer_name,mobile,subtotal,discount_amount,coupon_code,delivery_fee,total,payment_method,payment_reference,payment_status,order_status,created_at FROM orders ORDER BY created_at DESC');
+    while (ob_get_level() > 0) {
+        ob_end_clean();
+    }
+    header('Content-Type: text/csv; charset=utf-8');
+    header('Content-Disposition: attachment; filename="orders-report.csv"');
+    $output = fopen('php://output', 'w');
+    if ($output === false) {
+        throw new RuntimeException('Unable to open CSV output stream.');
+    }
+    fputcsv($output, ['Order number', 'Customer', 'Mobile', 'Subtotal', 'Discount', 'Coupon code', 'Delivery fee', 'Total', 'Payment method', 'Transaction reference', 'Payment status', 'Order status', 'Created at']);
+    while ($row = $exportStmt->fetch(PDO::FETCH_NUM)) {
+        fputcsv($output, neutralize_csv_formula_values($row));
+    }
+    fclose($output);
+    exit;
+}
+$action = (string)($_POST['action'] ?? '');
+if ($action !== '') {
+    require_csrf();
+    $requiredCapability = admin_panel_action_capability($action);
+    if ($requiredCapability === null || !admin_panel_can($user, $requiredCapability)) {
+        http_response_code(403);
+        exit('Access denied.');
+    }
+}
+if ($action === 'update_commission') {
+    try {
+        $vendorId = filter_var($_POST['vendor_id'] ?? null, FILTER_VALIDATE_INT);
+        $commission = filter_var($_POST['commission_percent'] ?? null, FILTER_VALIDATE_FLOAT);
+        if ($vendorId === false || $vendorId < 1 || $commission === false || $commission < 0 || $commission > 50) {
+            throw new InvalidArgumentException('Choose a seller and a commission between 0 and 50 percent.');
+        }
+        $stmt = $pdo->prepare('UPDATE vendors SET commission_percent=? WHERE id=?');
+        $stmt->execute([$commission, $vendorId]);
+        if ($stmt->rowCount() === 0) {
+            $existsStmt = $pdo->prepare('SELECT id FROM vendors WHERE id=?');
+            $existsStmt->execute([$vendorId]);
+            if (!$existsStmt->fetchColumn()) {
+                throw new RuntimeException('Seller was not found.');
+            }
+        }
+        audit_log('seller_commission_updated', ['vendor_id' => $vendorId, 'commission_percent' => $commission]);
+        $adminSuccess = 'Seller commission saved.';
+    } catch (InvalidArgumentException | RuntimeException $e) {
+        $adminError = $e->getMessage();
+    } catch (Throwable $e) {
+        error_log('Admin commission action failed: ' . $e->getMessage());
+        $adminError = 'The seller commission could not be saved.';
+    }
+}
+if (in_array($action, ['create_staff', 'update_staff_role', 'suspend_staff', 'reactivate_staff'], true)) {
+    try {
+        $allowedStaffRoles = ['admin', 'manager', 'salesman', 'developer', 'financer'];
+        if ($action === 'create_staff') {
+            $name = trim((string)($_POST['name'] ?? ''));
+            $email = strtolower(trim((string)($_POST['email'] ?? '')));
+            $password = (string)($_POST['password'] ?? '');
+            $role = (string)($_POST['role'] ?? '');
+            if ($name === '' || strlen($name) > 120 || strlen($email) > 190 || !filter_var($email, FILTER_VALIDATE_EMAIL)
+                || !in_array($role, $allowedStaffRoles, true) || strlen($password) < 12 || strlen($password) > 72) {
+                throw new InvalidArgumentException('Enter a valid name, email, staff role, and a 12–72 character initial password.');
+            }
+            $stmt = $pdo->prepare('INSERT INTO users (name,email,password_hash,role) VALUES (?,?,?,?)');
+            $stmt->execute([$name, $email, password_hash($password, PASSWORD_DEFAULT), $role]);
+            audit_log('staff_account_created', ['staff_user_id' => (int)$pdo->lastInsertId(), 'role' => $role]);
+            $adminSuccess = 'Staff account created. Share its initial password securely.';
+        } else {
+            $staffId = filter_var($_POST['staff_id'] ?? null, FILTER_VALIDATE_INT);
+            if ($staffId === false || $staffId < 1 || $staffId === (int)$user['id']) {
+                throw new InvalidArgumentException('Choose another valid staff account; you cannot change your own access here.');
+            }
+            $pdo->beginTransaction();
+            $staffQuery = $pdo->prepare("SELECT id,role,status FROM users WHERE id=? AND role IN ('admin','super_admin','manager','salesman','developer','financer') FOR UPDATE");
+            $staffQuery->execute([$staffId]);
+            $staffAccount = $staffQuery->fetch(PDO::FETCH_ASSOC);
+            if (!$staffAccount) {
+                throw new RuntimeException('Staff account was not found.');
+            }
+            if ($action === 'update_staff_role') {
+                $role = (string)($_POST['role'] ?? '');
+                if (!in_array($role, $allowedStaffRoles, true)) {
+                    throw new InvalidArgumentException('Choose a valid staff role.');
+                }
+                if (in_array((string)$staffAccount['role'], ['admin', 'super_admin'], true) && $role !== 'admin') {
+                    $activeAdmins = (int)$pdo->query("SELECT COUNT(*) FROM users WHERE role IN ('admin','super_admin') AND status='active'")->fetchColumn();
+                    if ($activeAdmins <= 1) {
+                        throw new RuntimeException('The last active Admin account cannot be demoted.');
+                    }
+                }
+                $stmt = $pdo->prepare('UPDATE users SET role=?,auth_version=auth_version+1 WHERE id=?');
+                $stmt->execute([$role, $staffId]);
+                audit_log('staff_role_updated', ['staff_user_id' => $staffId, 'role' => $role]);
+                $adminSuccess = 'Staff role updated; existing sessions were revoked.';
+            } elseif ($action === 'suspend_staff') {
+                if (in_array((string)$staffAccount['role'], ['admin', 'super_admin'], true)) {
+                    $activeAdmins = (int)$pdo->query("SELECT COUNT(*) FROM users WHERE role IN ('admin','super_admin') AND status='active'")->fetchColumn();
+                    if ($activeAdmins <= 1) {
+                        throw new RuntimeException('The last active Admin account cannot be suspended.');
+                    }
+                }
+                $stmt = $pdo->prepare("UPDATE users SET status='suspended',auth_version=auth_version+1 WHERE id=? AND status='active'");
+                $stmt->execute([$staffId]);
+                if ($stmt->rowCount() !== 1) {
+                    throw new RuntimeException('Staff account was not active or has already changed.');
+                }
+                audit_log('staff_account_suspended', ['staff_user_id' => $staffId]);
+                $adminSuccess = 'Staff account suspended and active sessions revoked.';
+            } else {
+                $stmt = $pdo->prepare("UPDATE users SET status='active',auth_version=auth_version+1 WHERE id=? AND status='suspended'");
+                $stmt->execute([$staffId]);
+                if ($stmt->rowCount() !== 1) {
+                    throw new RuntimeException('Staff account is not suspended.');
+                }
+                audit_log('staff_account_reactivated', ['staff_user_id' => $staffId]);
+                $adminSuccess = 'Staff account reactivated.';
+            }
+            $pdo->commit();
+        }
+    } catch (InvalidArgumentException | RuntimeException $e) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        $adminError = $e->getMessage();
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        error_log('Admin staff action failed: ' . $e->getMessage());
+        $adminError = 'The staff account could not be updated.';
+    }
+}
+if ($action === 'save_otp_settings') {
+    try {
+        save_otp_provider_settings($pdo, (int)$user['id'], $_POST);
+        audit_log('otp_provider_settings_updated', ['delivery_mode' => (string)($_POST['delivery_mode'] ?? '')]);
+        $adminSuccess = 'OTP provider settings saved securely.';
+    } catch (InvalidArgumentException | RuntimeException $e) {
+        $adminError = $e->getMessage();
+    } catch (Throwable $e) {
+        error_log('OTP provider settings update failed: ' . $e->getMessage());
+        $adminError = 'OTP provider settings could not be saved.';
+    }
+}
+if ($action === 'import_product_url') {
+    $sourceUrl = trim((string)($_POST['product_url'] ?? ''));
+    try {
+        $productImportPreview = product_import_parse_metadata($sourceUrl, product_import_fetch_html($sourceUrl));
+        $productImportPreview['is_fetched'] = true;
+        $adminSuccess = 'Details were extracted where available. Review every field and confirm product/image rights before saving.';
+    } catch (InvalidArgumentException | RuntimeException $e) {
+        $productImportError = $e->getMessage();
+        $productImportPreview = [
+            'source_url' => $sourceUrl,
+            'name' => '',
+            'brand' => '',
+            'category' => '',
+            'unit' => '',
+            'short_description' => '',
+            'long_description' => '',
+            'price' => '',
+            'mrp' => '',
+            'discount_percent' => '',
+            'image_url' => '',
+            'image_urls' => '',
+            'image_license' => '',
+            'currency' => '',
+            'is_fetched' => false,
+        ];
+    } catch (Throwable $e) {
+        error_log('Product URL import failed: ' . $e->getMessage());
+        $productImportError = 'The page could not be imported. Enter the product details manually below.';
+        $productImportPreview = [
+            'source_url' => $sourceUrl,
+            'name' => '',
+            'brand' => '',
+            'category' => '',
+            'unit' => '',
+            'short_description' => '',
+            'long_description' => '',
+            'price' => '',
+            'mrp' => '',
+            'discount_percent' => '',
+            'image_url' => '',
+            'image_urls' => '',
+            'image_license' => '',
+            'currency' => '',
+            'is_fetched' => false,
+        ];
+    }
+}
+if ($action === 'save_imported_catalog_item') {
+    try {
+        $catalogId = import_master_catalog_draft($pdo, $user, $_POST);
+        $adminSuccess = 'Product saved as inactive master-catalog draft #' . $catalogId . '. Verify the source and image permission before activating it.';
+    } catch (InvalidArgumentException | RuntimeException $e) {
+        $productImportError = $e->getMessage();
+        $productImportPreview = [
+            'source_url' => (string)($_POST['product_source_url'] ?? ''),
+            'name' => (string)($_POST['name'] ?? ''),
+            'brand' => (string)($_POST['brand'] ?? ''),
+            'category' => (string)($_POST['category'] ?? ''),
+            'unit' => (string)($_POST['unit'] ?? ''),
+            'short_description' => (string)($_POST['short_description'] ?? ''),
+            'long_description' => (string)($_POST['long_description'] ?? ''),
+            'price' => (string)($_POST['suggested_price'] ?? ''),
+            'mrp' => (string)($_POST['mrp'] ?? ''),
+            'discount_percent' => (string)($_POST['discount_percent'] ?? ''),
+            'image_url' => (string)($_POST['image_url'] ?? ''),
+            'image_urls' => (string)($_POST['image_urls'] ?? ''),
+            'image_license' => (string)($_POST['image_license'] ?? ''),
+            'currency' => '',
+            'is_fetched' => false,
+        ];
+    } catch (Throwable $e) {
+        error_log('Imported product draft save failed: ' . $e->getMessage());
+        $productImportError = 'The imported product could not be saved. Check that migration 008 is applied.';
+    }
+}
+if (in_array($action, ['create_coupon', 'update_coupon', 'deactivate_coupon', 'activate_coupon'], true)) {
+    require_csrf();
+    try {
+        manage_coupon($pdo, $user, null, $action);
+        $adminSuccess = match ($action) {
+            'create_coupon' => 'Coupon created.',
+            'update_coupon' => 'Coupon updated.',
+            'activate_coupon' => 'Coupon activated.',
+            default => 'Coupon deactivated.',
+        };
+    } catch (InvalidArgumentException | RuntimeException $e) {
+        $adminError = $e->getMessage();
+    } catch (Throwable $e) {
+        error_log('Admin coupon action failed: ' . $e->getMessage());
+        $adminError = 'The coupon could not be saved. Please try again.';
+    }
+}
+if (in_array($action, ['create_banner', 'update_banner', 'toggle_banner', 'delete_banner'], true)) {
+    require_csrf();
+    try {
+        manage_homepage_banner($pdo, $user, $action);
+        $adminSuccess = $action === 'create_banner' ? 'Homepage banner saved.' : 'Homepage banner updated.';
+    } catch (InvalidArgumentException | RuntimeException $e) {
+        $adminError = $e->getMessage();
+    } catch (Throwable $e) {
+        error_log('Admin banner action failed: ' . $e->getMessage());
+        $adminError = 'The homepage banner could not be updated.';
+    }
+}
+if (in_array($action, ['create_master_catalog_item', 'update_master_catalog_item', 'toggle_master_catalog_item'], true)) {
+    require_csrf();
+    try {
+        manage_master_catalog_item($pdo, $user, $action);
+        $adminSuccess = $action === 'create_master_catalog_item' ? 'Master catalog item saved as configured.' : 'Master catalog item updated.';
+    } catch (InvalidArgumentException | RuntimeException $e) {
+        $adminError = $e->getMessage();
+    } catch (Throwable $e) {
+        error_log('Admin master catalog action failed: ' . $e->getMessage());
+        $adminError = 'The master catalog item could not be saved.';
+    }
+}
+if (in_array($action, ['approve_return', 'reject_return', 'approve_payout', 'reject_payout', 'mark_payout_paid', 'approve_review', 'reject_review', 'approve_vendor', 'reject_vendor', 'reopen_vendor', 'suspend_vendor', 'block_vendor', 'reactivate_vendor', 'approve_product', 'approve_seller_products', 'reject_product', 'remove_product', 'update_order', 'update_shipment', 'block_customer', 'unblock_customer'], true)) {
+    require_csrf();
+    try {
+        $id = (int)($_POST['id'] ?? 0);
+        if (!in_array($action, ['update_shipment', 'approve_seller_products'], true) && $id < 1) {
+            throw new InvalidArgumentException('Choose a valid record.');
+        }
+        if (in_array($action, ['approve_return', 'reject_return'], true)) {
+            $returnStatus = $action === 'approve_return' ? 'approved' : 'rejected';
+            resolve_return_request($pdo, $id, null, (int)$user['id'], $returnStatus, trim((string)($_POST['resolution_note'] ?? '')));
+            $adminSuccess = $returnStatus === 'approved' ? 'Return request approved for manual refund review.' : 'Return request rejected.';
+        } elseif (in_array($action, ['approve_payout', 'reject_payout', 'mark_payout_paid'], true)) {
+            $payoutReference = trim((string)($_POST['provider_reference'] ?? ''));
+            $resolutionNote = trim((string)($_POST['resolution_note'] ?? ''));
+            if (strlen($payoutReference) > 100 || strlen($resolutionNote) > 1000 || ($action === 'mark_payout_paid' && $payoutReference === '')) {
+                throw new InvalidArgumentException('Paid payouts need a provider reference under 100 characters; notes must be under 1000 characters.');
+            }
+            $nextPayoutStatus = match ($action) {
+                'approve_payout' => 'approved',
+                'reject_payout' => 'rejected',
+                default => 'paid',
+            };
+            $expectedPayoutStatus = $action === 'mark_payout_paid' ? 'approved' : 'pending';
+            $pdo->beginTransaction();
+            $payoutLock = $pdo->prepare('SELECT status FROM seller_payout_requests WHERE id=? FOR UPDATE');
+            $payoutLock->execute([$id]);
+            if ($payoutLock->fetchColumn() !== $expectedPayoutStatus) {
+                throw new RuntimeException('This payout request is no longer in the expected queue.');
+            }
+            $payoutUpdate = $pdo->prepare('UPDATE seller_payout_requests SET status=?,provider_reference=?,resolution_note=?,resolved_by_user_id=?,resolved_at=NOW() WHERE id=? AND status=?');
+            $payoutUpdate->execute([$nextPayoutStatus, $payoutReference !== '' ? $payoutReference : null, $resolutionNote !== '' ? $resolutionNote : null, (int)$user['id'], $id, $expectedPayoutStatus]);
+            if ($payoutUpdate->rowCount() !== 1) {
+                throw new RuntimeException('The payout request changed while being processed.');
+            }
+            $pdo->commit();
+            audit_log('seller_payout_updated', ['payout_id' => $id, 'status' => $nextPayoutStatus]);
+            $adminSuccess = match ($nextPayoutStatus) {
+                'approved' => 'Payout request approved. Send funds through the configured provider, then record its reference.',
+                'rejected' => 'Payout request rejected.',
+                default => 'Payout marked paid with the provider reference.',
+            };
+        } elseif (in_array($action, ['approve_review', 'reject_review'], true)) {
+            $pdo->beginTransaction();
+            $reviewLock = $pdo->prepare('SELECT product_id,status FROM product_reviews WHERE id=? FOR UPDATE');
+            $reviewLock->execute([$id]);
+            $review = $reviewLock->fetch(PDO::FETCH_ASSOC);
+            if (!$review || $review['status'] !== 'pending') {
+                throw new RuntimeException('This product review is no longer pending.');
+            }
+            $reviewStatus = $action === 'approve_review' ? 'approved' : 'rejected';
+            $reviewUpdate = $pdo->prepare('UPDATE product_reviews SET status=? WHERE id=? AND status=\'pending\'');
+            $reviewUpdate->execute([$reviewStatus, $id]);
+            $ratingStmt = $pdo->prepare("SELECT COALESCE(AVG(rating),0),COUNT(*) FROM product_reviews WHERE product_id=? AND status='approved'");
+            $ratingStmt->execute([(int)$review['product_id']]);
+            [$ratingAverage, $ratingCount] = $ratingStmt->fetch(PDO::FETCH_NUM);
+            $productRatingUpdate = $pdo->prepare('UPDATE products SET rating_avg=?,review_count=? WHERE id=?');
+            $productRatingUpdate->execute([$ratingAverage, $ratingCount, (int)$review['product_id']]);
+            $pdo->commit();
+            audit_log('product_review_moderated', ['review_id' => $id, 'status' => $reviewStatus]);
+            $adminSuccess = $reviewStatus === 'approved' ? 'Product review approved.' : 'Product review rejected.';
+        } elseif ($action === 'block_customer') {
+            $stmt = $pdo->prepare("UPDATE users SET status='blocked' WHERE id=? AND role='customer' AND status='active'");
+            $stmt->execute([$id]);
+            if ($stmt->rowCount() !== 1) {
+                throw new RuntimeException('Customer was not found or is already blocked.');
+            }
+            $adminSuccess = 'Customer account blocked.';
+        } elseif ($action === 'unblock_customer') {
+            $stmt = $pdo->prepare("UPDATE users SET status='active' WHERE id=? AND role='customer' AND status IN ('blocked','suspended')");
+            $stmt->execute([$id]);
+            if ($stmt->rowCount() !== 1) {
+                throw new RuntimeException('Customer was not found or is already active.');
+            }
+            $adminSuccess = 'Customer account reactivated.';
+        } elseif ($action === 'update_shipment') {
+            $shipmentId = filter_var($_POST['shipment_id'] ?? null, FILTER_VALIDATE_INT);
+            $nextStatus = (string)($_POST['shipment_status'] ?? '');
+            $trackingId = trim((string)($_POST['tracking_id'] ?? ''));
+            $trackingNote = trim((string)($_POST['tracking_note'] ?? ''));
+            $shipmentTransitions = [
+                'order_placed' => ['dispatched'],
+                'dispatched' => ['shipped'],
+                'shipped' => ['out_for_delivery'],
+                'out_for_delivery' => ['delivered'],
+            ];
+            if ($shipmentId === false || $shipmentId < 1 || strlen($trackingId) > 100 || strlen($trackingNote) > 1000) {
+                throw new InvalidArgumentException('Enter a valid shipment and tracking details.');
+            }
+            $pdo->beginTransaction();
+            $shipmentOrderLookup = $pdo->prepare('SELECT order_id FROM order_shipments WHERE id=?');
+            $shipmentOrderLookup->execute([$shipmentId]);
+            $shipmentOrderId = $shipmentOrderLookup->fetchColumn();
+            if (!$shipmentOrderId) {
+                throw new RuntimeException('Shipment was not found.');
+            }
+            $parentOrderLock = $pdo->prepare('SELECT id FROM orders WHERE id=? FOR UPDATE');
+            $parentOrderLock->execute([(int)$shipmentOrderId]);
+            if (!$parentOrderLock->fetchColumn()) {
+                throw new RuntimeException('The order for this shipment could not be found.');
+            }
+            $shipmentLock = $pdo->prepare('SELECT id,order_id,status FROM order_shipments WHERE id=? FOR UPDATE');
+            $shipmentLock->execute([$shipmentId]);
+            $shipment = $shipmentLock->fetch(PDO::FETCH_ASSOC);
+            if (!$shipment || !in_array($nextStatus, $shipmentTransitions[$shipment['status']] ?? [], true)) {
+                throw new RuntimeException('This shipment transition is not allowed.');
+            }
+            $timestampColumn = [
+                'dispatched' => 'dispatched_at',
+                'shipped' => 'shipped_at',
+                'out_for_delivery' => 'out_for_delivery_at',
+                'delivered' => 'delivered_at',
+            ][$nextStatus];
+            $updateShipment = $pdo->prepare("UPDATE order_shipments SET status=?,tracking_id=?,tracking_note=?,{$timestampColumn}=NOW() WHERE id=?");
+            $updateShipment->execute([$nextStatus, $trackingId !== '' ? $trackingId : null, $trackingNote !== '' ? $trackingNote : null, $shipmentId]);
+            $insertEvent = $pdo->prepare('INSERT INTO order_shipment_events (shipment_id,status,tracking_id,note,changed_by_user_id) VALUES (?,?,?,?,?)');
+            $insertEvent->execute([$shipmentId, $nextStatus, $trackingId !== '' ? $trackingId : null, $trackingNote !== '' ? $trackingNote : null, (int)$user['id']]);
+            if ($nextStatus === 'delivered') {
+                $remainingShipments = $pdo->prepare("SELECT COUNT(*) FROM order_shipments WHERE order_id=? AND status NOT IN ('delivered','cancelled','returned','refunded')");
+                $remainingShipments->execute([(int)$shipment['order_id']]);
+                if ((int)$remainingShipments->fetchColumn() === 0) {
+                    $completeOrder = $pdo->prepare("UPDATE orders SET order_status='delivered' WHERE id=? AND order_status NOT IN ('cancelled','returned','refunded')");
+                    $completeOrder->execute([(int)$shipment['order_id']]);
+                }
+            }
+            $pdo->commit();
+            $adminSuccess = 'Shipment tracking updated.';
+        } elseif ($action === 'update_order') {
+            $nextStatus = strtolower(trim((string)($_POST['order_status'] ?? '')));
+            $transitions = [
+                'placed' => ['confirmed', 'cancelled'],
+                'confirmed' => ['packed', 'cancelled'],
+                'packed' => ['shipped', 'cancelled'],
+                'shipped' => ['delivered'],
+            ];
+            $pdo->beginTransaction();
+            $orderStmt = $pdo->prepare('SELECT order_status,payment_status FROM orders WHERE id=? FOR UPDATE');
+            $orderStmt->execute([$id]);
+            $order = $orderStmt->fetch(PDO::FETCH_ASSOC);
+            if (!$order || !in_array($nextStatus, $transitions[$order['order_status']] ?? [], true)) {
+                throw new RuntimeException('This order status transition is not allowed.');
+            }
+            if ($nextStatus === 'cancelled' && $order['payment_status'] === 'paid') {
+                throw new RuntimeException('Paid orders require a refund review before cancellation.');
+            }
+            if ($nextStatus === 'cancelled') {
+                $shipmentStmt = $pdo->prepare('SELECT id,status FROM order_shipments WHERE order_id=? FOR UPDATE');
+                $shipmentStmt->execute([$id]);
+                $shipments = $shipmentStmt->fetchAll(PDO::FETCH_ASSOC);
+                if (!$shipments) {
+                    throw new RuntimeException('Shipment data is unavailable; this order cannot be cancelled.');
+                }
+                foreach ($shipments as $shipment) {
+                    if ($shipment['status'] !== 'order_placed') {
+                        throw new RuntimeException('A dispatched shipment cannot be cancelled from order management.');
+                    }
+                }
+                $itemsStmt = $pdo->prepare('SELECT product_id,quantity FROM order_items WHERE order_id=?');
+                $itemsStmt->execute([$id]);
+                $restoreStock = $pdo->prepare('UPDATE products SET stock=stock+? WHERE id=?');
+                foreach ($itemsStmt->fetchAll(PDO::FETCH_ASSOC) as $item) {
+                    $restoreStock->execute([(int)$item['quantity'], (int)$item['product_id']]);
+                    if ($restoreStock->rowCount() !== 1) {
+                        throw new RuntimeException('Product stock could not be restored for the cancelled order.');
+                    }
+                }
+            }
+            $updateOrder = $pdo->prepare('UPDATE orders SET order_status=? WHERE id=? AND order_status=?');
+            $updateOrder->execute([$nextStatus, $id, $order['order_status']]);
+            if ($updateOrder->rowCount() !== 1) {
+                throw new RuntimeException('Order status changed while this action was being processed.');
+            }
+            if ($nextStatus === 'cancelled') {
+                $cancelShipment = $pdo->prepare("UPDATE order_shipments SET status='cancelled' WHERE id=? AND status='order_placed'");
+                $insertShipmentEvent = $pdo->prepare("INSERT INTO order_shipment_events (shipment_id,status,changed_by_user_id) VALUES (?,'cancelled',?)");
+                foreach ($shipments as $shipment) {
+                    $cancelShipment->execute([(int)$shipment['id']]);
+                    if ($cancelShipment->rowCount() !== 1) {
+                        throw new RuntimeException('Shipment status changed while cancellation was being processed.');
+                    }
+                    $insertShipmentEvent->execute([(int)$shipment['id'], (int)$user['id']]);
+                }
+            }
+            $pdo->commit();
+            $adminSuccess = 'Order status updated.';
+        } elseif ($action === 'approve_vendor') {
+            $pdo->beginTransaction();
+            $vendorStmt = $pdo->prepare("SELECT user_id FROM vendors WHERE id=? AND status='pending' FOR UPDATE");
+            $vendorStmt->execute([$id]);
+            $userId = $vendorStmt->fetchColumn();
+            if (!$userId) {
+                throw new RuntimeException('This seller application is no longer pending.');
+            }
+            $updateVendor = $pdo->prepare("UPDATE vendors SET status='approved' WHERE id=? AND status='pending'");
+            $updateVendor->execute([$id]);
+            $updateUser = $pdo->prepare("UPDATE users SET role='seller' WHERE id=? AND role IN ('customer','seller')");
+            $updateUser->execute([(int)$userId]);
+            $pdo->commit();
+            $adminSuccess = 'Seller approved.';
+        } elseif ($action === 'reject_vendor') {
+            $stmt = $pdo->prepare("UPDATE vendors SET status='rejected' WHERE id=? AND status='pending'");
+            $stmt->execute([$id]);
+            if ($stmt->rowCount() !== 1) {
+                throw new RuntimeException('Seller application was not pending review.');
+            }
+            $adminSuccess = 'Seller application rejected.';
+        } elseif ($action === 'reopen_vendor') {
+            $stmt = $pdo->prepare("UPDATE vendors SET status='pending' WHERE id=? AND status='rejected'");
+            $stmt->execute([$id]);
+            if ($stmt->rowCount() !== 1) {
+                throw new RuntimeException('Rejected seller application was not found.');
+            }
+            $adminSuccess = 'Seller application returned to the review queue.';
+        } elseif (in_array($action, ['suspend_vendor', 'block_vendor'], true)) {
+            $pdo->beginTransaction();
+            $vendorStmt = $pdo->prepare("SELECT user_id FROM vendors WHERE id=? AND status IN ('pending','approved') FOR UPDATE");
+            $vendorStmt->execute([$id]);
+            $vendorUserId = $vendorStmt->fetchColumn();
+            if (!$vendorUserId) {
+                throw new RuntimeException('Seller was not found or is already inactive.');
+            }
+            $vendorUpdate = $pdo->prepare("UPDATE vendors SET status='suspended' WHERE id=? AND status IN ('pending','approved')");
+            $vendorUpdate->execute([$id]);
+            $accountStatus = $action === 'block_vendor' ? 'blocked' : 'suspended';
+            $userUpdate = $pdo->prepare('UPDATE users SET status=? WHERE id=?');
+            $userUpdate->execute([$accountStatus, (int)$vendorUserId]);
+            $pdo->commit();
+            $adminSuccess = $action === 'block_vendor' ? 'Seller account blocked.' : 'Seller suspended.';
+        } elseif ($action === 'reactivate_vendor') {
+            $pdo->beginTransaction();
+            $vendorStmt = $pdo->prepare("SELECT user_id FROM vendors WHERE id=? AND status='suspended' FOR UPDATE");
+            $vendorStmt->execute([$id]);
+            $vendorUserId = $vendorStmt->fetchColumn();
+            if (!$vendorUserId) {
+                throw new RuntimeException('Suspended seller was not found.');
+            }
+            $userUpdate = $pdo->prepare("UPDATE users SET status='active' WHERE id=? AND status IN ('active','suspended','blocked')");
+            $userUpdate->execute([(int)$vendorUserId]);
+            $vendorUpdate = $pdo->prepare("UPDATE vendors SET status='pending' WHERE id=? AND status='suspended'");
+            $vendorUpdate->execute([$id]);
+            if ($vendorUpdate->rowCount() !== 1) {
+                throw new RuntimeException('Seller status changed while reactivation was being processed.');
+            }
+            $pdo->commit();
+            $adminSuccess = 'Seller reactivated and returned to the review queue.';
+        } elseif ($action === 'approve_seller_products') {
+            $bulkVendorId = filter_var($_POST['vendor_id'] ?? null, FILTER_VALIDATE_INT);
+            if ($bulkVendorId === false || $bulkVendorId < 1 || (string)($_POST['confirm_bulk_approve'] ?? '') !== '1') {
+                throw new InvalidArgumentException('Choose an approved seller and confirm that you reviewed its pending products.');
+            }
+            $pdo->beginTransaction();
+            $vendorLock = $pdo->prepare("SELECT shop_name FROM vendors WHERE id=? AND status='approved' FOR UPDATE");
+            $vendorLock->execute([$bulkVendorId]);
+            $bulkVendorName = $vendorLock->fetchColumn();
+            if (!is_string($bulkVendorName) || $bulkVendorName === '') {
+                throw new RuntimeException('The selected seller is not approved.');
+            }
+            $pendingProductIds = $pdo->prepare("SELECT id FROM products WHERE vendor_id=? AND status='pending' ORDER BY id FOR UPDATE");
+            $pendingProductIds->execute([$bulkVendorId]);
+            $pendingIds = array_map('intval', $pendingProductIds->fetchAll(PDO::FETCH_COLUMN));
+            if (!$pendingIds) {
+                throw new RuntimeException('This seller has no pending products to approve.');
+            }
+            if (count($pendingIds) > 250) {
+                throw new InvalidArgumentException('Review and approve no more than 250 products in one batch.');
+            }
+            $approveProducts = $pdo->prepare("UPDATE products SET status='approved' WHERE vendor_id=? AND status='pending' AND EXISTS (SELECT 1 FROM vendors WHERE vendors.id=? AND vendors.status='approved')");
+            $approveProducts->execute([$bulkVendorId, $bulkVendorId]);
+            if ($approveProducts->rowCount() !== count($pendingIds)) {
+                throw new RuntimeException('The pending product count changed during approval. Review the queue and try again.');
+            }
+            $pdo->commit();
+            $adminSuccess = count($pendingIds) . ' product(s) approved and published for ' . $bulkVendorName . '.';
+        } elseif ($action === 'approve_product') {
+            $stmt = $pdo->prepare("UPDATE products SET status='approved' WHERE id=? AND status='pending' AND EXISTS (SELECT 1 FROM vendors WHERE vendors.id=products.vendor_id AND vendors.status='approved')");
+            $stmt->execute([$id]);
+            if ($stmt->rowCount() !== 1) {
+                throw new RuntimeException('Product is not pending review or its seller is not approved.');
+            }
+            $adminSuccess = 'Product approved and published.';
+        } elseif ($action === 'reject_product') {
+            $stmt = $pdo->prepare("UPDATE products SET status='rejected' WHERE id=? AND status='pending'");
+            $stmt->execute([$id]);
+            if ($stmt->rowCount() !== 1) {
+                throw new RuntimeException('Product was not pending review.');
+            }
+            $adminSuccess = 'Product rejected.';
+        } else {
+            $stmt = $pdo->prepare("UPDATE products SET status='deleted',deleted_at=NOW() WHERE id=? AND status<>'deleted'");
+            $stmt->execute([$id]);
+            if ($stmt->rowCount() !== 1) {
+                throw new RuntimeException('Product was not found or is already removed.');
+            }
+            $adminSuccess = 'Product removed.';
+        }
+        $auditRecordId = match ($action) {
+            'update_shipment' => $shipmentId,
+            'approve_seller_products' => $bulkVendorId,
+            default => $id,
+        };
+        audit_log('admin_action', ['action' => $action, 'record_id' => $auditRecordId]);
+    } catch (Throwable $e) {
+        if ($pdo && $pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        if ($e instanceof InvalidArgumentException || $e instanceof RuntimeException) {
+            $adminError = $e->getMessage();
+        } else {
+            error_log('Admin action failed: ' . $e->getMessage());
+            $adminError = 'The requested action could not be completed. Please try again.';
+        }
+    }
+}
+
+try {
+    $activeSellerStmt = $pdo->query("SELECT COUNT(*) FROM vendors WHERE status='approved'");
+    $activeSellerCount = (int)$activeSellerStmt->fetchColumn();
+    $pendingSellerStmt = $pdo->query("SELECT COUNT(*) FROM vendors WHERE status='pending'");
+    $pendingSellerCount = (int)$pendingSellerStmt->fetchColumn();
+    $productCountStmt = $pdo->query("SELECT COUNT(*) FROM products WHERE status='approved'");
+    $productCount = (int)$productCountStmt->fetchColumn();
+    $orderCountStmt = $pdo->query('SELECT COUNT(*) FROM orders');
+    $orderCount = (int)$orderCountStmt->fetchColumn();
+    $customerCountStmt = $pdo->query("SELECT COUNT(*) FROM users WHERE role='customer'");
+    $customerCount = (int)$customerCountStmt->fetchColumn();
+    $gmvStmt = $pdo->query("SELECT COALESCE(SUM(total),0) FROM orders WHERE payment_status='paid'");
+    $paidGmv = (float)$gmvStmt->fetchColumn();
+
+    $sellers = $pdo->query("SELECT v.id,v.shop_name,v.status,v.commission_percent,u.name,u.email FROM vendors v INNER JOIN users u ON u.id=v.user_id WHERE v.status IN ('pending','approved','suspended','rejected') ORDER BY (v.status='pending') DESC,v.created_at DESC LIMIT 50")->fetchAll(PDO::FETCH_ASSOC);
+    $sellerBankAccounts = $pdo->query('SELECT b.vendor_id,b.encrypted_details,b.updated_at,v.shop_name,u.name AS seller_name FROM vendor_bank_accounts b INNER JOIN vendors v ON v.id=b.vendor_id INNER JOIN users u ON u.id=v.user_id ORDER BY b.updated_at DESC LIMIT 100')->fetchAll(PDO::FETCH_ASSOC);
+    $products = $pdo->query("SELECT p.id,p.sku,p.name,p.category,p.description,p.price,p.mrp,p.stock,p.unit,p.image_url,p.status,p.vendor_id,v.shop_name FROM products p INNER JOIN vendors v ON v.id=p.vendor_id WHERE p.status='pending' ORDER BY p.created_at ASC LIMIT 250")->fetchAll(PDO::FETCH_ASSOC);
+    $pendingProductVendors = $pdo->query("SELECT v.id,v.shop_name,COUNT(p.id) AS pending_count FROM vendors v INNER JOIN products p ON p.vendor_id=v.id WHERE v.status='approved' AND p.status='pending' GROUP BY v.id,v.shop_name ORDER BY v.shop_name LIMIT 50")->fetchAll(PDO::FETCH_ASSOC);
+    $orders = $pdo->query('SELECT s.id AS shipment_id,s.status AS shipment_status,s.tracking_id,o.order_number,o.customer_name,o.mobile,o.total,o.discount_amount,o.coupon_code,o.payment_method,o.payment_reference,o.payment_status,o.created_at,v.shop_name FROM order_shipments s INNER JOIN orders o ON o.id=s.order_id INNER JOIN vendors v ON v.id=s.vendor_id ORDER BY o.created_at DESC LIMIT 50')->fetchAll(PDO::FETCH_ASSOC);
+    $customers = $pdo->query("SELECT id,name,email,mobile,status,created_at FROM users WHERE role='customer' ORDER BY created_at DESC LIMIT 50")->fetchAll(PDO::FETCH_ASSOC);
+    $couponRows = $pdo->query('SELECT c.id,c.code,c.discount_type,c.discount_value,c.min_order,c.max_discount,c.starts_on,c.expires_on,c.usage_limit,c.used_count,c.is_active,v.shop_name FROM coupons c LEFT JOIN vendors v ON v.id=c.vendor_id ORDER BY c.created_at DESC LIMIT 100')->fetchAll(PDO::FETCH_ASSOC);
+    $returnRequests = $pdo->query("SELECT r.id,r.order_id,r.vendor_id,r.reason,r.status,r.created_at,o.order_number,o.customer_name,v.shop_name FROM return_requests r INNER JOIN orders o ON o.id=r.order_id INNER JOIN vendors v ON v.id=r.vendor_id ORDER BY (r.status='pending') DESC,r.created_at DESC LIMIT 50")->fetchAll(PDO::FETCH_ASSOC);
+    $payoutRequests = $pdo->query("SELECT p.id,p.vendor_id,p.amount,p.status,p.created_at,v.shop_name,u.name AS seller_name FROM seller_payout_requests p INNER JOIN vendors v ON v.id=p.vendor_id INNER JOIN users u ON u.id=p.requested_by_user_id ORDER BY (p.status='pending') DESC,(p.status='approved') DESC,p.created_at DESC LIMIT 50")->fetchAll(PDO::FETCH_ASSOC);
+    $pendingReviews = $pdo->query("SELECT r.id,r.rating,r.title,r.comment,r.created_at,p.name AS product_name,u.name AS customer_name FROM product_reviews r INNER JOIN products p ON p.id=r.product_id INNER JOIN users u ON u.id=r.user_id WHERE r.status='pending' ORDER BY r.created_at ASC LIMIT 50")->fetchAll(PDO::FETCH_ASSOC);
+    $bannerPage = filter_var($_GET['banner_page'] ?? 1, FILTER_VALIDATE_INT);
+    $bannerPage = $bannerPage !== false && $bannerPage > 0 ? $bannerPage : 1;
+    $bannerPageSize = 30;
+    $bannerTotalCount = (int)$pdo->query('SELECT COUNT(*) FROM homepage_banners')->fetchColumn();
+    $bannerPageCount = max(1, (int)ceil($bannerTotalCount / $bannerPageSize));
+    $bannerPage = min($bannerPage, $bannerPageCount);
+    $bannerOffset = ($bannerPage - 1) * $bannerPageSize;
+    $bannerQuery = $pdo->prepare('SELECT id,title,image_url,link_url,sort_order,is_active FROM homepage_banners ORDER BY sort_order,id DESC LIMIT ? OFFSET ?');
+    $bannerQuery->bindValue(1, $bannerPageSize, PDO::PARAM_INT);
+    $bannerQuery->bindValue(2, $bannerOffset, PDO::PARAM_INT);
+    $bannerQuery->execute();
+    $banners = $bannerQuery->fetchAll(PDO::FETCH_ASSOC);
+    $masterCatalogItems = $pdo->query('SELECT id,name,brand,category,short_description,description,image_gallery_json,unit,suggested_price,mrp,image_url,product_source_url,image_source_url,image_license,is_active FROM master_product_catalog ORDER BY category,name LIMIT 250')->fetchAll(PDO::FETCH_ASSOC);
+    $catalogWorkbookPreview = null;
+    $catalogWorkbookPreviewError = '';
+    if ($activeAdminTab === 'master-catalog' && $adminCan('manage_catalog')) {
+        $previewPath = dirname(__DIR__, 2) . '/bug-fix/fixtures/catalog-110-preview.json';
+        if (!is_file($previewPath) || !is_readable($previewPath)) {
+            $catalogWorkbookPreviewError = 'The read-only workbook preview fixture is unavailable.';
+        } else {
+            $previewJson = file_get_contents($previewPath);
+            if ($previewJson === false) {
+                $catalogWorkbookPreviewError = 'The read-only workbook preview fixture could not be read.';
+            } else {
+                try {
+                    $previewData = json_decode($previewJson, true, 512, JSON_THROW_ON_ERROR);
+                    $previewProducts = $previewData['products'] ?? null;
+                    $previewCategories = $previewData['categories'] ?? null;
+                    if (!is_array($previewProducts) || count($previewProducts) !== 110
+                        || !is_array($previewCategories) || count($previewCategories) !== 22) {
+                        throw new UnexpectedValueException('Unexpected workbook preview shape.');
+                    }
+                    foreach ($previewProducts as $previewProduct) {
+                        if (!is_array($previewProduct) || ($previewProduct['is_active'] ?? null) !== 0
+                            || !isset($previewProduct['category'], $previewProduct['sku'])) {
+                            throw new UnexpectedValueException('Workbook preview contains an active or invalid item.');
+                        }
+                    }
+                    $catalogWorkbookPreview = $previewData;
+                } catch (JsonException | UnexpectedValueException $e) {
+                    error_log('Admin workbook preview failed validation: ' . $e->getMessage());
+                    $catalogWorkbookPreviewError = 'The read-only workbook preview failed validation.';
+                }
+            }
+        }
+    }
+    $auditLogs = $pdo->query('SELECT a.id,a.actor_user_id,a.event,a.context_json,a.created_at,u.name AS actor_name FROM audit_logs a LEFT JOIN users u ON u.id=a.actor_user_id ORDER BY a.id DESC LIMIT 50')->fetchAll(PDO::FETCH_ASSOC);
+    $staffRows = [];
+    $otpSettings = default_otp_provider_settings();
+    $emailDeliveryReady = false;
+    $smsDeliveryReady = false;
+    $otpSettingsError = '';
+    if ($isTopAdmin) {
+        $staffRows = $pdo->query("SELECT id,name,email,role,status FROM users WHERE role IN ('admin','super_admin','manager','salesman','developer','financer') ORDER BY role,name LIMIT 200")->fetchAll(PDO::FETCH_ASSOC);
+        try {
+            $otpSettings = otp_provider_settings($pdo);
+            $emailDeliveryReady = email_delivery_configured();
+            $smsDeliveryReady = sms_delivery_configured();
+        } catch (Throwable $e) {
+            error_log('OTP provider settings lookup failed: ' . $e->getMessage());
+            $otpSettingsError = 'OTP settings could not be decrypted/read. Verify the encryption key and migration.';
+        }
+    }
+} catch (Throwable $e) {
+    error_log('Admin dashboard lookup failed: ' . $e->getMessage());
+    $adminError = 'Admin dashboard data is temporarily unavailable.';
+    $activeSellerCount = 0;
+    $pendingSellerCount = 0;
+    $productCount = 0;
+    $orderCount = 0;
+    $customerCount = 0;
+    $paidGmv = 0;
+    $sellers = [];
+    $sellerBankAccounts = [];
+    $products = [];
+    $pendingProductVendors = [];
+    $orders = [];
+    $customers = [];
+    $couponRows = [];
+    $returnRequests = [];
+    $payoutRequests = [];
+    $pendingReviews = [];
+    $banners = [];
+    $bannerPage = 1;
+    $bannerPageCount = 1;
+    $bannerTotalCount = 0;
+    $masterCatalogItems = [];
+    $auditLogs = [];
+    $staffRows = [];
+    $otpSettings = default_otp_provider_settings();
+    $emailDeliveryReady = false;
+    $smsDeliveryReady = false;
+    $otpSettingsError = 'Admin settings are temporarily unavailable.';
+}
+?>
+<section class="panel-page admin-panel"><div class="container panel-layout">
+<details class="panel-sidebar panel-sidebar-drawer" open><summary>Admin Panel navigation</summary>
+<strong>Admin Panel</strong>
+<?php foreach ($adminTabs as $tab => [$label, $capability]): ?>
+<?php if ($adminTabAllowed($tab)): ?><a data-admin-nav-link href="<?= esc(app_url('admin-dashboard', ['tab' => $tab])) ?>"<?= $activeAdminTab === $tab ? ' class="active" aria-current="page"' : '' ?>><?= esc($label) ?></a><?php endif; ?>
+<?php endforeach; ?>
+<?php if ($adminCan('export_orders')): ?><a href="<?= esc(app_url('admin-dashboard', ['export' => 'orders'])) ?>">Export orders CSV</a><?php endif; ?>
+</details>
+<main id="admin-content" data-active-admin-tab="<?= esc($activeAdminTab) ?>"><div class="panel-heading"><div><p>Marketplace control</p><h1><?= esc($adminTabs[$activeAdminTab][0]) ?></h1></div><div><a class="button ghost" href="<?= esc(app_url('account')) ?>">Edit profile</a><?php if ($adminCan('export_orders')): ?> <a class="button primary" href="<?= esc(app_url('admin-dashboard', ['export' => 'orders'])) ?>">Export orders CSV</a><?php endif; ?></div></div>
+<?php if ($adminError): ?><p class="form-error" role="alert"><?= esc($adminError) ?></p><?php endif; ?>
+<?php if ($adminSuccess): ?><p class="form-success" role="status"><?= esc($adminSuccess) ?></p><?php endif; ?>
+<?php if ($activeAdminTab === 'overview'): ?>
+<?php if ($adminCan('manage_sellers') || $adminCan('manage_products') || $adminCan('manage_orders') || $adminCan('manage_customers') || $adminCan('view_financials')): ?>
+<div class="stat-grid">
+<?php if ($adminCan('manage_sellers')): ?><article><span>Active sellers</span><strong><?= $activeSellerCount ?></strong><small><?= $pendingSellerCount ?> pending</small></article><?php endif; ?>
+<?php if ($adminCan('manage_products')): ?><article><span>Active listings</span><strong><?= $productCount ?></strong><small>Approved products</small></article><?php endif; ?>
+<?php if ($adminCan('manage_orders')): ?><article><span>Orders</span><strong><?= $orderCount ?></strong><small>All recorded orders</small></article><?php endif; ?>
+<?php if ($adminCan('manage_customers')): ?><article><span>Customers</span><strong><?= $customerCount ?></strong><small>Customer accounts</small></article><?php endif; ?>
+<?php if ($adminCan('view_financials')): ?><article><span>Paid GMV</span><strong>₹<?= number_format($paidGmv, 2) ?></strong><small>Orders marked paid</small></article><?php endif; ?>
+</div>
+<?php endif; ?>
+<?php endif; ?>
+<?php if (in_array($activeAdminTab, ['seller-applications', 'seller-bank-accounts', 'product-moderation'], true)): ?>
+<div class="admin-grid"><?php if ($activeAdminTab === 'seller-applications' && $adminCan('manage_sellers')): ?><div class="panel-card" id="seller-applications"><div class="panel-card-head"><h2>Seller applications</h2><a href="<?= esc(app_url('vendor-register')) ?>">Open seller application form</a></div>
+<?php if (!$sellers): ?><p>No seller applications.</p><?php else: ?>
+<?php foreach ($sellers as $seller): ?>
+<div class="seller-row"><div class="seller-avatar"><?= esc(strtoupper(substr((string)$seller['shop_name'], 0, 2))) ?></div><div><strong><?= esc($seller['shop_name']) ?></strong><small><?= esc($seller['name']) ?> · <?= esc($seller['email']) ?></small></div><span class="status <?= $seller['status'] === 'approved' ? 'live' : ($seller['status'] === 'suspended' ? 'suspended' : 'pending') ?>"><?= esc(ucfirst($seller['status'])) ?></span>
+<?php if ($seller['status'] === 'pending'): ?><form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="approve_vendor"><input type="hidden" name="id" value="<?= (int)$seller['id'] ?>"><button type="submit">Approve</button></form><?php endif; ?>
+<?php if ($seller['status'] === 'pending'): ?><form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="reject_vendor"><input type="hidden" name="id" value="<?= (int)$seller['id'] ?>"><button type="submit" data-confirm="Reject this seller application?">Reject</button></form>
+<?php elseif ($seller['status'] === 'rejected'): ?><form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="reopen_vendor"><input type="hidden" name="id" value="<?= (int)$seller['id'] ?>"><button type="submit">Reopen review</button></form><?php endif; ?>
+<?php if ($seller['status'] === 'approved'): ?>
+<form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="suspend_vendor"><input type="hidden" name="id" value="<?= (int)$seller['id'] ?>"><button type="submit" data-confirm="Suspend this seller and hide their products?">Suspend</button></form>
+<form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="block_vendor"><input type="hidden" name="id" value="<?= (int)$seller['id'] ?>"><button type="submit" data-confirm="Block this seller's account?">Block</button></form>
+<?php elseif ($seller['status'] === 'suspended'): ?><form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="reactivate_vendor"><input type="hidden" name="id" value="<?= (int)$seller['id'] ?>"><button type="submit" data-confirm="Reactivate this seller for review?">Reactivate</button></form><?php endif; ?></div>
+<?php endforeach; ?>
+<?php endif; ?></div><?php endif; ?>
+<?php if ($activeAdminTab === 'seller-bank-accounts' && $adminCan('view_bank_accounts')): ?><div class="panel-card" id="seller-bank-accounts"><div class="panel-card-head"><h2>Seller bank accounts</h2></div>
+<?php if (!$sellerBankAccounts): ?><p>No sellers have added bank details.</p><?php else: ?>
+<?php foreach ($sellerBankAccounts as $bankAccount): ?>
+<?php
+$bankDetails = null;
+try {
+    audit_log('seller_bank_details_viewed', ['vendor_id' => (int)$bankAccount['vendor_id']]);
+    $bankDetails = decrypt_bank_details((string)$bankAccount['encrypted_details']);
+} catch (RuntimeException $e) {
+    error_log('Seller bank detail decryption failed for vendor id ' . (int)$bankAccount['vendor_id'] . ': ' . $e->getMessage());
+}
+?>
+<div class="seller-row"><div class="seller-avatar"><?= esc(strtoupper(substr((string)$bankAccount['shop_name'], 0, 2))) ?></div><div><strong><?= esc($bankAccount['shop_name']) ?></strong><small><?= esc($bankAccount['seller_name']) ?> · Updated <?= esc(date('d M Y', strtotime((string)$bankAccount['updated_at']))) ?></small>
+<?php if ($bankDetails): ?>
+<small>Account holder: <?= esc($bankDetails['account_holder_name'] ?? '') ?> · <?= esc($bankDetails['bank_name'] ?? '') ?> (<?= esc(ucfirst((string)($bankDetails['account_type'] ?? ''))) ?>)</small>
+<small>Account number: <?= esc($bankDetails['account_number'] ?? '') ?> · IFSC: <?= esc($bankDetails['ifsc_code'] ?? '') ?></small>
+<?php else: ?><span class="form-error">Bank details cannot be decrypted. Verify the configured encryption key.</span><?php endif; ?>
+</div></div>
+<?php endforeach; ?>
+<?php endif; ?></div><?php endif; ?>
+<?php if ($activeAdminTab === 'product-moderation' && $adminCan('manage_products')): ?><div class="panel-card" id="product-moderation"><div class="panel-card-head"><h2>Product moderation</h2></div>
+<?php if (!$products): ?><p>No products pending review.</p><?php else: ?>
+<?php foreach ($pendingProductVendors as $pendingVendor): ?>
+<?php if ((int)$pendingVendor['pending_count'] <= 250): ?>
+<form method="post" class="form-grid bulk-product-approval"><?= csrf_field() ?><input type="hidden" name="action" value="approve_seller_products"><input type="hidden" name="vendor_id" value="<?= (int)$pendingVendor['id'] ?>"><label class="full"><input type="checkbox" name="confirm_bulk_approve" value="1" required> I reviewed all <?= (int)$pendingVendor['pending_count'] ?> pending product(s) from <?= esc($pendingVendor['shop_name']) ?>.</label><button type="submit" data-confirm="Approve and publish all <?= (int)$pendingVendor['pending_count'] ?> pending products from <?= esc($pendingVendor['shop_name']) ?>?">Approve all for <?= esc($pendingVendor['shop_name']) ?></button></form>
+<?php endif; ?>
+<?php endforeach; ?>
+<?php foreach ($products as $product): ?>
+<?php $productImage = product_image_details($product); ?>
+<div class="moderation-row"><img class="product-row-image" src="<?= esc($productImage['url']) ?>" alt="" loading="lazy"><div><strong><?= esc($product['name']) ?></strong><?php require __DIR__ . '/../parts/product-image-caption.php'; ?><span><?= esc($product['shop_name']) ?> · <?= esc($product['category']) ?> · ₹<?= number_format((float)$product['price'], 2) ?><?php if ($product['mrp'] !== null): ?> MRP ₹<?= number_format((float)$product['mrp'], 2) ?><?php endif; ?> · <?= esc($product['unit']) ?> · Stock <?= (int)$product['stock'] ?> · SKU <?= esc($product['sku'] ?? 'not set') ?></span><?php if (trim((string)$product['description']) !== '' || trim((string)$product['image_url']) !== ''): ?><details><summary>Review description and image</summary><?php if (trim((string)$product['description']) !== ''): ?><p><?= esc(product_description_for_display($product, $productImage)) ?></p><?php endif; ?><small>Image: <?= esc($product['image_url'] ?: 'generic storefront fallback') ?></small></details><?php endif; ?></div><form method="post"><?= csrf_field() ?><input type="hidden" name="id" value="<?= (int)$product['id'] ?>"><button type="submit" name="action" value="approve_product">Approve</button><button type="submit" name="action" value="reject_product" data-confirm="Reject this product and return it to the seller?">Reject</button><button type="submit" name="action" value="remove_product" data-confirm="Permanently remove this product from the seller dashboard?">Remove</button></form></div>
+<?php endforeach; ?>
+<?php endif; ?></div><?php endif; ?></div>
+<?php endif; ?>
+<?php if ($activeAdminTab === 'master-catalog' && $adminCan('manage_catalog')): ?><div class="panel-card" id="master-catalog"><div class="panel-card-head"><h2>Master grocery catalog</h2></div>
+<p>Only activate entries after verifying pack-specific details and current MRP. Active entries require a product source, matching image source, and license or permission note. Sellers can edit their listing description and selling price.</p>
+<?php if ($adminCan('manage_product_import') || $adminCan('manage_catalog')): ?><details class="product-url-import" <?= $productImportPreview !== null ? 'open' : '' ?>>
+<summary>Import product by URL</summary>
+<p>Fetches public page metadata only. Blocked sites are not bypassed; use the editable manual fields. Imported information and images remain an inactive draft until checked and licensed.</p>
+<form method="post" action="<?= esc(app_url('admin-dashboard', ['tab' => 'master-catalog'])) ?>" class="form-grid"><?= csrf_field() ?><input type="hidden" name="action" value="import_product_url"><input type="hidden" name="tab" value="master-catalog">
+<label class="full"><span>Public HTTPS product page URL</span><input name="product_url" type="url" maxlength="2048" value="<?= esc($productImportPreview['source_url'] ?? '') ?>" placeholder="https://example.com/product/..." required></label>
+<button class="button primary" type="submit">Fetch product details</button></form>
+<?php if ($productImportError !== ''): ?><p class="form-error" role="alert"><?= esc($productImportError) ?></p><?php endif; ?>
+<?php if ($productImportPreview !== null): ?>
+<?php $importImages = preg_split('/\R/', (string)($productImportPreview['image_urls'] ?? '')) ?: []; ?>
+<?php if (!empty($productImportPreview['currency']) && $productImportPreview['currency'] !== 'INR'): ?><p class="form-error" role="status">Detected currency <?= esc($productImportPreview['currency']) ?>. Price fields were left blank; enter verified INR amounts manually.</p><?php endif; ?>
+<form method="post" action="<?= esc(app_url('admin-dashboard', ['tab' => 'master-catalog'])) ?>" class="form-grid product-import-preview"><?= csrf_field() ?><input type="hidden" name="action" value="save_imported_catalog_item"><input type="hidden" name="tab" value="master-catalog">
+<label><span>Product title</span><input name="name" maxlength="180" value="<?= esc($productImportPreview['name']) ?>" required></label>
+<label><span>Brand</span><input name="brand" maxlength="100" value="<?= esc($productImportPreview['brand']) ?>"></label>
+<label><span>Category</span><select name="category" required><option value="">Choose category</option><?php foreach (grocery_categories() as $categoryOption): ?><option value="<?= esc($categoryOption) ?>" <?= ($productImportPreview['category'] ?? '') === $categoryOption ? 'selected' : '' ?>><?= esc($categoryOption) ?></option><?php endforeach; ?></select></label>
+<label><span>Pack size / unit</span><input name="unit" maxlength="30" value="<?= esc($productImportPreview['unit']) ?>" placeholder="e.g. 1 kg, 500 ml" required></label>
+<label><span>MRP (₹)</span><input name="mrp" type="number" min="0.01" max="99999999.99" step="0.01" value="<?= esc($productImportPreview['mrp']) ?>" data-mrp-field required></label>
+<label><span>Selling price (₹)</span><input name="suggested_price" type="number" min="0.01" max="99999999.99" step="0.01" value="<?= esc($productImportPreview['price']) ?>" data-price-field required></label>
+<label><span>Discount (%)</span><input name="discount_percent" type="number" min="0" max="100" step="0.01" value="<?= esc($productImportPreview['discount_percent']) ?>" data-discount-field required></label>
+<label class="full"><span>Short description</span><textarea name="short_description" rows="2" maxlength="500"><?= esc($productImportPreview['short_description']) ?></textarea></label>
+<label class="full"><span>Long description</span><textarea name="long_description" rows="4" maxlength="65535"><?= esc($productImportPreview['long_description']) ?></textarea></label>
+<label class="full"><span>Primary image URL</span><input name="image_url" type="url" maxlength="2048" value="<?= esc($productImportPreview['image_url']) ?>"></label>
+<label class="full"><span>All extracted image URLs (one HTTPS URL per line, up to 8)</span><textarea name="image_urls" rows="3" maxlength="18000"><?= esc($productImportPreview['image_urls']) ?></textarea></label>
+<?php if (!empty($productImportPreview['is_fetched']) && $importImages && trim((string)$importImages[0]) !== ''): ?><div class="product-import-images full" aria-label="Image preview"><?php foreach (array_slice($importImages, 0, 8) as $imagePreview): ?><?php if (trim((string)$imagePreview) !== ''): ?><img src="<?= esc($imagePreview) ?>" alt="Product image preview" loading="lazy"><?php endif; ?><?php endforeach; ?></div><?php endif; ?>
+<label class="full"><span>Product source URL (HTTPS)</span><input name="product_source_url" type="url" maxlength="2048" value="<?= esc($productImportPreview['source_url']) ?>" required></label>
+<label class="full"><span>Image license / written permission reference</span><input name="image_license" maxlength="255" value="<?= esc($productImportPreview['image_license']) ?>" placeholder="Required before making the catalog item available"></label>
+<p class="full">The item saves as an inactive master-catalog draft, not a seller listing. Confirm factual accuracy, selling rights, and image permission before activation.</p>
+<button class="button primary" type="submit">Save inactive catalog draft</button></form>
+<?php endif; ?>
+</details>
+</details><?php endif; ?>
+<?php $catalogItem = null; $catalogFormAction = 'create_master_catalog_item'; require __DIR__ . '/../parts/master-catalog-form.php'; ?>
+<?php if (!$masterCatalogItems): ?><p>No master catalog entries yet.</p><?php else: ?>
+<?php foreach ($masterCatalogItems as $catalogItem): ?>
+<details class="catalog-row"><summary><?= esc(($catalogItem['brand'] ? $catalogItem['brand'] . ' · ' : '') . $catalogItem['name']) ?> · <?= esc($catalogItem['category']) ?> · <?= esc($catalogItem['unit']) ?> · <?= (int)$catalogItem['is_active'] === 1 ? 'Active' : 'Draft' ?></summary>
+<?php $catalogFormAction = 'update_master_catalog_item'; require __DIR__ . '/../parts/master-catalog-form.php'; ?>
+<form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="toggle_master_catalog_item"><input type="hidden" name="catalog_id" value="<?= (int)$catalogItem['id'] ?>"><button type="submit" data-confirm="<?= (int)$catalogItem['is_active'] === 1 ? 'Deactivate' : 'Activate' ?> this master catalog item?"><?= (int)$catalogItem['is_active'] === 1 ? 'Deactivate' : 'Activate' ?></button></form>
+</details>
+<?php endforeach; ?>
+<?php endif; ?>
+<?php require __DIR__ . '/../parts/master-catalog-workbook-preview.php'; ?>
+</div><?php endif; ?>
+<?php if ($activeAdminTab === 'orders' && $adminCan('manage_orders')): ?><div class="panel-card" id="order-management"><div class="panel-card-head"><h2>Order management</h2></div>
+<?php if (!$orders): ?><p>No orders have been placed.</p><?php else: ?>
+<div class="table-wrap"><table><thead><tr><th>Order</th><th>Customer</th><th>Mobile</th><th>Total</th><th>Transaction</th><th>Shipment</th><th>Update</th></tr></thead><tbody>
+<?php foreach ($orders as $order): ?>
+<?php $nextShipmentStatuses = ['order_placed' => ['dispatched'], 'dispatched' => ['shipped'], 'shipped' => ['out_for_delivery'], 'out_for_delivery' => ['delivered']][$order['shipment_status']] ?? []; ?>
+<tr><td><?= esc($order['order_number']) ?><br><small><?= esc(date('d M Y', strtotime((string)$order['created_at']))) ?></small></td><td><?= esc($order['customer_name']) ?></td><td><?= esc($order['mobile']) ?></td><td>₹<?= number_format((float)$order['total'], 2) ?><?php if ((float)$order['discount_amount'] > 0): ?><br><small>Coupon <?= esc($order['coupon_code'] ?? '') ?> · -₹<?= number_format((float)$order['discount_amount'], 2) ?></small><?php endif; ?></td><td><?= esc(strtoupper((string)$order['payment_method'])) ?> · <?= esc(ucfirst($order['payment_status'])) ?><br><small>Ref: <?= esc($order['payment_reference'] ?: 'Not available') ?></small></td><td><?= esc($order['shop_name']) ?><br><?= esc(ucwords(str_replace('_', ' ', (string)$order['shipment_status']))) ?><?php if (!empty($order['tracking_id'])): ?><br><small>Tracking: <?= esc($order['tracking_id']) ?></small><?php endif; ?></td><td>
+<?php if ($nextShipmentStatuses): ?><details><summary>Update shipment</summary><form method="post" class="form-grid"><?= csrf_field() ?><input type="hidden" name="action" value="update_shipment"><input type="hidden" name="shipment_id" value="<?= (int)$order['shipment_id'] ?>"><select name="shipment_status" aria-label="Next shipment status"><?php foreach ($nextShipmentStatuses as $nextShipmentStatus): ?><option value="<?= esc($nextShipmentStatus) ?>"><?= esc(ucwords(str_replace('_', ' ', $nextShipmentStatus))) ?></option><?php endforeach; ?></select><input name="tracking_id" maxlength="100" value="<?= esc($order['tracking_id'] ?? '') ?>" aria-label="Tracking ID"><input name="tracking_note" maxlength="1000" aria-label="Tracking note" placeholder="Tracking note"><button type="submit">Update</button></form></details><?php else: ?><span>—</span><?php endif; ?>
+</td></tr>
+<?php endforeach; ?>
+</tbody></table></div>
+<?php endif; ?></div><?php endif; ?>
+<?php if ($activeAdminTab === 'customers' && $adminCan('manage_customers')): ?><div class="panel-card" id="customer-management"><div class="panel-card-head"><h2>Customer management</h2></div>
+<?php if (!$customers): ?><p>No customer accounts.</p><?php else: ?>
+<div class="table-wrap"><table><thead><tr><th>Customer</th><th>Email</th><th>Mobile</th><th>Status</th><th>Action</th></tr></thead><tbody>
+<?php foreach ($customers as $customer): ?><tr><td><?= esc($customer['name']) ?></td><td><?= esc($customer['email'] ?? '') ?></td><td><?= esc($customer['mobile'] ?? '') ?></td><td><?= esc(ucfirst((string)$customer['status'])) ?></td><td>
+<?php if ($customer['status'] === 'active'): ?><form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="block_customer"><input type="hidden" name="id" value="<?= (int)$customer['id'] ?>"><button type="submit" data-confirm="Block this customer account?">Block</button></form>
+<?php else: ?><form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="unblock_customer"><input type="hidden" name="id" value="<?= (int)$customer['id'] ?>"><button type="submit">Reactivate</button></form><?php endif; ?>
+</td></tr><?php endforeach; ?>
+</tbody></table></div>
+<?php endif; ?></div><?php endif; ?>
+<?php if ($activeAdminTab === 'coupons' && $adminCan('manage_coupons')): ?><?php require __DIR__ . '/../parts/coupon-manager.php'; ?><?php endif; ?>
+<?php if ($activeAdminTab === 'returns' && $adminCan('manage_returns')): ?><div class="panel-card" id="return-requests"><div class="panel-card-head"><h2>Return / refund requests</h2><p>Approval records a manual refund decision; it does not send money.</p></div>
+<?php if (!$returnRequests): ?><p>No return requests yet.</p><?php else: ?><div class="table-wrap"><table><thead><tr><th>Order</th><th>Customer</th><th>Seller</th><th>Reason</th><th>Status</th><th>Decision</th></tr></thead><tbody><?php foreach ($returnRequests as $request): ?><tr><td><?= esc($request['order_number']) ?></td><td><?= esc($request['customer_name']) ?></td><td><?= esc($request['shop_name']) ?></td><td><?= esc($request['reason']) ?></td><td><?= esc(ucfirst($request['status'])) ?></td><td><?php if ($request['status'] === 'pending'): ?><form method="post" class="form-grid"><?= csrf_field() ?><input type="hidden" name="id" value="<?= (int)$request['id'] ?>"><input name="resolution_note" maxlength="1000" placeholder="Decision note"><button name="action" value="approve_return" type="submit">Approve</button><button name="action" value="reject_return" type="submit">Reject</button></form><?php else: ?>—<?php endif; ?></td></tr><?php endforeach; ?></tbody></table></div><?php endif; ?></div><?php endif; ?>
+<?php if ($activeAdminTab === 'seller-payouts' && $adminCan('manage_payouts')): ?><div class="panel-card" id="payout-requests"><div class="panel-card-head"><h2>Seller payout requests</h2><p>Transfer funds through the configured payout provider before marking a request paid.</p></div>
+<?php if (!$payoutRequests): ?><p>No payout requests.</p><?php else: ?><div class="table-wrap"><table><thead><tr><th>Seller</th><th>Amount</th><th>Requested</th><th>Status</th><th>Action</th></tr></thead><tbody><?php foreach ($payoutRequests as $request): ?><tr><td><?= esc($request['shop_name']) ?><br><small><?= esc($request['seller_name']) ?></small></td><td>₹<?= number_format((float)$request['amount'], 2) ?></td><td><?= esc(date('d M Y', strtotime((string)$request['created_at']))) ?></td><td><?= esc(ucfirst($request['status'])) ?></td><td><?php if ($request['status'] === 'pending'): ?><form method="post"><?= csrf_field() ?><input type="hidden" name="id" value="<?= (int)$request['id'] ?>"><button name="action" value="approve_payout" type="submit">Approve</button><button name="action" value="reject_payout" type="submit">Reject</button></form><?php elseif ($request['status'] === 'approved'): ?><form method="post" class="form-grid"><?= csrf_field() ?><input type="hidden" name="id" value="<?= (int)$request['id'] ?>"><input name="provider_reference" maxlength="100" placeholder="Provider transaction reference" required><input name="resolution_note" maxlength="1000" placeholder="Note"><button name="action" value="mark_payout_paid" type="submit">Mark paid</button></form><?php else: ?><?= esc($request['provider_reference'] ?? '') ?><?php endif; ?></td></tr><?php endforeach; ?></tbody></table></div><?php endif; ?></div><?php endif; ?>
+<?php if ($activeAdminTab === 'seller-commissions' && $adminCan('manage_commissions')): ?><div class="panel-card" id="seller-commissions"><div class="panel-card-head"><h2>Seller commissions</h2></div>
+<?php if (!$sellers): ?><p>No sellers are registered.</p><?php else: ?>
+<?php foreach ($sellers as $seller): ?><form method="post" class="seller-row"><?= csrf_field() ?><input type="hidden" name="action" value="update_commission"><input type="hidden" name="vendor_id" value="<?= (int)$seller['id'] ?>"><div><strong><?= esc($seller['shop_name']) ?></strong><small><?= esc(ucfirst((string)$seller['status'])) ?></small></div><label>Commission <input type="number" name="commission_percent" value="<?= esc($seller['commission_percent']) ?>" min="0" max="50" step="0.01" required>%</label><button type="submit">Save</button></form><?php endforeach; ?>
+<?php endif; ?></div><?php endif; ?>
+<?php if ($activeAdminTab === 'reviews' && $adminCan('manage_reviews')): ?><div class="panel-card" id="review-moderation"><div class="panel-card-head"><h2>Product review moderation</h2></div>
+<?php if (!$pendingReviews): ?><p>No reviews awaiting moderation.</p><?php else: ?><?php foreach ($pendingReviews as $review): ?><div class="moderation-row"><div><strong><?= esc($review['product_name']) ?> · <?= (int)$review['rating'] ?>/5</strong><span><?= esc($review['title']) ?> — <?= esc($review['comment']) ?><br>By <?= esc($review['customer_name']) ?></span></div><form method="post"><?= csrf_field() ?><input type="hidden" name="id" value="<?= (int)$review['id'] ?>"><button name="action" value="approve_review" type="submit">Approve</button><button name="action" value="reject_review" type="submit">Reject</button></form></div><?php endforeach; ?><?php endif; ?></div><?php endif; ?>
+<?php if ($activeAdminTab === 'homepage-banners' && $adminCan('manage_banners')): ?><div class="panel-card" id="banner-management"><div class="panel-card-head"><h2>Homepage banners</h2><span><?= (int)$bannerTotalCount ?> total · <?= (int)$bannerPage ?> / <?= (int)$bannerPageCount ?></span></div><p>There is no banner-count limit. Save a new display order to reposition a banner; only active, date-valid banners appear in the storefront slider.</p><form method="post" class="form-grid"><?= csrf_field() ?><input type="hidden" name="action" value="create_banner"><label><span>Title</span><input name="title" maxlength="160" required></label><label><span>Image URL (HTTP or HTTPS)</span><input name="image_url" type="url" maxlength="2048" required></label><label><span>Link URL (optional)</span><input name="link_url" maxlength="2048"></label><label><span>Display order</span><input name="sort_order" type="number" min="0" max="4294967295" value="0"></label><button class="button primary" type="submit">Add banner</button></form>
+<?php foreach ($banners as $banner): ?><div class="seller-row"><img src="<?= esc($banner['image_url']) ?>" alt="" width="90" height="54" loading="lazy"><div><strong><?= esc($banner['title']) ?></strong><small><?= !empty($banner['is_active']) ? 'Active' : 'Inactive' ?> · Order <?= (int)$banner['sort_order'] ?> · <?= esc($banner['link_url'] ?? '') ?></small></div><details><summary>Edit / reorder</summary><form method="post" class="form-grid"><?= csrf_field() ?><input type="hidden" name="action" value="update_banner"><input type="hidden" name="banner_id" value="<?= (int)$banner['id'] ?>"><label><span>Title</span><input name="title" maxlength="160" value="<?= esc($banner['title']) ?>" required></label><label><span>Image URL</span><input name="image_url" type="url" maxlength="2048" value="<?= esc($banner['image_url']) ?>" required></label><label><span>Link URL</span><input name="link_url" maxlength="2048" value="<?= esc($banner['link_url'] ?? '') ?>"></label><label><span>Display order (lower appears first)</span><input name="sort_order" type="number" min="0" max="4294967295" value="<?= (int)$banner['sort_order'] ?>"></label><button type="submit">Save / reorder</button></form></details><form method="post"><?= csrf_field() ?><input type="hidden" name="banner_id" value="<?= (int)$banner['id'] ?>"><button name="action" value="toggle_banner" type="submit"><?= !empty($banner['is_active']) ? 'Deactivate' : 'Activate' ?></button><button name="action" value="delete_banner" type="submit" data-confirm="Delete this homepage banner?">Delete</button></form></div><?php endforeach; ?>
+<?php if ($bannerPageCount > 1): ?><nav class="banner-pagination" aria-label="Banner pages"><?php if ($bannerPage > 1): ?><a href="<?= esc(app_url('admin-dashboard', ['tab' => 'homepage-banners', 'banner_page' => $bannerPage - 1])) ?>">Previous</a><?php endif; ?><?php if ($bannerPage < $bannerPageCount): ?><a href="<?= esc(app_url('admin-dashboard', ['tab' => 'homepage-banners', 'banner_page' => $bannerPage + 1])) ?>">Next</a><?php endif; ?></nav><?php endif; ?></div>
+<?php endif; ?>
+<?php if ($activeAdminTab === 'staff-management' && $isTopAdmin): ?>
+<div class="panel-card" id="staff-management"><div class="panel-card-head"><h2>Staff Management</h2><p>Manage Admin, Manager, Salesman, Developer, and Financer access.</p></div>
+<form method="post" class="form-grid"><?= csrf_field() ?><input type="hidden" name="action" value="create_staff">
+<label><span>Name</span><input name="name" maxlength="120" required></label>
+<label><span>Email / login ID</span><input name="email" type="email" maxlength="190" required></label>
+<label><span>Role</span><select name="role" required><option value="manager">Manager</option><option value="salesman">Salesman</option><option value="developer">Developer</option><option value="financer">Financer</option><option value="admin">Admin</option></select></label>
+<label><span>Initial password (12–72 characters)</span><input name="password" type="password" minlength="12" maxlength="72" autocomplete="new-password" required></label>
+<button class="button primary full" type="submit">Create staff account</button></form>
+<?php foreach ($staffRows as $staff): ?>
+<div class="seller-row"><div><strong><?= esc($staff['name']) ?></strong><small><?= esc($staff['email'] ?? '') ?> · <?= esc(ucfirst((string)$staff['status'])) ?></small></div>
+<form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="update_staff_role"><input type="hidden" name="staff_id" value="<?= (int)$staff['id'] ?>"><label class="sr-only" for="staff-role-<?= (int)$staff['id'] ?>">Staff role</label><select id="staff-role-<?= (int)$staff['id'] ?>" name="role"><?php foreach (['admin' => 'Admin', 'manager' => 'Manager', 'salesman' => 'Salesman', 'developer' => 'Developer', 'financer' => 'Financer'] as $roleValue => $roleLabel): ?><option value="<?= esc($roleValue) ?>" <?= in_array((string)$staff['role'], ['admin', 'super_admin'], true) ? ($roleValue === 'admin' ? 'selected' : '') : ((string)$staff['role'] === $roleValue ? 'selected' : '') ?>><?= esc($roleLabel) ?></option><?php endforeach; ?></select><button type="submit">Save role</button></form>
+<?php if ($staff['status'] === 'active'): ?><form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="suspend_staff"><input type="hidden" name="staff_id" value="<?= (int)$staff['id'] ?>"><button type="submit" data-confirm="Suspend this account and revoke its sessions?">Suspend</button></form><?php else: ?><form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="reactivate_staff"><input type="hidden" name="staff_id" value="<?= (int)$staff['id'] ?>"><button type="submit">Reactivate</button></form><?php endif; ?></div>
+<?php endforeach; ?>
+</div>
+<?php endif; ?>
+<?php if ($activeAdminTab === 'otp-settings' && $isTopAdmin): ?>
+<div class="panel-card" id="otp-settings"><div class="panel-card-head"><h2>OTP delivery and provider settings</h2><p>Email OTP: <?= $emailDeliveryReady ? 'Ready' : 'Not configured' ?> · SMS OTP: <?= $smsDeliveryReady ? 'Ready' : 'Not configured' ?></p></div>
+<?php if ($otpSettingsError): ?><p class="form-error" role="alert"><?= esc($otpSettingsError) ?></p><?php endif; ?>
+<p>Saved passwords and API keys are encrypted at rest and never shown again. Leave secret fields blank to keep existing values. IMAP settings are optional and are not used to send OTP.</p>
+<form method="post" class="form-grid"><?= csrf_field() ?><input type="hidden" name="action" value="save_otp_settings">
+<label class="full"><span>OTP delivery</span><select name="delivery_mode" required><option value="email" <?= $otpSettings['mode'] === 'email' ? 'selected' : '' ?>>Email</option><option value="sms" <?= $otpSettings['mode'] === 'sms' ? 'selected' : '' ?>>Mobile / SMS</option><option value="both" <?= $otpSettings['mode'] === 'both' ? 'selected' : '' ?>>Both Email and Mobile</option></select></label>
+<label><span>SMTP sender email</span><input name="smtp_from" type="email" value="<?= esc($otpSettings['email']['from']) ?>"></label>
+<label><span>SMTP login email</span><input name="smtp_username" type="email" value="<?= esc($otpSettings['email']['username']) ?>"></label>
+<label><span>SMTP password / app password</span><input name="smtp_password" type="password" autocomplete="new-password" placeholder="Leave blank to keep saved secret"></label>
+<label><span>SMTP host</span><input name="smtp_host" value="<?= esc($otpSettings['email']['host']) ?>"></label>
+<label><span>SMTP port</span><input name="smtp_port" type="number" min="1" max="65535" value="<?= esc($otpSettings['email']['port']) ?>"></label>
+<label><span>SMTP encryption</span><select name="smtp_encryption"><option value="ssl" <?= $otpSettings['email']['encryption'] === 'ssl' ? 'selected' : '' ?>>SSL (465)</option><option value="tls" <?= $otpSettings['email']['encryption'] === 'tls' ? 'selected' : '' ?>>STARTTLS (587)</option></select></label>
+<label><span>IMAP host (optional)</span><input name="imap_host" value="<?= esc($otpSettings['email']['imap_host']) ?>"></label>
+<label><span>IMAP port</span><input name="imap_port" type="number" min="1" max="65535" value="<?= esc($otpSettings['email']['imap_port']) ?>"></label>
+<label><span>IMAP encryption</span><select name="imap_encryption"><option value="ssl" <?= $otpSettings['email']['imap_encryption'] === 'ssl' ? 'selected' : '' ?>>SSL (993)</option><option value="tls" <?= $otpSettings['email']['imap_encryption'] === 'tls' ? 'selected' : '' ?>>STARTTLS (143)</option></select></label>
+<label><span>SMS provider</span><select name="sms_provider"><option value="textlocal">Textlocal</option></select></label>
+<label><span>SMS API key</span><input name="sms_api_key" type="password" autocomplete="new-password" placeholder="Leave blank to keep saved secret"></label>
+<label><span>SMS sender ID</span><input name="sms_sender_id" maxlength="6" value="<?= esc($otpSettings['sms']['sender_id']) ?>"></label>
+<label><span>DLT entity ID</span><input name="sms_entity_id" inputmode="numeric" value="<?= esc($otpSettings['sms']['entity_id']) ?>"></label>
+<label><span>DLT template ID</span><input name="sms_template_id" inputmode="numeric" value="<?= esc($otpSettings['sms']['template_id']) ?>"></label>
+<label class="full"><span>SMS endpoint (Textlocal HTTPS endpoint)</span><input name="sms_endpoint" type="url" value="<?= esc($otpSettings['sms']['endpoint']) ?>"></label>
+<button class="button primary full" type="submit">Save OTP settings</button></form>
+</div>
+<?php endif; ?>
+<?php if ($activeAdminTab === 'audit-logs' && $adminCan('view_audit')): ?><div class="panel-card" id="audit-log"><div class="panel-card-head"><h2>Recent audit events</h2><p>Actions are retained in the database and application logs.</p></div>
+<?php if (!$auditLogs): ?><p>No audit events recorded yet.</p><?php else: ?><div class="table-wrap"><table><thead><tr><th>Time</th><th>Actor</th><th>Event</th><th>Context</th></tr></thead><tbody><?php foreach ($auditLogs as $log): ?><tr><td><?= esc(date('d M Y H:i', strtotime((string)$log['created_at']))) ?></td><td><?= esc($log['actor_name'] ?? 'System') ?></td><td><?= esc($log['event']) ?></td><td><code><?= esc($log['context_json']) ?></code></td></tr><?php endforeach; ?></tbody></table></div><?php endif; ?></div>
+<?php endif; ?>
+</main></div></section>

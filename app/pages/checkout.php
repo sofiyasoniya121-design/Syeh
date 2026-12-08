@@ -1,0 +1,542 @@
+<?php
+require_once __DIR__ . '/../payments/GatewayFactory.php';
+require_once __DIR__ . '/../payments/CashfreeOrderLifecycle.php';
+
+$cashfreeGateway = GatewayFactory::make('cashfree');
+$cashfreeAvailable = $cashfreeGateway instanceof CashfreeGateway && $cashfreeGateway->isConfigured();
+if ($cashfreeAvailable) {
+    try {
+        $schemaStmt = db()->prepare("SELECT COLUMN_TYPE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='orders' AND COLUMN_NAME='order_status'");
+        $schemaStmt->execute();
+        $orderStatusType = (string)$schemaStmt->fetchColumn();
+        $expiryStmt = db()->query("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='orders' AND COLUMN_NAME='payment_expires_at'");
+        $cashfreeAvailable = str_contains($orderStatusType, "'awaiting_payment'") && (int)$expiryStmt->fetchColumn() === 1;
+    } catch (Throwable $e) {
+        error_log('Cashfree schema readiness check failed: ' . $e->getMessage());
+        $cashfreeAvailable = false;
+    }
+}
+$cashfreeCheckout = is_array($_SESSION['cashfree_checkout'] ?? null) ? $_SESSION['cashfree_checkout'] : null;
+$cashfreeNotice = '';
+if ($cashfreeAvailable) {
+    try {
+        CashfreeOrderLifecycle::expireDue(db(), $cashfreeGateway);
+    } catch (Throwable $e) {
+        error_log('Cashfree pending-order cleanup failed: ' . $e->getMessage());
+    }
+}
+if ($cashfreeCheckout && isset($cashfreeCheckout['order_id'])) {
+    try {
+        $checkoutOrderStmt = db()->prepare('SELECT payment_status,order_status FROM orders WHERE order_number=? AND payment_method=?');
+        $checkoutOrderStmt->execute([(string)$cashfreeCheckout['order_id'], 'cashfree']);
+        $checkoutOrder = $checkoutOrderStmt->fetch(PDO::FETCH_ASSOC);
+        if (!$checkoutOrder || $checkoutOrder['payment_status'] !== 'pending' || $checkoutOrder['order_status'] !== 'awaiting_payment') {
+            if ($checkoutOrder && $checkoutOrder['payment_status'] === 'paid') {
+                $cashfreeNotice = 'Cashfree sandbox payment verified. Your order is confirmed.';
+            } elseif ($checkoutOrder) {
+                $cashfreeNotice = 'The sandbox payment session expired. Your reserved items were released.';
+            }
+            unset($_SESSION['cashfree_checkout']);
+            $cashfreeCheckout = null;
+        }
+    } catch (Throwable $e) {
+        error_log('Cashfree checkout-session lookup failed: ' . $e->getMessage());
+    }
+}
+
+$cashfreeReturnId = trim((string)($_GET['cashfree_order_id'] ?? ''));
+if ($cashfreeReturnId !== '') {
+    try {
+        $connection = db();
+        $orderLookup = $connection->prepare("SELECT id,payment_expires_at FROM orders WHERE order_number=? AND payment_method='cashfree' LIMIT 1");
+        $orderLookup->execute([$cashfreeReturnId]);
+        $cashfreeOrder = $orderLookup->fetch(PDO::FETCH_ASSOC);
+        if (!$cashfreeOrder || !($cashfreeGateway instanceof CashfreeGateway) || !$cashfreeGateway->isConfigured()) {
+            $cashfreeNotice = 'We could not verify this sandbox payment. Please contact support before trying again.';
+        } else {
+            $providerOrder = $cashfreeGateway->fetchOrder($cashfreeReturnId);
+            $providerStatus = strtoupper((string)($providerOrder['order_status'] ?? ''));
+            if ($providerStatus === 'PAID') {
+                if (CashfreeOrderLifecycle::settlePaid($connection, (int)$cashfreeOrder['id'], $providerOrder)) {
+                    $cashfreeNotice = 'Cashfree sandbox payment verified. Your order is confirmed.';
+                    audit_log('cashfree_payment_verified', ['order_id' => (int)$cashfreeOrder['id']]);
+                    if (($cashfreeCheckout['order_id'] ?? '') === $cashfreeReturnId) {
+                        unset($_SESSION['cashfree_checkout']);
+                        $cashfreeCheckout = null;
+                    }
+                } else {
+                    $cashfreeNotice = 'The provider could not confirm the expected order amount. Please contact support.';
+                }
+            } elseif (in_array($providerStatus, ['EXPIRED', 'TERMINATED'], true)
+                && CashfreeOrderLifecycle::releaseExpired($connection, (int)$cashfreeOrder['id'])) {
+                $cashfreeNotice = 'The sandbox payment session expired. Your reserved items were released.';
+                if (($cashfreeCheckout['order_id'] ?? '') === $cashfreeReturnId) {
+                    unset($_SESSION['cashfree_checkout']);
+                    $cashfreeCheckout = null;
+                }
+            } else {
+                $cashfreeNotice = 'Payment is not confirmed yet. Please wait for the provider status to update.';
+            }
+        }
+    } catch (Throwable $e) {
+        error_log('Cashfree return verification failed: ' . $e->getMessage());
+        $cashfreeNotice = 'Payment verification is temporarily unavailable. Your order has not been confirmed.';
+    }
+}
+
+$defaultAddress = null;
+if ($user) {
+    try {
+        $defaultAddressStmt = $pdo->prepare('SELECT full_name,mobile,address_line1,address_line2,city,state,pincode FROM addresses WHERE user_id=? AND is_default=1 ORDER BY id DESC LIMIT 1');
+        $defaultAddressStmt->execute([(int)$user['id']]);
+        $defaultAddress = $defaultAddressStmt->fetch(PDO::FETCH_ASSOC) ?: null;
+    } catch (Throwable $e) {
+        error_log('Checkout default address lookup failed: ' . $e->getMessage());
+    }
+}
+$cart = $_SESSION['cart'] ?? [];
+$subtotal = 0;
+$cartItems = [];
+$hasUnavailableItems = false;
+$orderError = '';
+if ($cart) {
+    try {
+        $pdo = db();
+        $productIds = array_values(array_unique(array_filter(array_map('intval', array_keys($cart)), static fn(int $id): bool => $id > 0)));
+        if (!$productIds) {
+            throw new RuntimeException('Checkout cart contains no valid product IDs.');
+        }
+        $placeholders = str_repeat('?,', count($productIds) - 1) . '?';
+        $stmt = $pdo->prepare("SELECT p.id,p.vendor_id,p.name,p.price,p.stock FROM products p INNER JOIN vendors v ON v.id=p.vendor_id WHERE p.id IN ($placeholders) AND p.status='approved' AND p.deleted_at IS NULL AND v.status='approved'");
+        $stmt->execute($productIds);
+        $dbProducts = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        $productMap = [];
+        foreach ($dbProducts as $p) {
+            $productMap[$p['id']] = $p;
+        }
+        foreach ($cart as $id => $item) {
+            $productId = (int)$id;
+            $qty = (int)($item['qty'] ?? 1);
+            if ($qty > 0 && isset($productMap[$productId])) {
+                $product = $productMap[$productId];
+                if ($product['stock'] >= $qty) {
+                    $cartItems[] = [
+                        'id' => $productId,
+                        'vendor_id' => $product['vendor_id'],
+                        'name' => $product['name'],
+                        'price' => (float)$product['price'],
+                        'qty' => $qty,
+                    ];
+                    $subtotal += (float)$product['price'] * $qty;
+                } else {
+                    $hasUnavailableItems = true;
+                }
+            } else {
+                $hasUnavailableItems = true;
+            }
+        }
+        if (count($productMap) !== count($productIds)) {
+            $hasUnavailableItems = true;
+        }
+    } catch (Throwable $e) {
+        error_log('Checkout cart lookup failed: ' . $e->getMessage());
+        $cartItems = [];
+        $hasUnavailableItems = true;
+    }
+}
+$success = false;
+$pdo = null;
+$couponError = '';
+$couponMessage = '';
+$appliedCoupon = null;
+$couponDiscount = 0.0;
+$deliverySlots = [
+    'morning' => 'Morning (9:00 AM - 12:00 PM)',
+    'afternoon' => 'Afternoon (12:00 PM - 3:00 PM)',
+    'evening' => 'Evening (3:00 PM - 6:00 PM)',
+];
+if ($hasUnavailableItems) {
+    $orderError = 'Some cart items are unavailable or out of stock. Please review your cart before checking out.';
+}
+$getCoupon = static function (PDO $connection, string $code, bool $forUpdate = false): ?array {
+    $sql = 'SELECT id,vendor_id,discount_type,discount_value,min_order,max_discount,usage_limit,used_count FROM coupons WHERE code=? AND is_active=1 AND (starts_on IS NULL OR starts_on<=CURRENT_DATE) AND (expires_on IS NULL OR expires_on>=CURRENT_DATE) AND (usage_limit IS NULL OR used_count<usage_limit) LIMIT 1';
+    if ($forUpdate) {
+        $sql .= ' FOR UPDATE';
+    }
+    $stmt = $connection->prepare($sql);
+    $stmt->execute([$code]);
+    $coupon = $stmt->fetch(PDO::FETCH_ASSOC);
+    return $coupon ?: null;
+};
+$calculateDiscount = static function (array $coupon, array $items): float {
+    $eligibleSubtotal = 0.0;
+    foreach ($items as $item) {
+        if ($coupon['vendor_id'] === null || (int)$item['vendor_id'] === (int)$coupon['vendor_id']) {
+            $eligibleSubtotal += (float)$item['price'] * (int)$item['qty'];
+        }
+    }
+    if ($eligibleSubtotal < (float)$coupon['min_order']) {
+        return 0.0;
+    }
+    $discount = $coupon['discount_type'] === 'percent'
+        ? $eligibleSubtotal * (float)$coupon['discount_value'] / 100
+        : min($eligibleSubtotal, (float)$coupon['discount_value']);
+    if ($coupon['max_discount'] !== null) {
+        $discount = min($discount, (float)$coupon['max_discount']);
+    }
+    return round(min($eligibleSubtotal, $discount), 2);
+};
+
+if (in_array((string)($_POST['action'] ?? ''), ['apply_coupon', 'remove_coupon'], true)) {
+    require_csrf();
+    if ($_POST['action'] === 'remove_coupon') {
+        unset($_SESSION['applied_coupon_code']);
+        $couponMessage = 'Coupon removed.';
+    } else {
+        $couponCode = strtoupper(trim((string)($_POST['coupon_code'] ?? '')));
+        if (!preg_match('/^[A-Z0-9][A-Z0-9_-]{2,39}$/D', $couponCode) || $hasUnavailableItems || !$cartItems) {
+            $couponError = 'Enter a valid coupon code after checking your cart items.';
+        } else {
+            try {
+                $coupon = $getCoupon(db(), $couponCode);
+                if (!$coupon || $calculateDiscount($coupon, $cartItems) <= 0) {
+                    $couponError = 'This coupon is not available for the current cart.';
+                } else {
+                    $_SESSION['applied_coupon_code'] = $couponCode;
+                    $couponMessage = 'Coupon applied.';
+                }
+            } catch (Throwable $e) {
+                error_log('Checkout coupon validation failed: ' . $e->getMessage());
+                $couponError = 'Coupon validation is temporarily unavailable.';
+            }
+        }
+    }
+}
+
+$appliedCouponCode = (string)($_SESSION['applied_coupon_code'] ?? '');
+if ($appliedCouponCode !== '' && $cartItems && !$hasUnavailableItems) {
+    try {
+        $appliedCoupon = $getCoupon(db(), $appliedCouponCode);
+        if (!$appliedCoupon) {
+            unset($_SESSION['applied_coupon_code']);
+            $appliedCouponCode = '';
+            $couponError = $couponError ?: 'Your saved coupon is no longer available.';
+        } else {
+            $couponDiscount = $calculateDiscount($appliedCoupon, $cartItems);
+            if ($couponDiscount <= 0) {
+                unset($_SESSION['applied_coupon_code']);
+                $appliedCoupon = null;
+                $appliedCouponCode = '';
+                $couponError = $couponError ?: 'This coupon does not apply to the current cart total.';
+            }
+        }
+    } catch (Throwable $e) {
+        error_log('Checkout applied coupon lookup failed: ' . $e->getMessage());
+        $couponError = 'Coupon details are temporarily unavailable.';
+    }
+}
+
+if (($_POST['place_order'] ?? '') === '1') {
+    require_csrf();
+    $name = trim((string)($_POST['name'] ?? ''));
+    $mobile = preg_replace('/\D/', '', (string)($_POST['mobile'] ?? ''));
+    $email = trim((string)($_POST['email'] ?? ''));
+    $address = trim((string)($_POST['address'] ?? ''));
+    $city = trim((string)($_POST['city'] ?? ''));
+    $state = trim((string)($_POST['state'] ?? ''));
+    $pincode = trim((string)($_POST['pincode'] ?? ''));
+    $deliverySlot = (string)($_POST['delivery_slot'] ?? '');
+    $payment = (string)($_POST['payment'] ?? '');
+
+    if (!$cartItems || $hasUnavailableItems) {
+        $orderError = 'Your cart has no available items. Please review it and try again.';
+    } elseif ($name === '' || strlen($name) > 120 || strlen($mobile) !== 10 || $address === '' || strlen($address) > 10000 || $city === '' || strlen($city) > 100 || $state === '' || strlen($state) > 100 || !preg_match('/^\d{6}$/', $pincode)) {
+        $orderError = 'Please provide a name, valid 10-digit mobile number, address, city, state, and 6-digit PIN code.';
+    } elseif (!array_key_exists($deliverySlot, $deliverySlots)) {
+        $orderError = 'Choose a valid preferred delivery time slot.';
+    } elseif ($email !== '' && (strlen($email) > 190 || !filter_var($email, FILTER_VALIDATE_EMAIL))) {
+        $orderError = 'Please provide a valid email address.';
+    } elseif (!in_array($payment, ['cod', 'cashfree'], true)) {
+        $orderError = 'The selected payment method is not currently available.';
+    } elseif ($payment === 'cashfree' && !$cashfreeAvailable) {
+        $orderError = 'Cashfree sandbox is disabled until a local return URL and sandbox settings are configured.';
+    } elseif ($payment === 'cashfree' && ($email === '' || !filter_var($email, FILTER_VALIDATE_EMAIL))) {
+        $orderError = 'A valid email address is required for Cashfree sandbox checkout.';
+    } else {
+        try {
+            $pdo = db();
+            $pdo->beginTransaction();
+            $checkoutIds = array_column($cartItems, 'id');
+            $checkoutPlaceholders = implode(',', array_fill(0, count($checkoutIds), '?'));
+            $lockProducts = $pdo->prepare("SELECT p.id,p.vendor_id,p.name,p.price,p.stock FROM products p INNER JOIN vendors v ON v.id=p.vendor_id WHERE p.id IN ($checkoutPlaceholders) AND p.status='approved' AND p.deleted_at IS NULL AND v.status='approved' AND v.store_open=1 FOR UPDATE");
+            $lockProducts->execute($checkoutIds);
+            $lockedProducts = [];
+            foreach ($lockProducts->fetchAll(PDO::FETCH_ASSOC) as $product) {
+                $lockedProducts[(int)$product['id']] = $product;
+            }
+            $lockedCartItems = [];
+            $lockedSubtotal = 0;
+            foreach ($cartItems as $item) {
+                $product = $lockedProducts[$item['id']] ?? null;
+                if (!$product || (int)$product['stock'] < $item['qty']) {
+                    throw new RuntimeException('Product availability changed during checkout.');
+                }
+                $item['vendor_id'] = (int)$product['vendor_id'];
+                $item['name'] = $product['name'];
+                $item['price'] = (float)$product['price'];
+                $lockedCartItems[] = $item;
+                $lockedSubtotal += $item['price'] * $item['qty'];
+            }
+            if (count($lockedCartItems) !== count($cartItems)) {
+                throw new RuntimeException('Product availability changed during checkout.');
+            }
+            $cartItems = $lockedCartItems;
+            $subtotal = $lockedSubtotal;
+            $lockedCoupon = null;
+            $discountAmount = 0.0;
+            $couponCodeForOrder = (string)($_SESSION['applied_coupon_code'] ?? '');
+            if ($couponCodeForOrder !== '') {
+                $lockedCoupon = $getCoupon($pdo, $couponCodeForOrder, true);
+                if (!$lockedCoupon) {
+                    throw new InvalidArgumentException('Your coupon is no longer available. Remove it and try again.');
+                }
+                $discountAmount = $calculateDiscount($lockedCoupon, $cartItems);
+                if ($discountAmount <= 0) {
+                    throw new InvalidArgumentException('Your coupon no longer applies to the current cart.');
+                }
+            }
+            $orderTotal = max(0, $subtotal - $discountAmount);
+
+            $orderNumber = 'AE-' . strtoupper(bin2hex(random_bytes(5)));
+            $paymentExpiresAt = $payment === 'cashfree' ? date('Y-m-d H:i:s', time() + 900) : null;
+            $orderStatus = $payment === 'cashfree' ? 'awaiting_payment' : 'placed';
+            $paymentReference = $payment === 'cashfree' ? $orderNumber : null;
+            if ($payment === 'cashfree') {
+                $insertOrder = $pdo->prepare('INSERT INTO orders (user_id,order_number,customer_name,mobile,email,address,city,state,pincode,delivery_slot,coupon_id,coupon_code,discount_amount,subtotal,delivery_fee,total,payment_method,payment_reference,payment_expires_at,payment_status,order_status) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)');
+                $insertOrder->execute([
+                    $user['id'] ?? null,
+                    $orderNumber,
+                    $name,
+                    $mobile,
+                    $email,
+                    $address,
+                    $city,
+                    $state,
+                    $pincode,
+                    $deliverySlot,
+                    $lockedCoupon['id'] ?? null,
+                    $lockedCoupon ? $couponCodeForOrder : null,
+                    $discountAmount,
+                    $subtotal,
+                    0,
+                    $orderTotal,
+                    $payment,
+                    $paymentReference,
+                    $paymentExpiresAt,
+                    'pending',
+                    $orderStatus,
+                ]);
+            } else {
+                $insertOrder = $pdo->prepare('INSERT INTO orders (user_id,order_number,customer_name,mobile,email,address,city,state,pincode,delivery_slot,coupon_id,coupon_code,discount_amount,subtotal,delivery_fee,total,payment_method,payment_status,order_status) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)');
+                $insertOrder->execute([
+                    $user['id'] ?? null,
+                    $orderNumber,
+                    $name,
+                    $mobile,
+                    $email,
+                    $address,
+                    $city,
+                    $state,
+                    $pincode,
+                    $deliverySlot,
+                    $lockedCoupon['id'] ?? null,
+                    $lockedCoupon ? $couponCodeForOrder : null,
+                    $discountAmount,
+                    $subtotal,
+                    0,
+                    $orderTotal,
+                    $payment,
+                    'pending',
+                    'placed',
+                ]);
+            }
+            $orderId = (int)$pdo->lastInsertId();
+            $insertItem = $pdo->prepare('INSERT INTO order_items (order_id,product_id,vendor_id,product_name,quantity,price,subtotal) VALUES (?,?,?,?,?,?,?)');
+            $updateStock = $pdo->prepare('UPDATE products SET stock = stock - ? WHERE id = ? AND stock >= ?');
+            foreach ($cartItems as $item) {
+                $lineSubtotal = $item['price'] * $item['qty'];
+                $insertItem->execute([$orderId, $item['id'], $item['vendor_id'], $item['name'], $item['qty'], $item['price'], $lineSubtotal]);
+                $updateStock->execute([$item['qty'], $item['id'], $item['qty']]);
+                if ($updateStock->rowCount() !== 1) {
+                    throw new RuntimeException('Product stock changed during checkout.');
+                }
+            }
+            if ($lockedCoupon) {
+                $consumeCoupon = $pdo->prepare('UPDATE coupons SET used_count=used_count+1 WHERE id=? AND is_active=1 AND (usage_limit IS NULL OR used_count<usage_limit)');
+                $consumeCoupon->execute([(int)$lockedCoupon['id']]);
+                if ($consumeCoupon->rowCount() !== 1) {
+                    throw new RuntimeException('Coupon usage limit was reached during checkout.');
+                }
+                $redemptionStmt = $pdo->prepare('INSERT INTO coupon_redemptions (coupon_id,order_id,user_id,discount_amount) VALUES (?,?,?,?)');
+                $redemptionStmt->execute([(int)$lockedCoupon['id'], $orderId, isset($user['id']) ? (int)$user['id'] : null, $discountAmount]);
+            }
+            if ($payment === 'cod') {
+                $insertShipment = $pdo->prepare("INSERT INTO order_shipments (order_id,vendor_id,status) VALUES (?,?,'order_placed')");
+                $insertShipmentEvent = $pdo->prepare("INSERT INTO order_shipment_events (shipment_id,status,changed_by_user_id) VALUES (?,'order_placed',?)");
+                $vendorIds = array_values(array_unique(array_map(static fn(array $item): int => (int)$item['vendor_id'], $cartItems)));
+                foreach ($vendorIds as $vendorId) {
+                    $insertShipment->execute([$orderId, $vendorId]);
+                    $insertShipmentEvent->execute([(int)$pdo->lastInsertId(), isset($user['id']) ? (int)$user['id'] : null]);
+                }
+            }
+            $pdo->commit();
+
+            if ($payment === 'cashfree' && $cashfreeGateway instanceof CashfreeGateway) {
+                try {
+                    $gatewayResult = $cashfreeGateway->initiate([
+                        'order_id' => $orderNumber,
+                        'amount' => $orderTotal,
+                        'customer_name' => $name,
+                        'customer_email' => $email,
+                        'customer_phone' => $mobile,
+                        'expires_at' => $paymentExpiresAt,
+                    ]);
+                    if (empty($gatewayResult['configured']) || empty($gatewayResult['payment_session_id'])) {
+                        throw new RuntimeException((string)($gatewayResult['message'] ?? 'Cashfree sandbox did not create a payment session.'));
+                    }
+
+                    $_SESSION['cart'] = [];
+                    unset($_SESSION['applied_coupon_code']);
+                    $_SESSION['cashfree_checkout'] = [
+                        'order_id' => $orderNumber,
+                        'payment_session_id' => (string)$gatewayResult['payment_session_id'],
+                    ];
+                    audit_log('order_created', ['order_id' => $orderId]);
+                    header('Location: ' . app_url('checkout'), true, 303);
+                    exit;
+                } catch (Throwable $paymentError) {
+                    try {
+                        CashfreeOrderLifecycle::releaseExpired($pdo, $orderId, true);
+                    } catch (Throwable $releaseError) {
+                        error_log('Cashfree reservation release failed for order ' . $orderId . ': ' . $releaseError->getMessage());
+                    }
+                    error_log('Cashfree order initiation failed for order ' . $orderId . ': ' . $paymentError->getMessage());
+                    throw new RuntimeException('Cashfree sandbox could not start payment. Your reserved items were released.', 0, $paymentError);
+                }
+            }
+
+            $success = true;
+            $_SESSION['cart'] = [];
+            unset($_SESSION['applied_coupon_code']);
+            audit_log('order_created', ['order_id' => $orderId]);
+        } catch (InvalidArgumentException $e) {
+            if ($pdo && $pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            $orderError = $e->getMessage();
+        } catch (Throwable $e) {
+            if ($pdo && $pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            error_log('Checkout order placement failed: ' . $e->getMessage());
+            $orderError = 'We could not place your order. Please check your cart and try again.';
+        }
+    }
+}
+?>
+<section class="page-head"><div class="container"><p class="section-label">Secure checkout</p><h1>Delivery & payment</h1></div></section>
+<section class="section">
+    <div class="container">
+        <?php if ($success): ?>
+            <div class="empty-state success"><h2>Order placed successfully</h2><p>Order <?= esc($orderNumber) ?> has been received. Payment is due on delivery.</p><?php if ($user): ?><a class="button primary" href="<?= esc(app_url('orders')) ?>">Track order</a><?php endif; ?> <a class="button ghost" href="<?= esc(app_url('shop')) ?>">Continue shopping</a></div>
+        <?php elseif ($cashfreeNotice !== ''): ?>
+            <div class="empty-state <?= str_contains($cashfreeNotice, 'verified') ? 'success' : '' ?>"><h2>Payment status</h2><p><?= esc($cashfreeNotice) ?></p><?php if ($cashfreeCheckout && $cashfreeAvailable): ?><a class="button primary" href="<?= esc(app_url('checkout')) ?>">Return to payment</a><?php endif; ?><?php if ($user): ?> <a class="button ghost" href="<?= esc(app_url('orders')) ?>">View orders</a><?php endif; ?> <a class="button ghost" href="<?= esc(app_url('shop')) ?>">Continue shopping</a></div>
+        <?php elseif ($cashfreeCheckout && $cashfreeAvailable && !empty($cashfreeCheckout['payment_session_id'])): ?>
+            <div class="empty-state">
+                <h2>Complete sandbox payment</h2>
+                <p>Order <?= esc($cashfreeCheckout['order_id'] ?? '') ?> is awaiting payment. It will not be sent to a seller unless Cashfree confirms payment.</p>
+                <button class="button primary" type="button" id="cashfree-checkout-button">Continue to Cashfree sandbox</button>
+                <p id="cashfree-checkout-error" class="form-error" role="alert" hidden>Cashfree checkout could not be opened. Please retry shortly.</p>
+            </div>
+            <script src="https://sdk.cashfree.com/js/v3/cashfree.js"></script>
+            <script>
+                (function () {
+                    var button = document.getElementById('cashfree-checkout-button');
+                    button.addEventListener('click', function () {
+                        if (typeof window.Cashfree !== 'function') {
+                            document.getElementById('cashfree-checkout-error').hidden = false;
+                            return;
+                        }
+                        var cashfree = window.Cashfree({ mode: 'sandbox' });
+                        var checkoutResult = cashfree.checkout({
+                            paymentSessionId: <?= json_encode((string)$cashfreeCheckout['payment_session_id'], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>,
+                            redirectTarget: '_self'
+                        });
+                        if (checkoutResult && typeof checkoutResult.catch === 'function') {
+                            checkoutResult.catch(function () {
+                                document.getElementById('cashfree-checkout-error').hidden = false;
+                            });
+                        }
+                    });
+                }());
+            </script>
+        <?php elseif ($cashfreeCheckout): ?>
+            <div class="empty-state">
+                <h2>Sandbox payment unavailable</h2>
+                <p>Your pending order is not confirmed. Restore the local Cashfree sandbox configuration or wait for its session to expire.</p>
+            </div>
+        <?php elseif (!$cart): ?>
+            <div class="empty-state"><h2>No items in checkout</h2><a class="button primary" href="<?= esc(app_url('shop')) ?>">Shop now</a></div>
+        <?php else: ?>
+            <?php if ($orderError): ?><p class="form-error" role="alert"><?= esc($orderError) ?></p><?php endif; ?>
+            <?php if ($couponError): ?><p class="form-error" role="alert"><?= esc($couponError) ?></p><?php endif; ?>
+            <?php if ($couponMessage): ?><p class="form-success" role="status"><?= esc($couponMessage) ?></p><?php endif; ?>
+            <?php if ($hasUnavailableItems): ?>
+                <a class="button ghost" href="<?= esc(app_url('cart')) ?>">Review cart</a>
+            <?php else: ?>
+            <form method="post" class="coupon-apply-form">
+                <?= csrf_field() ?>
+                <label><span>Coupon code</span><input name="coupon_code" maxlength="40" value="<?= esc($appliedCouponCode) ?>" placeholder="Enter code"></label>
+                <button class="button ghost" type="submit" name="action" value="apply_coupon">Apply coupon</button>
+                <?php if ($appliedCouponCode !== ''): ?><button class="button ghost" type="submit" name="action" value="remove_coupon">Remove coupon</button><?php endif; ?>
+            </form>
+            <form method="post" class="checkout-grid">
+                <?= csrf_field() ?>
+                <div class="form-card">
+                    <h2>Delivery information</h2>
+                    <div class="form-grid">
+                        <label><span>Full name</span><input name="name" value="<?= esc($_POST['name'] ?? $defaultAddress['full_name'] ?? $user['name'] ?? '') ?>" required></label>
+                        <label><span>Mobile number</span><input name="mobile" type="tel" pattern="[0-9]{10}" value="<?= esc($_POST['mobile'] ?? $defaultAddress['mobile'] ?? $user['mobile'] ?? '') ?>" required></label>
+                        <label><span>Email</span><input name="email" type="email" value="<?= esc($_POST['email'] ?? $user['email'] ?? '') ?>"></label>
+                        <label><span>PIN code</span><input name="pincode" pattern="[0-9]{6}" value="<?= esc($_POST['pincode'] ?? $defaultAddress['pincode'] ?? '') ?>" required></label>
+                        <p class="form-hint full">Valid six-digit PIN codes are accepted across India. The selected delivery time is a preference, not a carrier-confirmed appointment.</p>
+                        <label><span>City</span><input name="city" maxlength="100" value="<?= esc($_POST['city'] ?? $defaultAddress['city'] ?? '') ?>" required></label>
+                        <label><span>State</span><input name="state" maxlength="100" value="<?= esc($_POST['state'] ?? $defaultAddress['state'] ?? '') ?>" required></label>
+                        <label><span>Preferred delivery time slot</span><select name="delivery_slot" required><option value="">Select a time slot</option><?php foreach ($deliverySlots as $slotCode => $slotLabel): ?><option value="<?= esc($slotCode) ?>" <?= ($_POST['delivery_slot'] ?? '') === $slotCode ? 'selected' : '' ?>><?= esc($slotLabel) ?></option><?php endforeach; ?></select></label>
+                        <?php
+                        $defaultAddressText = $defaultAddress ? trim(implode("\n", array_filter([
+                            $defaultAddress['address_line1'],
+                            $defaultAddress['address_line2'],
+                        ]))) : '';
+                        ?>
+                        <label class="full"><span>Full address</span><textarea name="address" rows="4" required><?= esc($_POST['address'] ?? $defaultAddressText) ?></textarea></label>
+                    </div>
+                    <h2>Payment method</h2>
+                    <label class="payment-option"><input type="radio" name="payment" value="cod" checked><span><strong>Cash on delivery</strong><small>Pay when your order is delivered</small></span></label>
+                    <?php if ($cashfreeAvailable): ?><label class="payment-option"><input type="radio" name="payment" value="cashfree" <?= ($_POST['payment'] ?? '') === 'cashfree' ? 'checked' : '' ?>><span><strong>Cashfree sandbox</strong><small>Test payment only; verified before order confirmation</small></span></label><?php endif; ?>
+                </div>
+                <aside class="summary">
+                    <h2>Payable</h2>
+                    <div><span>Subtotal</span><strong>₹<?= number_format($subtotal, 2) ?></strong></div>
+                    <?php if ($couponDiscount > 0): ?><div><span>Discount (<?= esc($appliedCouponCode) ?>)</span><strong>-₹<?= number_format($couponDiscount, 2) ?></strong></div><?php endif; ?>
+                    <div><span>Delivery</span><strong>Free</strong></div>
+                    <hr>
+                    <div><span>Total</span><strong>₹<?= number_format(max(0, $subtotal - $couponDiscount), 2) ?></strong></div>
+                    <input type="hidden" name="place_order" value="1">
+                    <button class="button primary full" type="submit">Place order</button>
+                </aside>
+            </form>
+            <?php endif; ?>
+        <?php endif; ?>
+    </div>
+</section>

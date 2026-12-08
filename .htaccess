@@ -1,0 +1,73 @@
+Options -Indexes
+DirectoryIndex index.php
+
+<IfModule mod_php.c>
+  php_flag display_errors Off
+  php_flag log_errors On
+</IfModule>
+<IfModule mod_php7.c>
+  php_flag display_errors Off
+  php_flag log_errors On
+</IfModule>
+<IfModule mod_php8.c>
+  php_flag display_errors Off
+  php_flag log_errors On
+</IfModule>
+
+<IfModule mod_rewrite.c>
+RewriteEngine On
+RewriteRule ^\.git(?:/|$) - [F,L,NC]
+RewriteRule ^WordPress-Backup(?:/|$) - [F,L,NC]
+RewriteRule ^(?:app|bug-fix)(?:/|$) - [F,L,NC]
+RewriteRule ^(?:SECURITY-REVIEW\.md|.*\.md)$ - [F,L,NC]
+RewriteRule ^.*\.(?:zip|sql)$ - [F,L,NC]
+RewriteRule ^seller/login/?$ index.php?page=role-login&role=seller [L,QSA]
+RewriteRule ^admin/login/?$ index.php?page=role-login&role=admin [L,QSA]
+RewriteCond %{REQUEST_FILENAME} -f [OR]
+RewriteCond %{REQUEST_FILENAME} -d
+RewriteRule ^ - [L]
+RewriteRule ^shop/?$ index.php?page=shop [L,QSA]
+RewriteRule ^product/([^/]+)/?$ index.php?page=product&slug=$1 [L,QSA]
+RewriteRule ^product/?$ index.php?page=product [L,QSA]
+RewriteRule ^cart/?$ index.php?page=cart [L,QSA]
+RewriteRule ^checkout/?$ index.php?page=checkout [L,QSA]
+RewriteRule ^login/?$ index.php?page=login [L,QSA]
+RewriteRule ^register/?$ index.php?page=register [L,QSA]
+RewriteRule ^forgot-password/?$ index.php?page=forgot-password [L,QSA]
+RewriteRule ^reset-password/?$ index.php?page=reset-password [L,QSA]
+RewriteRule ^otp/?$ index.php?page=otp [L,QSA]
+RewriteRule ^account/?$ index.php?page=account [L,QSA]
+RewriteRule ^orders/?$ index.php?page=orders [L,QSA]
+RewriteRule ^invoice/?$ index.php?page=invoice [L,QSA]
+RewriteRule ^wishlist/?$ index.php?page=wishlist [L,QSA]
+RewriteRule ^seller/?$ index.php?page=vendor-register [L,QSA]
+RewriteRule ^vendors/?$ index.php?page=vendors [L,QSA]
+RewriteRule ^marketplace/?$ index.php?page=marketplace [L,QSA]
+RewriteRule ^about/?$ index.php?page=about [L,QSA]
+RewriteRule ^contact/?$ index.php?page=contact [L,QSA]
+RewriteRule ^privacy-policy/?$ index.php?page=privacy-policy [L,QSA]
+RewriteRule ^terms/?$ index.php?page=terms [L,QSA]
+RewriteRule ^refund-policy/?$ index.php?page=refund-policy [L,QSA]
+RewriteRule ^image-credits/?$ index.php?page=image-credits [L,QSA]
+RewriteRule ^role-login/?$ index.php?page=role-login [L,QSA]
+RewriteRule ^seller-dashboard/?$ index.php?page=seller-dashboard [L,QSA]
+RewriteRule ^admin-dashboard/?$ index.php?page=admin-dashboard [L,QSA]
+RewriteRule ^super-admin-dashboard/?$ index.php?page=super-admin-dashboard [L,QSA]
+RewriteRule ^seller-login/?$ index.php?page=role-login&role=seller [L,QSA]
+RewriteRule ^admin-login/?$ index.php?page=role-login&role=admin [L,QSA]
+RewriteRule ^super-admin-login/?$ index.php?page=role-login&role=admin [L,QSA]
+RewriteRule ^change-password/?$ index.php?page=change-password [L,QSA]
+</IfModule>
+
+<IfModule mod_headers.c>
+  Header always set X-Content-Type-Options "nosniff"
+  Header always set X-Frame-Options "SAMEORIGIN"
+  Header always set Referrer-Policy "strict-origin-when-cross-origin"
+  Header always set Permissions-Policy "camera=(), microphone=(), geolocation=()"
+  Header always set Content-Security-Policy "default-src 'self'; base-uri 'self'; object-src 'none'; form-action 'self'; frame-ancestors 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: https:; font-src 'self' https://fonts.gstatic.com; connect-src 'self';"
+  Header always set Strict-Transport-Security "max-age=31536000; includeSubDomains"
+</IfModule>
+
+<FilesMatch "^(?:\.env(?:\..*)?|.*\.(?:zip|sql)|wp-config\.php)$">
+  Require all denied
+</FilesMatch>

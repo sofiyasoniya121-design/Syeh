@@ -1,0 +1,1558 @@
+<?php
+declare(strict_types=1);
+
+function business_profile(): array {
+    return [
+        'name' => 'Ali Enterprises',
+        'brand' => 'Alien Enterprise',
+        'address' => 'Saliyer, Salhapur, Roorkee, Haridwar, Uttarakhand 247667',
+        'phone' => '+917351281426',
+        'email' => 'support@alienterprise.co.in',
+        'gstin' => '05PCZPS9357A1ZL',
+    ];
+}
+
+function env_value(string $key, string $default = ''): string {
+    $envPath = dirname(__DIR__, 2) . '/.env';
+    static $env = null;
+    if ($env === null) {
+        $env = [];
+        if (is_file($envPath)) {
+            foreach (file($envPath, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) as $line) {
+                $line = trim($line);
+                if ($line === '' || str_starts_with($line, '#') || !str_contains($line, '=')) continue;
+                [$name, $value] = array_map('trim', explode('=', $line, 2));
+                $env[$name] = $value;
+            }
+        }
+    }
+    $processValue = getenv($key);
+    if ($processValue !== false && $processValue !== '') {
+        return $processValue;
+    }
+    return $env[$key] ?? $default;
+}
+
+function default_otp_provider_settings(): array {
+    return [
+        'mode' => 'email',
+        'email' => [
+            'from' => env_value('MAIL_FROM'),
+            'username' => env_value('MAIL_USERNAME'),
+            'password' => env_value('MAIL_PASSWORD'),
+            'host' => env_value('MAIL_HOST'),
+            'port' => env_value('MAIL_PORT', '465'),
+            'encryption' => env_value('MAIL_ENCRYPTION', 'ssl'),
+            'imap_host' => env_value('IMAP_HOST'),
+            'imap_port' => env_value('IMAP_PORT', '993'),
+            'imap_encryption' => env_value('IMAP_ENCRYPTION', 'ssl'),
+        ],
+        'sms' => [
+            'provider' => 'textlocal',
+            'api_key' => env_value('TEXTLOCAL_API_KEY'),
+            'sender_id' => strtoupper(env_value('TEXTLOCAL_SENDER_ID')),
+            'entity_id' => env_value('TEXTLOCAL_DLT_ENTITY_ID'),
+            'template_id' => env_value('TEXTLOCAL_DLT_TEMPLATE_ID'),
+            'endpoint' => 'https://api.textlocal.in/send/',
+        ],
+    ];
+}
+
+function otp_provider_settings(?PDO $connection = null): array {
+    global $pdo;
+    $connection = $connection ?? ($pdo instanceof PDO ? $pdo : null);
+    $settings = default_otp_provider_settings();
+    if (!$connection) {
+        return $settings;
+    }
+
+    $stmt = $connection->query('SELECT encrypted_settings FROM otp_delivery_settings WHERE id=1');
+    $encryptedSettings = $stmt->fetchColumn();
+    if ($encryptedSettings === false) {
+        return $settings;
+    }
+    $storedSettings = decrypt_private_data((string)$encryptedSettings);
+    if (!isset($storedSettings['email'], $storedSettings['sms']) || !is_array($storedSettings['email']) || !is_array($storedSettings['sms'])) {
+        throw new RuntimeException('Stored OTP provider settings have an invalid structure.');
+    }
+    return array_replace_recursive($settings, $storedSettings);
+}
+
+function email_settings_configured(array $email): bool {
+    $mailFrom = trim((string)($email['from'] ?? ''));
+    $siteParts = parse_url(env_value('APP_URL'));
+    $mailDomain = strtolower(substr(strrchr($mailFrom, '@') ?: '', 1));
+    $username = trim((string)($email['username'] ?? ''));
+    $usernameDomain = strtolower(substr(strrchr($username, '@') ?: '', 1));
+    $port = filter_var($email['port'] ?? null, FILTER_VALIDATE_INT);
+    $host = trim((string)($email['host'] ?? ''));
+    $encryption = (string)($email['encryption'] ?? '');
+    return filter_var($mailFrom, FILTER_VALIDATE_EMAIL) !== false
+        && $mailDomain !== ''
+        && $mailDomain === strtolower((string)($siteParts['host'] ?? ''))
+        && ($siteParts['scheme'] ?? '') === 'https'
+        && filter_var($username, FILTER_VALIDATE_EMAIL) !== false
+        && $usernameDomain === $mailDomain
+        && preg_match('/^(?=.{1,253}$)(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)(?:\.(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?))*$/D', $host) === 1
+        && (($port === 465 && $encryption === 'ssl') || ($port === 587 && $encryption === 'tls'))
+        && (string)($email['password'] ?? '') !== '';
+}
+
+function sms_settings_configured(array $sms): bool {
+    return function_exists('curl_init')
+        && (string)($sms['provider'] ?? '') === 'textlocal'
+        && (string)($sms['api_key'] ?? '') !== ''
+        && preg_match('/^[A-Z0-9]{6}$/D', strtoupper((string)($sms['sender_id'] ?? ''))) === 1
+        && preg_match('/^\d{10,20}$/D', (string)($sms['entity_id'] ?? '')) === 1
+        && preg_match('/^\d{10,20}$/D', (string)($sms['template_id'] ?? '')) === 1
+        && (string)($sms['endpoint'] ?? '') === 'https://api.textlocal.in/send/';
+}
+
+function save_otp_provider_settings(PDO $connection, int $actorId, array $input): void {
+    $settings = otp_provider_settings($connection);
+    $mode = (string)($input['delivery_mode'] ?? '');
+    if (!in_array($mode, ['email', 'sms', 'both'], true)) {
+        throw new InvalidArgumentException('Choose Email, Mobile/SMS, or Both for OTP delivery.');
+    }
+    $settings['mode'] = $mode;
+
+    foreach ([
+        'from' => 'smtp_from',
+        'username' => 'smtp_username',
+        'host' => 'smtp_host',
+        'port' => 'smtp_port',
+        'encryption' => 'smtp_encryption',
+        'imap_host' => 'imap_host',
+        'imap_port' => 'imap_port',
+        'imap_encryption' => 'imap_encryption',
+    ] as $key => $field) {
+        if (array_key_exists($field, $input)) {
+            $settings['email'][$key] = trim((string)$input[$field]);
+        }
+    }
+    $smtpPassword = (string)($input['smtp_password'] ?? '');
+    if ($smtpPassword !== '') {
+        if (strlen($smtpPassword) > 1024) {
+            throw new InvalidArgumentException('The SMTP password is too long.');
+        }
+        $settings['email']['password'] = $smtpPassword;
+    }
+
+    $settings['sms']['provider'] = (string)($input['sms_provider'] ?? '');
+    $settings['sms']['sender_id'] = strtoupper(trim((string)($input['sms_sender_id'] ?? '')));
+    $settings['sms']['entity_id'] = trim((string)($input['sms_entity_id'] ?? ''));
+    $settings['sms']['template_id'] = trim((string)($input['sms_template_id'] ?? ''));
+    $settings['sms']['endpoint'] = trim((string)($input['sms_endpoint'] ?? ''));
+    $smsApiKey = (string)($input['sms_api_key'] ?? '');
+    if ($smsApiKey !== '') {
+        if (strlen($smsApiKey) > 2048) {
+            throw new InvalidArgumentException('The SMS API key is too long.');
+        }
+        $settings['sms']['api_key'] = $smsApiKey;
+    }
+
+    $imapHost = (string)$settings['email']['imap_host'];
+    $imapPort = filter_var($settings['email']['imap_port'], FILTER_VALIDATE_INT);
+    $imapEncryption = (string)$settings['email']['imap_encryption'];
+    if ($imapHost !== '' && (preg_match('/^(?=.{1,253}$)(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)(?:\.(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?))*$/D', $imapHost) !== 1
+        || !(($imapPort === 993 && $imapEncryption === 'ssl') || ($imapPort === 143 && $imapEncryption === 'tls')))) {
+        throw new InvalidArgumentException('Use IMAP port 993 with SSL or port 143 with TLS. IMAP is not used to send OTP.');
+    }
+    if (($mode === 'email' || $mode === 'both') && !email_settings_configured($settings['email'])) {
+        throw new InvalidArgumentException('Complete valid SMTP sender, mailbox, host, port, encryption, and password settings before enabling Email OTP.');
+    }
+    if (($mode === 'sms' || $mode === 'both') && !sms_settings_configured($settings['sms'])) {
+        throw new InvalidArgumentException('Complete Textlocal API, sender ID, DLT entity/template IDs, and endpoint before enabling SMS OTP.');
+    }
+
+    $encryptedSettings = encrypt_private_data($settings);
+    $stmt = $connection->prepare('INSERT INTO otp_delivery_settings (id,encrypted_settings,updated_by_user_id) VALUES (1,?,?) ON DUPLICATE KEY UPDATE encrypted_settings=VALUES(encrypted_settings),updated_by_user_id=VALUES(updated_by_user_id)');
+    $stmt->execute([$encryptedSettings, $actorId]);
+}
+
+function app_encryption_key(): string {
+    $key = base64_decode(env_value('APP_ENCRYPTION_KEY'), true);
+    if ($key === false || strlen($key) !== 32) {
+        throw new RuntimeException('APP_ENCRYPTION_KEY must be configured as base64-encoded 32-byte key material.');
+    }
+    return $key;
+}
+
+function encrypt_private_data(array $details): string {
+    $nonce = random_bytes(12);
+    $tag = '';
+    $plaintext = json_encode($details, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+    $ciphertext = openssl_encrypt($plaintext, 'aes-256-gcm', app_encryption_key(), OPENSSL_RAW_DATA, $nonce, $tag);
+    if ($ciphertext === false) {
+        throw new RuntimeException('Private settings could not be encrypted.');
+    }
+    return base64_encode($nonce . $tag . $ciphertext);
+}
+
+function decrypt_private_data(string $encryptedData): array {
+    $payload = base64_decode($encryptedData, true);
+    if ($payload === false || strlen($payload) < 29) {
+        throw new RuntimeException('Stored private settings are invalid.');
+    }
+    $plaintext = openssl_decrypt(
+        substr($payload, 28),
+        'aes-256-gcm',
+        app_encryption_key(),
+        OPENSSL_RAW_DATA,
+        substr($payload, 0, 12),
+        substr($payload, 12, 16)
+    );
+    if ($plaintext === false) {
+        throw new RuntimeException('Stored private settings could not be decrypted.');
+    }
+    try {
+        $details = json_decode($plaintext, true, 512, JSON_THROW_ON_ERROR);
+    } catch (JsonException $e) {
+        throw new RuntimeException('Stored private settings have an invalid format.', 0, $e);
+    }
+    if (!is_array($details)) {
+        throw new RuntimeException('Stored private settings have an invalid format.');
+    }
+    return $details;
+}
+
+function encrypt_bank_details(array $details): string {
+    return encrypt_private_data($details);
+}
+
+function decrypt_bank_details(string $encryptedDetails): array {
+    return decrypt_private_data($encryptedDetails);
+}
+
+function otp_code_hash(string $code): string {
+    return hash_hmac('sha256', $code, app_encryption_key());
+}
+
+function email_delivery_configured(): bool {
+    $settings = otp_provider_settings();
+    return email_settings_configured($settings['email']);
+}
+
+function sms_delivery_configured(): bool {
+    $settings = otp_provider_settings();
+    return sms_settings_configured($settings['sms']);
+}
+
+function smtp_read_response($socket): int {
+    $responseCode = null;
+    do {
+        $line = fgets($socket, 2048);
+        if ($line === false || preg_match('/^(\d{3})([ -])/', $line, $matches) !== 1) {
+            throw new RuntimeException('Invalid SMTP server response.');
+        }
+        $responseCode = (int)$matches[1];
+    } while ($matches[2] === '-');
+    return $responseCode;
+}
+
+function smtp_command($socket, string $command, array $expectedCodes): void {
+    $written = fwrite($socket, $command . "\r\n");
+    if ($written === false || $written !== strlen($command) + 2) {
+        throw new RuntimeException('SMTP command could not be sent.');
+    }
+    $responseCode = smtp_read_response($socket);
+    if (!in_array($responseCode, $expectedCodes, true)) {
+        throw new RuntimeException('SMTP server rejected a command with status ' . $responseCode . '.');
+    }
+}
+
+function send_email_message(string $destination, string $subject, string $message): bool {
+    $settings = otp_provider_settings();
+    $email = $settings['email'];
+    if (!email_settings_configured($email)
+        || filter_var($destination, FILTER_VALIDATE_EMAIL) === false
+        || preg_match('/[\r\n]/', $subject . (string)$email['from'] . $destination) === 1) {
+        return false;
+    }
+
+    $host = (string)$email['host'];
+    $mailFrom = (string)$email['from'];
+    $username = (string)$email['username'];
+    $password = (string)$email['password'];
+    $port = (int)$email['port'];
+    $encryption = (string)$email['encryption'];
+    $context = stream_context_create([
+        'ssl' => [
+            'verify_peer' => true,
+            'verify_peer_name' => true,
+            'peer_name' => $host,
+        ],
+    ]);
+    $socket = @stream_socket_client(
+        ($encryption === 'ssl' ? 'ssl://' : 'tcp://') . $host . ':' . $port,
+        $errorCode,
+        $errorMessage,
+        15,
+        STREAM_CLIENT_CONNECT,
+        $context
+    );
+    if ($socket === false) {
+        error_log('SMTP connection failed with code ' . (int)$errorCode . '.');
+        return false;
+    }
+
+    stream_set_timeout($socket, 15);
+    try {
+        if (smtp_read_response($socket) !== 220) {
+            throw new RuntimeException('SMTP server did not accept the connection.');
+        }
+        $clientName = parse_url(env_value('APP_URL'), PHP_URL_HOST);
+        if (!is_string($clientName) || preg_match('/^[A-Za-z0-9.-]+$/D', $clientName) !== 1) {
+            $clientName = 'localhost';
+        }
+        smtp_command($socket, 'EHLO ' . $clientName, [250]);
+        if ($encryption === 'tls') {
+            smtp_command($socket, 'STARTTLS', [220]);
+            if (stream_socket_enable_crypto($socket, true, STREAM_CRYPTO_METHOD_TLS_CLIENT) !== true) {
+                throw new RuntimeException('SMTP TLS encryption could not be established.');
+            }
+            smtp_command($socket, 'EHLO ' . $clientName, [250]);
+        }
+        smtp_command($socket, 'AUTH LOGIN', [334]);
+        smtp_command($socket, base64_encode($username), [334]);
+        smtp_command($socket, base64_encode($password), [235]);
+        smtp_command($socket, 'MAIL FROM:<' . $mailFrom . '>', [250]);
+        smtp_command($socket, 'RCPT TO:<' . $destination . '>', [250, 251]);
+        smtp_command($socket, 'DATA', [354]);
+
+        $body = chunk_split(base64_encode($message), 76, "\r\n");
+        $headers = [
+            'From: Alien Enterprise <' . $mailFrom . '>',
+            'To: ' . $destination,
+            'Subject: ' . $subject,
+            'Date: ' . date(DATE_RFC2822),
+            'MIME-Version: 1.0',
+            'Content-Type: text/plain; charset=UTF-8',
+            'Content-Transfer-Encoding: base64',
+        ];
+        $mailData = implode("\r\n", $headers) . "\r\n\r\n" . $body . ".\r\n";
+        $written = fwrite($socket, $mailData);
+        if ($written === false || $written !== strlen($mailData) || smtp_read_response($socket) !== 250) {
+            throw new RuntimeException('SMTP server did not accept the email.');
+        }
+        smtp_command($socket, 'QUIT', [221]);
+        return true;
+    } catch (RuntimeException $e) {
+        error_log('SMTP email delivery failed: ' . $e->getMessage());
+        return false;
+    } finally {
+        fclose($socket);
+    }
+}
+
+function send_login_otp(string $channel, string $destination, string $code): bool {
+    $message = "Your Alien Enterprise login OTP is {$code}. Valid for 5 minutes. Do not share this code.";
+    if ($channel === 'email') {
+        return send_email_message($destination, 'Your Alien Enterprise login OTP', $message);
+    }
+
+    if ($channel !== 'sms' || !function_exists('curl_init')) {
+        return false;
+    }
+    $settings = otp_provider_settings();
+    $sms = $settings['sms'];
+    $apiKey = (string)$sms['api_key'];
+    $sender = strtoupper((string)$sms['sender_id']);
+    $entityId = (string)$sms['entity_id'];
+    $templateId = (string)$sms['template_id'];
+    $mobile = preg_replace('/\D/', '', $destination);
+    if (!sms_settings_configured($sms) || !preg_match('/^\d{10}$/D', $mobile)) {
+        return false;
+    }
+
+    $handle = curl_init((string)$sms['endpoint']);
+    if ($handle === false) {
+        return false;
+    }
+    curl_setopt_array($handle, [
+        CURLOPT_POST => true,
+        CURLOPT_POSTFIELDS => http_build_query([
+            'apikey' => $apiKey,
+            'numbers' => '91' . $mobile,
+            'sender' => $sender,
+            'message' => $message,
+            'dlt_entity_id' => $entityId,
+            'dlt_template_id' => $templateId,
+        ]),
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_CONNECTTIMEOUT => 5,
+        CURLOPT_TIMEOUT => 15,
+        CURLOPT_SSL_VERIFYPEER => true,
+        CURLOPT_SSL_VERIFYHOST => 2,
+    ]);
+    $response = curl_exec($handle);
+    $httpStatus = (int)curl_getinfo($handle, CURLINFO_HTTP_CODE);
+    curl_close($handle);
+    if (!is_string($response) || $httpStatus !== 200) {
+        return false;
+    }
+    $result = json_decode($response, true);
+    return is_array($result) && ($result['status'] ?? '') === 'success';
+}
+
+function db(): PDO {
+    static $pdo = null;
+    if ($pdo) return $pdo;
+    $dsn = sprintf(
+        'mysql:host=%s;dbname=%s;charset=utf8mb4',
+        env_value('DB_HOST', 'localhost'),
+        env_value('DB_NAME', 'alien_enterprise')
+    );
+    $pdo = new PDO($dsn, env_value('DB_USER'), env_value('DB_PASS'), [
+        PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+        PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+        PDO::ATTR_EMULATE_PREPARES => false,
+        PDO::ATTR_TIMEOUT => 5,
+    ]);
+    return $pdo;
+}
+
+function esc(string|int|null $value): string {
+    return htmlspecialchars((string)$value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+}
+
+function grocery_categories(): array {
+    return [
+        'Atta & Flour',
+        'Rice & Grains',
+        'Dal & Pulses',
+        'Cooking Oils & Ghee',
+        'Spices & Masala',
+        'Sugar, Salt & Jaggery',
+        'Tea, Coffee & Health Drinks',
+        'Cold Drinks & Juices',
+        'Packaged Water Bottles',
+        'Chips & Wafers',
+        'Kurkure & Puffs',
+        'Namkeen & Mixtures',
+        'Biscuits, Rusks & Cookies',
+        'Noodles, Pasta & Instant Food',
+        'Sauces, Ketchups & Spreads',
+        'Dairy, Milk, Curd & Paneer',
+        'Bread, Bakery & Eggs',
+        'Dry Fruits & Nuts',
+        'Soaps, Body Wash & Bathing Essentials',
+        'Shampoo, Hair Oil & Personal Care',
+        'Toothpaste & Oral Care',
+        'Detergent, Dishwash & Household Cleaning',
+    ];
+}
+
+function product_image_upload_path(string $imageUrl): ?string {
+    if (!preg_match('#\A/assets/uploads/products/([a-f0-9]{32})\.webp\z#', $imageUrl, $matches)) {
+        return null;
+    }
+
+    return dirname(__DIR__) . '/assets/uploads/products/' . $matches[1] . '.webp';
+}
+
+function validate_product_image_reference(string $imageUrl): void {
+    if ($imageUrl === '') {
+        return;
+    }
+
+    $localPath = product_image_upload_path($imageUrl);
+    if ($localPath !== null && is_file($localPath)) {
+        return;
+    }
+
+    if (!filter_var($imageUrl, FILTER_VALIDATE_URL) || !in_array(strtolower((string)parse_url($imageUrl, PHP_URL_SCHEME)), ['http', 'https'], true)) {
+        throw new InvalidArgumentException('Choose a valid HTTP(S) image URL or upload a JPEG, PNG, or WebP image.');
+    }
+}
+
+function active_master_catalog_item(PDO $pdo, int $catalogId): array {
+    $stmt = $pdo->prepare('SELECT id,name,category,description,unit,suggested_price,mrp,image_url FROM master_product_catalog WHERE id=? AND is_active=1');
+    $stmt->execute([$catalogId]);
+    $item = $stmt->fetch(PDO::FETCH_ASSOC);
+    if (!$item) {
+        throw new InvalidArgumentException('Choose an active item from the master catalog.');
+    }
+    return $item;
+}
+
+function process_product_image_file(string $temporaryPath): string {
+    if (!is_file($temporaryPath) || !function_exists('imagewebp') || !class_exists('finfo')) {
+        throw new RuntimeException('Product image processing is not available on this server.');
+    }
+
+    $mime = (new finfo(FILEINFO_MIME_TYPE))->file($temporaryPath);
+    $imageInfo = @getimagesize($temporaryPath);
+    if (!in_array($mime, ['image/jpeg', 'image/png', 'image/webp'], true) || $imageInfo === false || ($imageInfo['mime'] ?? '') !== $mime) {
+        throw new InvalidArgumentException('Upload a valid JPEG, PNG, or WebP image.');
+    }
+
+    $width = (int)$imageInfo[0];
+    $height = (int)$imageInfo[1];
+    if ($width < 1 || $height < 1 || $width > 8000 || $height > 8000 || $width * $height > 15000000) {
+        throw new InvalidArgumentException('The image dimensions are too large. Use an image up to 15 megapixels.');
+    }
+
+    switch ($mime) {
+        case 'image/jpeg':
+            $source = @imagecreatefromjpeg($temporaryPath);
+            break;
+        case 'image/png':
+            $source = @imagecreatefrompng($temporaryPath);
+            break;
+        case 'image/webp':
+            if (!function_exists('imagecreatefromwebp')) {
+                throw new RuntimeException('WebP image processing is not available on this server.');
+            }
+            $source = @imagecreatefromwebp($temporaryPath);
+            break;
+        default:
+            throw new InvalidArgumentException('Upload a valid JPEG, PNG, or WebP image.');
+    }
+
+    if ($source === false) {
+        throw new InvalidArgumentException('The uploaded image could not be decoded.');
+    }
+
+    $scale = min(1, 1200 / max($width, $height));
+    $outputWidth = max(1, (int)round($width * $scale));
+    $outputHeight = max(1, (int)round($height * $scale));
+    $output = imagecreatetruecolor($outputWidth, $outputHeight);
+    if ($output === false) {
+        imagedestroy($source);
+        throw new RuntimeException('The uploaded image could not be processed.');
+    }
+
+    imagealphablending($output, false);
+    imagesavealpha($output, true);
+    $transparent = imagecolorallocatealpha($output, 0, 0, 0, 127);
+    imagefilledrectangle($output, 0, 0, $outputWidth, $outputHeight, $transparent);
+    if (!imagecopyresampled($output, $source, 0, 0, 0, 0, $outputWidth, $outputHeight, $width, $height)) {
+        imagedestroy($source);
+        imagedestroy($output);
+        throw new RuntimeException('The uploaded image could not be resized.');
+    }
+
+    $uploadDirectory = dirname(__DIR__) . '/assets/uploads/products';
+    if (!is_dir($uploadDirectory) && !mkdir($uploadDirectory, 0755, true) && !is_dir($uploadDirectory)) {
+        imagedestroy($source);
+        imagedestroy($output);
+        throw new RuntimeException('Product image storage could not be created.');
+    }
+
+    $filename = bin2hex(random_bytes(16)) . '.webp';
+    $destination = $uploadDirectory . '/' . $filename;
+    $saved = imagewebp($output, $destination, 82);
+    imagedestroy($source);
+    imagedestroy($output);
+
+    if (!$saved) {
+        if (is_file($destination)) {
+            unlink($destination);
+        }
+        throw new RuntimeException('The uploaded image could not be saved.');
+    }
+
+    return '/assets/uploads/products/' . $filename;
+}
+
+function store_product_image_upload(?array $upload): ?string {
+    if ($upload === null) {
+        return null;
+    }
+
+    $error = filter_var($upload['error'] ?? null, FILTER_VALIDATE_INT);
+    if ($error === UPLOAD_ERR_NO_FILE) {
+        return null;
+    }
+    if ($error !== UPLOAD_ERR_OK) {
+        throw new InvalidArgumentException('The image upload failed. Choose an image under 5 MB and try again.');
+    }
+
+    $temporaryPath = $upload['tmp_name'] ?? null;
+    if (!is_string($temporaryPath) || !is_uploaded_file($temporaryPath)) {
+        throw new InvalidArgumentException('The uploaded image could not be verified.');
+    }
+
+    $size = filesize($temporaryPath);
+    if ($size === false || $size < 1 || $size > 5 * 1024 * 1024) {
+        throw new InvalidArgumentException('Choose an image file under 5 MB.');
+    }
+
+    return process_product_image_file($temporaryPath);
+}
+
+function delete_product_image_upload(string $imageUrl): void {
+    $path = product_image_upload_path($imageUrl);
+    if ($path !== null && is_file($path) && !unlink($path)) {
+        error_log('Unable to remove an unreferenced product image upload.');
+    }
+}
+
+function audit_log(string $event, array $context = []): void {
+    global $user, $pdo;
+    $entry = [
+        'time' => gmdate(DATE_ATOM),
+        'event' => $event,
+        'actor_id' => (int)($user['id'] ?? 0),
+        'context' => $context,
+    ];
+    $contextJson = json_encode($context, JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
+    if ($pdo instanceof PDO && $contextJson !== false) {
+        try {
+            $stmt = $pdo->prepare('INSERT INTO audit_logs (actor_user_id,event,context_json) VALUES (?,?,?)');
+            $stmt->execute([(int)($user['id'] ?? 0) ?: null, substr($event, 0, 100), $contextJson]);
+        } catch (Throwable $e) {
+            error_log('Persistent audit log write failed: ' . $e->getMessage());
+        }
+    }
+    error_log('[AUDIT] ' . json_encode($entry, JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE));
+}
+
+function neutralize_csv_formula_values(array $row): array {
+    foreach ($row as $index => $value) {
+        if (is_string($value) && preg_match('/^(?:[\x00-\x20]*[=+\-@]|[\x09-\x0D])/', $value) === 1) {
+            $row[$index] = "'" . $value;
+        }
+    }
+    return $row;
+}
+
+function manage_coupon(PDO $pdo, array $user, ?int $vendorId, string $action): void {
+    $role = (string)($user['role'] ?? '');
+    $isAdmin = admin_panel_can($user, 'manage_coupons');
+    if (!$isAdmin && ($role !== 'seller' || $vendorId === null)) {
+        throw new RuntimeException('Your account cannot manage coupons.');
+    }
+
+    $couponId = filter_var($_POST['coupon_id'] ?? null, FILTER_VALIDATE_INT);
+    if ($action !== 'create_coupon' && ($couponId === false || $couponId < 1)) {
+        throw new InvalidArgumentException('Choose a valid coupon.');
+    }
+
+    if (!in_array($action, ['deactivate_coupon', 'activate_coupon'], true)) {
+        $code = strtoupper(trim((string)($_POST['code'] ?? '')));
+        $discountType = (string)($_POST['discount_type'] ?? '');
+        $discountValue = filter_var($_POST['discount_value'] ?? null, FILTER_VALIDATE_FLOAT);
+        $minOrder = filter_var($_POST['min_order'] ?? '0', FILTER_VALIDATE_FLOAT);
+        $maxDiscountInput = trim((string)($_POST['max_discount'] ?? ''));
+        $maxDiscount = $maxDiscountInput === '' ? null : filter_var($maxDiscountInput, FILTER_VALIDATE_FLOAT);
+        $startsOn = trim((string)($_POST['starts_on'] ?? ''));
+        $expiresOn = trim((string)($_POST['expires_on'] ?? ''));
+        $usageLimitInput = trim((string)($_POST['usage_limit'] ?? ''));
+        $usageLimit = $usageLimitInput === '' ? null : filter_var($usageLimitInput, FILTER_VALIDATE_INT);
+
+        if (!preg_match('/^[A-Z0-9][A-Z0-9_-]{2,39}$/D', $code)
+            || !in_array($discountType, ['fixed', 'percent'], true)
+            || $discountValue === false || $discountValue <= 0
+            || ($discountType === 'percent' && $discountValue > 100)
+            || $discountValue > 99999999.99
+            || $minOrder === false || $minOrder < 0 || $minOrder > 99999999.99
+            || ($maxDiscountInput !== '' && ($maxDiscount === false || $maxDiscount <= 0 || $maxDiscount > 99999999.99))
+            || ($usageLimitInput !== '' && ($usageLimit === false || $usageLimit < 1))) {
+            throw new InvalidArgumentException('Enter a unique 3–40 character coupon code and valid discount limits.');
+        }
+
+        $parseCouponDate = static function (string $value): ?string {
+            if ($value === '') {
+                return null;
+            }
+            $date = DateTimeImmutable::createFromFormat('!Y-m-d', $value);
+            $dateErrors = DateTimeImmutable::getLastErrors();
+            if (!$date || ($dateErrors !== false && ($dateErrors['warning_count'] > 0 || $dateErrors['error_count'] > 0)) || $date->format('Y-m-d') !== $value) {
+                throw new InvalidArgumentException('Enter valid coupon start and expiry dates.');
+            }
+            return $value;
+        };
+        $startsOn = $parseCouponDate($startsOn);
+        $expiresOn = $parseCouponDate($expiresOn);
+        if ($startsOn !== null && $expiresOn !== null && $startsOn > $expiresOn) {
+            throw new InvalidArgumentException('Coupon expiry must be on or after its start date.');
+        }
+    }
+
+    if ($action === 'create_coupon') {
+        $stmt = $pdo->prepare('INSERT INTO coupons (owner_user_id,vendor_id,code,discount_type,discount_value,min_order,max_discount,starts_on,expires_on,usage_limit) VALUES (?,?,?,?,?,?,?,?,?,?)');
+        try {
+            $stmt->execute([
+                (int)$user['id'],
+                $isAdmin ? null : $vendorId,
+                $code,
+                $discountType,
+                $discountValue,
+                $minOrder,
+                $maxDiscount,
+                $startsOn,
+                $expiresOn,
+                $usageLimit,
+            ]);
+        } catch (PDOException $e) {
+            if ((string)$e->getCode() === '23000') {
+                throw new RuntimeException('That coupon code is already in use.');
+            }
+            throw $e;
+        }
+        audit_log('coupon_created', ['coupon_id' => (int)$pdo->lastInsertId()]);
+        return;
+    }
+
+    $couponStmt = $pdo->prepare('SELECT id,owner_user_id,vendor_id FROM coupons WHERE id=? FOR UPDATE');
+    $couponStmt->execute([$couponId]);
+    $coupon = $couponStmt->fetch(PDO::FETCH_ASSOC);
+    if (!$coupon) {
+        throw new RuntimeException('Coupon was not found.');
+    }
+    if (!$isAdmin && ((int)$coupon['owner_user_id'] !== (int)$user['id'] || (int)$coupon['vendor_id'] !== $vendorId)) {
+        throw new RuntimeException('You can only manage coupons created for your store.');
+    }
+
+    if ($action === 'deactivate_coupon') {
+        $stmt = $pdo->prepare('UPDATE coupons SET is_active=0 WHERE id=?');
+        $stmt->execute([$couponId]);
+        audit_log('coupon_deactivated', ['coupon_id' => (int)$couponId]);
+        return;
+    }
+    if ($action === 'activate_coupon') {
+        $stmt = $pdo->prepare('UPDATE coupons SET is_active=1 WHERE id=?');
+        $stmt->execute([$couponId]);
+        audit_log('coupon_activated', ['coupon_id' => (int)$couponId]);
+        return;
+    }
+
+    $stmt = $pdo->prepare('UPDATE coupons SET code=?,discount_type=?,discount_value=?,min_order=?,max_discount=?,starts_on=?,expires_on=?,usage_limit=? WHERE id=?');
+    try {
+        $stmt->execute([$code, $discountType, $discountValue, $minOrder, $maxDiscount, $startsOn, $expiresOn, $usageLimit, $couponId]);
+    } catch (PDOException $e) {
+        if ((string)$e->getCode() === '23000') {
+            throw new RuntimeException('That coupon code is already in use.');
+        }
+        throw $e;
+    }
+    audit_log('coupon_updated', ['coupon_id' => (int)$couponId]);
+}
+
+function manage_homepage_banner(PDO $pdo, array $user, string $action): void {
+    if (!admin_panel_can($user, 'manage_banners')) {
+        throw new RuntimeException('Only administrators can manage homepage banners.');
+    }
+    if (in_array($action, ['create_banner', 'update_banner'], true)) {
+        $title = trim((string)($_POST['title'] ?? ''));
+        $imageUrl = trim((string)($_POST['image_url'] ?? ''));
+        $linkUrl = trim((string)($_POST['link_url'] ?? ''));
+        $sortOrder = filter_var($_POST['sort_order'] ?? '0', FILTER_VALIDATE_INT);
+        $imageScheme = strtolower((string)parse_url($imageUrl, PHP_URL_SCHEME));
+        $linkScheme = strtolower((string)parse_url($linkUrl, PHP_URL_SCHEME));
+        $validLink = $linkUrl === ''
+            || (in_array($linkScheme, ['http', 'https'], true) && filter_var($linkUrl, FILTER_VALIDATE_URL) && parse_url($linkUrl, PHP_URL_USER) === null && parse_url($linkUrl, PHP_URL_PASS) === null)
+            || (str_starts_with($linkUrl, '/') && !str_starts_with($linkUrl, '//') && !str_contains($linkUrl, '\\') && !preg_match('/[\x00-\x20]/', $linkUrl));
+        if ($title === '' || strlen($title) > 160 || strlen($imageUrl) > 2048
+            || !filter_var($imageUrl, FILTER_VALIDATE_URL) || !in_array($imageScheme, ['http', 'https'], true)
+            || strlen($linkUrl) > 2048 || !$validLink
+            || $sortOrder === false || $sortOrder < 0 || $sortOrder > 4294967295) {
+            throw new InvalidArgumentException('Enter a title, an HTTP(S) image URL, an optional safe link, and a valid display order.');
+        }
+        if ($action === 'create_banner') {
+            $stmt = $pdo->prepare('INSERT INTO homepage_banners (title,image_url,link_url,sort_order,created_by_user_id) VALUES (?,?,?,?,?)');
+            $stmt->execute([$title, $imageUrl, $linkUrl !== '' ? $linkUrl : null, $sortOrder, (int)$user['id']]);
+            audit_log('homepage_banner_created', ['banner_id' => (int)$pdo->lastInsertId()]);
+            return;
+        }
+        $bannerId = filter_var($_POST['banner_id'] ?? null, FILTER_VALIDATE_INT);
+        if ($bannerId === false || $bannerId < 1) {
+            throw new InvalidArgumentException('Choose a valid homepage banner.');
+        }
+        $stmt = $pdo->prepare('UPDATE homepage_banners SET title=?,image_url=?,link_url=?,sort_order=? WHERE id=?');
+        $stmt->execute([$title, $imageUrl, $linkUrl !== '' ? $linkUrl : null, $sortOrder, $bannerId]);
+        if ($stmt->rowCount() !== 1) {
+            $existsStmt = $pdo->prepare('SELECT id FROM homepage_banners WHERE id=?');
+            $existsStmt->execute([$bannerId]);
+            if (!$existsStmt->fetchColumn()) {
+                throw new RuntimeException('Homepage banner was not found.');
+            }
+        }
+        audit_log('homepage_banner_updated', ['banner_id' => $bannerId]);
+        return;
+    }
+
+    $bannerId = filter_var($_POST['banner_id'] ?? null, FILTER_VALIDATE_INT);
+    if ($bannerId === false || $bannerId < 1) {
+        throw new InvalidArgumentException('Choose a valid homepage banner.');
+    }
+    if ($action === 'toggle_banner') {
+        $stmt = $pdo->prepare('UPDATE homepage_banners SET is_active=IF(is_active=1,0,1) WHERE id=?');
+        $stmt->execute([$bannerId]);
+    } elseif ($action === 'delete_banner') {
+        $stmt = $pdo->prepare('DELETE FROM homepage_banners WHERE id=?');
+        $stmt->execute([$bannerId]);
+    } else {
+        throw new InvalidArgumentException('Choose a valid banner action.');
+    }
+    if ($stmt->rowCount() !== 1) {
+        throw new RuntimeException('Homepage banner was not found or was unchanged.');
+    }
+    audit_log('homepage_banner_changed', ['banner_id' => $bannerId, 'action' => $action]);
+}
+
+function product_import_resolve_public_host(string $host): ?string {
+    $host = strtolower($host);
+    if ($host === '' || str_ends_with($host, '.') || $host === 'localhost' || str_ends_with($host, '.localhost') || str_ends_with($host, '.local')) {
+        return null;
+    }
+
+    $flags = FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE;
+    if (filter_var($host, FILTER_VALIDATE_IP) !== false) {
+        return filter_var($host, FILTER_VALIDATE_IP, $flags) !== false && filter_var($host, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) !== false
+            ? $host
+            : null;
+    }
+    if (preg_match('/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(?:\.(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?))*$/D', $host) !== 1) {
+        return null;
+    }
+
+    $addresses = gethostbynamel($host);
+    if (!$addresses) {
+        return null;
+    }
+    foreach ($addresses as $address) {
+        if (filter_var($address, FILTER_VALIDATE_IP, $flags) === false) {
+            return null;
+        }
+    }
+    return $addresses[0];
+}
+
+function product_import_validate_url(string $url, bool $requireHttps = true): array {
+    $parts = parse_url($url);
+    $scheme = strtolower((string)($parts['scheme'] ?? ''));
+    if (strlen($url) > 2048 || filter_var($url, FILTER_VALIDATE_URL) === false
+        || !is_array($parts) || !in_array($scheme, $requireHttps ? ['https'] : ['http', 'https'], true)
+        || isset($parts['user']) || isset($parts['pass'])
+        || (isset($parts['port']) && (int)$parts['port'] !== 443)
+        || preg_match('/[\x00-\x20\x7f]/', $url) === 1) {
+        throw new InvalidArgumentException('Use a valid public HTTPS product or image URL without credentials or a custom port.');
+    }
+    $host = (string)($parts['host'] ?? '');
+    $address = product_import_resolve_public_host($host);
+    if ($address === null) {
+        throw new InvalidArgumentException('That URL does not resolve to a public address. Use a public product page or enter the product manually.');
+    }
+    return ['parts' => $parts, 'host' => strtolower($host), 'address' => $address];
+}
+
+function product_import_resolve_url(string $baseUrl, string $reference): string {
+    $reference = trim($reference);
+    if ($reference === '' || preg_match('/[\x00-\x20\x7f]/', $reference) === 1) {
+        return '';
+    }
+    if (preg_match('/^https?:\/\//i', $reference) === 1) {
+        return $reference;
+    }
+    $base = parse_url($baseUrl);
+    if (!is_array($base) || empty($base['scheme']) || empty($base['host'])) {
+        return '';
+    }
+    $origin = strtolower((string)$base['scheme']) . '://' . $base['host'] . (isset($base['port']) ? ':' . (int)$base['port'] : '');
+    if (str_starts_with($reference, '//')) {
+        return strtolower((string)$base['scheme']) . ':' . $reference;
+    }
+    if (str_starts_with($reference, '?')) {
+        return $origin . (string)($base['path'] ?? '/') . $reference;
+    }
+    if (str_starts_with($reference, '#')) {
+        return '';
+    }
+    $path = str_starts_with($reference, '/')
+        ? $reference
+        : rtrim(dirname((string)($base['path'] ?? '/')), '/') . '/' . $reference;
+    $segments = [];
+    foreach (explode('/', $path) as $segment) {
+        if ($segment === '' || $segment === '.') {
+            continue;
+        }
+        if ($segment === '..') {
+            array_pop($segments);
+            continue;
+        }
+        $segments[] = $segment;
+    }
+    $resolvedPath = '/' . implode('/', $segments);
+    $query = parse_url($reference, PHP_URL_QUERY);
+    return $origin . $resolvedPath . ($query !== null ? '?' . $query : '');
+}
+
+function product_import_fetch_html(string $url): string {
+    if (!function_exists('curl_init')) {
+        throw new RuntimeException('Automatic import is unavailable on this server. Use the manual product form below.');
+    }
+    $target = product_import_validate_url($url);
+    $handle = curl_init($url);
+    if ($handle === false) {
+        throw new RuntimeException('The product page could not be opened. Enter its details manually.');
+    }
+
+    $body = '';
+    $maxBytes = 1048576;
+    $options = [
+        CURLOPT_RETURNTRANSFER => false,
+        CURLOPT_FOLLOWLOCATION => false,
+        CURLOPT_CONNECTTIMEOUT => 4,
+        CURLOPT_TIMEOUT => 10,
+        CURLOPT_SSL_VERIFYPEER => true,
+        CURLOPT_SSL_VERIFYHOST => 2,
+        CURLOPT_PROXY => '',
+        CURLOPT_USERAGENT => 'AlienEnterpriseProductImporter/1.0',
+        CURLOPT_HTTPHEADER => ['Accept: text/html,application/xhtml+xml'],
+        CURLOPT_WRITEFUNCTION => static function ($curl, string $chunk) use (&$body, $maxBytes): int {
+            if (strlen($body) + strlen($chunk) > $maxBytes) {
+                return 0;
+            }
+            $body .= $chunk;
+            return strlen($chunk);
+        },
+    ];
+    if (filter_var($target['host'], FILTER_VALIDATE_IP) === false) {
+        $options[CURLOPT_RESOLVE] = [$target['host'] . ':443:' . $target['address']];
+    }
+    curl_setopt_array($handle, $options);
+    $requestResult = curl_exec($handle);
+    $status = (int)curl_getinfo($handle, CURLINFO_RESPONSE_CODE);
+    $contentType = strtolower((string)curl_getinfo($handle, CURLINFO_CONTENT_TYPE));
+    $curlError = curl_error($handle);
+    curl_close($handle);
+
+    if ($requestResult === false || strlen($body) > $maxBytes) {
+        throw new RuntimeException('The page could not be fetched safely. Enter the product details manually.');
+    }
+    if (in_array($status, [401, 403, 429], true)) {
+        throw new RuntimeException('This site blocks automated access. No bypass was attempted; enter the product details manually.');
+    }
+    if ($status >= 300 && $status < 400) {
+        throw new RuntimeException('This page redirects to another address. For safety, automatic redirects are not followed; enter the product details manually.');
+    }
+    if ($status !== 200 || ($contentType !== '' && !str_contains($contentType, 'text/html') && !str_contains($contentType, 'application/xhtml+xml'))) {
+        throw new RuntimeException('The URL did not return a readable product page. Enter the product details manually.');
+    }
+    if (trim($body) === '') {
+        throw new RuntimeException($curlError !== '' ? 'The product page returned no readable content. Enter the details manually.' : 'The product page is empty. Enter the details manually.');
+    }
+    return $body;
+}
+
+function product_import_parse_metadata(string $url, string $html): array {
+    if (!class_exists(DOMDocument::class)) {
+        throw new RuntimeException('HTML parsing is unavailable on this server. Enter the product details manually.');
+    }
+    $previousLibxmlSetting = libxml_use_internal_errors(true);
+    $document = new DOMDocument();
+    $loaded = $document->loadHTML('<?xml encoding="UTF-8">' . $html, LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING);
+    libxml_clear_errors();
+    libxml_use_internal_errors($previousLibxmlSetting);
+    if (!$loaded) {
+        throw new RuntimeException('The product page could not be parsed. Enter the product details manually.');
+    }
+
+    $metadata = [];
+    $images = [];
+    foreach ($document->getElementsByTagName('meta') as $meta) {
+        $key = strtolower(trim($meta->getAttribute('property') ?: $meta->getAttribute('name') ?: $meta->getAttribute('itemprop')));
+        $value = trim($meta->getAttribute('content'));
+        if ($key !== '' && $value !== '') {
+            $metadata[$key] = $value;
+        }
+    }
+
+    $jsonProducts = [];
+    $walkJson = static function ($node, int $depth = 0) use (&$walkJson, &$jsonProducts): void {
+        if (!is_array($node) || $depth > 32) {
+            return;
+        }
+        $types = $node['@type'] ?? [];
+        $types = is_array($types) ? $types : [$types];
+        foreach ($types as $type) {
+            if (is_string($type) && strtolower((string)basename(str_replace('#', '/', rtrim($type, '/')))) === 'product') {
+                $jsonProducts[] = $node;
+                break;
+            }
+        }
+        foreach ($node as $value) {
+            if (is_array($value)) {
+                $walkJson($value, $depth + 1);
+            }
+        }
+    };
+    foreach ($document->getElementsByTagName('script') as $script) {
+        if (strtolower(trim($script->getAttribute('type'))) !== 'application/ld+json') {
+            continue;
+        }
+        $decoded = json_decode($script->textContent, true);
+        if (is_array($decoded)) {
+            $walkJson($decoded);
+        }
+    }
+    $product = $jsonProducts[0] ?? [];
+    $plainText = static function ($value, int $maxLength): string {
+        if (!is_string($value)) {
+            return '';
+        }
+        $value = trim(preg_replace('/\s+/u', ' ', html_entity_decode(strip_tags($value), ENT_QUOTES | ENT_HTML5, 'UTF-8')) ?? '');
+        return function_exists('mb_substr') ? mb_substr($value, 0, $maxLength, 'UTF-8') : substr($value, 0, $maxLength);
+    };
+    $title = $plainText($product['name'] ?? $metadata['og:title'] ?? $metadata['twitter:title'] ?? '', 180);
+    if ($title === '') {
+        $headings = $document->getElementsByTagName('h1');
+        $title = $plainText($headings->length ? $headings->item(0)->textContent : '', 180);
+    }
+    if ($title === '') {
+        $title = $plainText($document->getElementsByTagName('title')->item(0)?->textContent ?? '', 180);
+    }
+    $longDescription = $plainText($product['description'] ?? $metadata['og:description'] ?? $metadata['description'] ?? $metadata['twitter:description'] ?? '', 65535);
+    $shortDescription = $plainText($metadata['og:description'] ?? $metadata['description'] ?? $metadata['twitter:description'] ?? $longDescription, 500);
+
+    $currency = strtoupper((string)($metadata['product:price:currency'] ?? $metadata['og:price:currency'] ?? ''));
+    $parseMoney = static function ($value): ?float {
+        if (is_array($value)) {
+            $value = $value['value'] ?? $value['price'] ?? null;
+        }
+        if (!is_scalar($value)) {
+            return null;
+        }
+        $normalized = preg_replace('/[^0-9.]/', '', str_replace(',', '', (string)$value));
+        if (!is_string($normalized) || $normalized === '' || !is_numeric($normalized)) {
+            return null;
+        }
+        $amount = (float)$normalized;
+        return $amount > 0 && $amount <= 99999999.99 ? round($amount, 2) : null;
+    };
+    $price = $parseMoney($metadata['product:price:amount'] ?? $metadata['og:price:amount'] ?? null);
+    $mrp = $parseMoney($metadata['product:original_price:amount'] ?? $metadata['product:price:original_amount'] ?? $metadata['product:mrp'] ?? null);
+    $offers = $product['offers'] ?? [];
+    $offers = is_array($offers) ? $offers : [];
+    if (isset($offers[0]) && is_array($offers[0])) {
+        $offers = $offers[0];
+    }
+    if ($currency === '' && isset($offers['priceCurrency'])) {
+        $currency = strtoupper((string)$offers['priceCurrency']);
+    }
+    if ($price === null) {
+        $price = $parseMoney($offers['price'] ?? $offers['lowPrice'] ?? null);
+    }
+    $priceSpecification = $offers['priceSpecification'] ?? $product['priceSpecification'] ?? [];
+    if (is_array($priceSpecification) && isset($priceSpecification['price'])) {
+        $priceSpecification = [$priceSpecification];
+    }
+    foreach (is_array($priceSpecification) ? $priceSpecification : [] as $specification) {
+        if (!is_array($specification)) {
+            continue;
+        }
+        $label = strtolower((string)($specification['name'] ?? $specification['priceType'] ?? ''));
+        if (str_contains($label, 'mrp') || str_contains($label, 'retail') || str_contains($label, 'list')) {
+            $mrp = $parseMoney($specification['price'] ?? null);
+            break;
+        }
+    }
+    if ($currency !== '' && $currency !== 'INR') {
+        $price = null;
+        $mrp = null;
+    }
+
+    $brandValue = $product['brand'] ?? '';
+    $brand = is_array($brandValue) ? ($brandValue['name'] ?? '') : $brandValue;
+    $brand = $plainText(is_string($brand) ? $brand : '', 100);
+    $rawImages = $product['image'] ?? [];
+    if (is_array($rawImages) && (isset($rawImages['url']) || isset($rawImages['contentUrl']))) {
+        $rawImages = [$rawImages];
+    } else {
+        $rawImages = is_array($rawImages) ? $rawImages : [$rawImages];
+    }
+    foreach (['og:image', 'twitter:image'] as $imageKey) {
+        if (!empty($metadata[$imageKey])) {
+            $rawImages[] = $metadata[$imageKey];
+        }
+    }
+    foreach ($rawImages as $rawImage) {
+        if (is_array($rawImage)) {
+            $rawImage = $rawImage['url'] ?? $rawImage['contentUrl'] ?? '';
+        }
+        if (!is_string($rawImage)) {
+            continue;
+        }
+        $imageUrl = product_import_resolve_url($url, $rawImage);
+        try {
+            product_import_validate_url($imageUrl);
+        } catch (InvalidArgumentException) {
+            continue;
+        }
+        if (!in_array($imageUrl, $images, true)) {
+            $images[] = $imageUrl;
+        }
+        if (count($images) >= 8) {
+            break;
+        }
+    }
+
+    return [
+        'source_url' => $url,
+        'name' => $title,
+        'brand' => $brand,
+        'category' => '',
+        'unit' => '',
+        'short_description' => $shortDescription,
+        'long_description' => $longDescription,
+        'price' => $price === null ? '' : number_format($price, 2, '.', ''),
+        'mrp' => $mrp === null ? '' : number_format($mrp, 2, '.', ''),
+        'discount_percent' => $price !== null && $mrp !== null && $mrp > $price ? number_format((($mrp - $price) / $mrp) * 100, 2, '.', '') : '0',
+        'image_url' => $images[0] ?? '',
+        'image_urls' => implode("\n", $images),
+        'image_license' => '',
+        'currency' => $currency,
+    ];
+}
+
+function import_master_catalog_draft(PDO $pdo, array $user, array $input): int {
+    if (!admin_panel_can($user, 'manage_catalog')) {
+        throw new RuntimeException('Only authorized Admin staff can import product details.');
+    }
+    $name = trim((string)($input['name'] ?? ''));
+    $brand = trim((string)($input['brand'] ?? ''));
+    $category = trim((string)($input['category'] ?? ''));
+    $unit = trim((string)($input['unit'] ?? ''));
+    $shortDescription = trim((string)($input['short_description'] ?? ''));
+    $description = trim((string)($input['long_description'] ?? ''));
+    $suggestedPrice = filter_var($input['suggested_price'] ?? null, FILTER_VALIDATE_FLOAT);
+    $mrp = filter_var($input['mrp'] ?? null, FILTER_VALIDATE_FLOAT);
+    $discountPercent = filter_var($input['discount_percent'] ?? null, FILTER_VALIDATE_FLOAT);
+    $sourceUrl = trim((string)($input['product_source_url'] ?? ''));
+    $imageUrl = trim((string)($input['image_url'] ?? ''));
+    $imageLicense = trim((string)($input['image_license'] ?? ''));
+    if ($name === '' || strlen($name) > 180 || strlen($brand) > 100
+        || !in_array($category, grocery_categories(), true) || $unit === '' || strlen($unit) > 30
+        || strlen($shortDescription) > 500 || strlen($description) > 65535
+        || ($shortDescription === '' && $description === '')
+        || $suggestedPrice === false || $suggestedPrice <= 0 || $suggestedPrice > 99999999.99
+        || $mrp === false || $mrp < $suggestedPrice || $mrp > 99999999.99
+        || $discountPercent === false || $discountPercent < 0 || $discountPercent > 100
+        || strlen($imageLicense) > 255) {
+        throw new InvalidArgumentException('Complete the product name, category, pack size, descriptions, selling price, and MRP before saving.');
+    }
+    $expectedDiscountPercent = round((($mrp - $suggestedPrice) / $mrp) * 100, 2);
+    if (abs(round($discountPercent, 2) - $expectedDiscountPercent) > 0.001) {
+        throw new InvalidArgumentException('The discount percentage must match the MRP and selling price shown.');
+    }
+    product_import_validate_url($sourceUrl);
+    if ($imageUrl !== '') {
+        product_import_validate_url($imageUrl);
+    }
+
+    $images = [];
+    foreach (preg_split('/\R/', (string)($input['image_urls'] ?? '')) ?: [] as $candidate) {
+        $candidate = trim($candidate);
+        if ($candidate === '' || in_array($candidate, $images, true)) {
+            continue;
+        }
+        product_import_validate_url($candidate);
+        $images[] = $candidate;
+        if (count($images) > 8) {
+            throw new InvalidArgumentException('Use at most eight product image URLs.');
+        }
+    }
+    if ($imageUrl !== '' && !in_array($imageUrl, $images, true)) {
+        array_unshift($images, $imageUrl);
+    }
+    $images = array_slice($images, 0, 8);
+    if ($imageUrl === '' && $images) {
+        $imageUrl = $images[0];
+    }
+    $description = $description !== '' ? $description : $shortDescription;
+    $imageGallery = $images ? json_encode($images, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR) : null;
+
+    $stmt = $pdo->prepare('INSERT INTO master_product_catalog (name,brand,category,short_description,description,image_gallery_json,unit,suggested_price,mrp,image_url,product_source_url,image_source_url,image_license,is_active,created_by_user_id,updated_by_user_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,0,?,?)');
+    $stmt->execute([
+        $name,
+        $brand !== '' ? $brand : null,
+        $category,
+        $shortDescription,
+        $description,
+        $imageGallery,
+        $unit,
+        $suggestedPrice,
+        $mrp,
+        $imageUrl !== '' ? $imageUrl : null,
+        $sourceUrl,
+        $imageUrl !== '' ? $sourceUrl : null,
+        $imageLicense !== '' ? $imageLicense : null,
+        (int)$user['id'],
+        (int)$user['id'],
+    ]);
+    $catalogId = (int)$pdo->lastInsertId();
+    audit_log('product_url_imported_as_catalog_draft', ['catalog_id' => $catalogId, 'source_host' => (string)parse_url($sourceUrl, PHP_URL_HOST)]);
+    return $catalogId;
+}
+
+function manage_master_catalog_item(PDO $pdo, array $user, string $action): void {
+    if (!admin_panel_can($user, 'manage_catalog')) {
+        throw new RuntimeException('Only administrators can manage the master product catalog.');
+    }
+    if (!in_array($action, ['create_master_catalog_item', 'update_master_catalog_item', 'toggle_master_catalog_item'], true)) {
+        throw new InvalidArgumentException('Choose a valid master catalog action.');
+    }
+
+    $catalogId = null;
+    if ($action !== 'create_master_catalog_item') {
+        $catalogId = filter_var($_POST['catalog_id'] ?? null, FILTER_VALIDATE_INT);
+        if ($catalogId === false || $catalogId < 1) {
+            throw new InvalidArgumentException('Choose a valid master catalog item.');
+        }
+    }
+
+    if ($action === 'toggle_master_catalog_item') {
+        $stmt = $pdo->prepare('SELECT is_active,image_url,product_source_url,image_source_url,image_license FROM master_product_catalog WHERE id=?');
+        $stmt->execute([$catalogId]);
+        $item = $stmt->fetch(PDO::FETCH_ASSOC);
+        if (!$item) {
+            throw new RuntimeException('Master catalog item was not found.');
+        }
+        $nextActive = (int)$item['is_active'] === 0;
+        if ($nextActive) {
+            $imageUrl = trim((string)($item['image_url'] ?? ''));
+            $productSource = trim((string)($item['product_source_url'] ?? ''));
+            $imageSource = trim((string)($item['image_source_url'] ?? ''));
+            $imageLicense = trim((string)($item['image_license'] ?? ''));
+            $imageScheme = strtolower((string)parse_url($imageUrl, PHP_URL_SCHEME));
+            $sourceScheme = strtolower((string)parse_url($productSource, PHP_URL_SCHEME));
+            $imageSourceScheme = strtolower((string)parse_url($imageSource, PHP_URL_SCHEME));
+            if ($imageUrl === '' || ($imageScheme !== '' && $imageScheme !== 'https')
+                || !filter_var($productSource, FILTER_VALIDATE_URL) || $sourceScheme !== 'https'
+                || !filter_var($imageSource, FILTER_VALIDATE_URL) || $imageSourceScheme !== 'https'
+                || $imageLicense === '') {
+                throw new InvalidArgumentException('Before activation, add a product source, matching image, image source, and license/permission note.');
+            }
+            validate_product_image_reference($imageUrl);
+        }
+        $update = $pdo->prepare('UPDATE master_product_catalog SET is_active=?,updated_by_user_id=? WHERE id=?');
+        $update->execute([$nextActive ? 1 : 0, (int)$user['id'], $catalogId]);
+        audit_log($nextActive ? 'master_catalog_item_activated' : 'master_catalog_item_deactivated', ['catalog_id' => $catalogId]);
+        return;
+    }
+
+    $name = trim((string)($_POST['name'] ?? ''));
+    $brand = trim((string)($_POST['brand'] ?? ''));
+    $category = trim((string)($_POST['category'] ?? ''));
+    $shortDescription = trim((string)($_POST['short_description'] ?? ''));
+    $description = trim((string)($_POST['description'] ?? ''));
+    $unit = trim((string)($_POST['unit'] ?? ''));
+    $suggestedPrice = filter_var($_POST['suggested_price'] ?? null, FILTER_VALIDATE_FLOAT);
+    $mrp = filter_var($_POST['mrp'] ?? null, FILTER_VALIDATE_FLOAT);
+    $imageUrl = trim((string)($_POST['image_url'] ?? ''));
+    $imageUrls = [];
+    foreach (preg_split('/\R/', (string)($_POST['image_urls'] ?? '')) ?: [] as $candidate) {
+        $candidate = trim($candidate);
+        if ($candidate === '' || in_array($candidate, $imageUrls, true)) {
+            continue;
+        }
+        product_import_validate_url($candidate);
+        $imageUrls[] = $candidate;
+        if (count($imageUrls) > 8) {
+            throw new InvalidArgumentException('Use at most eight product image URLs.');
+        }
+    }
+    if ($imageUrl !== '' && filter_var($imageUrl, FILTER_VALIDATE_URL) !== false
+        && strtolower((string)parse_url($imageUrl, PHP_URL_SCHEME)) === 'https'
+        && !in_array($imageUrl, $imageUrls, true)) {
+        array_unshift($imageUrls, $imageUrl);
+    }
+    $imageGallery = $imageUrls ? json_encode(array_slice($imageUrls, 0, 8), JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR) : null;
+    $productSource = trim((string)($_POST['product_source_url'] ?? ''));
+    $imageSource = trim((string)($_POST['image_source_url'] ?? ''));
+    $imageLicense = trim((string)($_POST['image_license'] ?? ''));
+    $isActive = isset($_POST['is_active']) ? 1 : 0;
+    $isHttpsSource = static function (string $url): bool {
+        $parts = parse_url($url);
+        return strlen($url) <= 2048
+            && filter_var($url, FILTER_VALIDATE_URL) !== false
+            && is_array($parts)
+            && strtolower((string)($parts['scheme'] ?? '')) === 'https'
+            && !isset($parts['user'])
+            && !isset($parts['pass']);
+    };
+
+    if ($name === '' || strlen($name) > 180 || strlen($brand) > 100 || !in_array($category, grocery_categories(), true)
+        || strlen($shortDescription) > 500 || $description === '' || strlen($description) > 65535 || $unit === '' || strlen($unit) > 30
+        || $suggestedPrice === false || $suggestedPrice <= 0 || $suggestedPrice > 99999999.99
+        || $mrp === false || $mrp < $suggestedPrice || $mrp > 99999999.99
+        || strlen($imageUrl) > 2048 || strlen($imageLicense) > 255
+        || ($productSource !== '' && !$isHttpsSource($productSource))
+        || ($imageSource !== '' && !$isHttpsSource($imageSource))) {
+        throw new InvalidArgumentException('Enter valid product details, prices, and HTTPS source links.');
+    }
+    validate_product_image_reference($imageUrl);
+    $imageScheme = strtolower((string)parse_url($imageUrl, PHP_URL_SCHEME));
+    if ($imageScheme !== '' && $imageScheme !== 'https') {
+        throw new InvalidArgumentException('Master catalog image URLs must use HTTPS.');
+    }
+    if ($isActive && ($imageUrl === '' || !$isHttpsSource($productSource) || !$isHttpsSource($imageSource) || $imageLicense === '')) {
+        throw new InvalidArgumentException('Before activation, add a product source, matching image, image source, and license/permission note.');
+    }
+
+    if ($action === 'create_master_catalog_item') {
+        $stmt = $pdo->prepare('INSERT INTO master_product_catalog (name,brand,category,short_description,description,image_gallery_json,unit,suggested_price,mrp,image_url,product_source_url,image_source_url,image_license,is_active,created_by_user_id,updated_by_user_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)');
+        $stmt->execute([$name, $brand !== '' ? $brand : null, $category, $shortDescription, $description, $imageGallery, $unit, $suggestedPrice, $mrp, $imageUrl !== '' ? $imageUrl : null, $productSource !== '' ? $productSource : null, $imageSource !== '' ? $imageSource : null, $imageLicense !== '' ? $imageLicense : null, $isActive, (int)$user['id'], (int)$user['id']]);
+        audit_log('master_catalog_item_created', ['catalog_id' => (int)$pdo->lastInsertId(), 'active' => (bool)$isActive]);
+        return;
+    }
+
+    $stmt = $pdo->prepare('UPDATE master_product_catalog SET name=?,brand=?,category=?,short_description=?,description=?,image_gallery_json=?,unit=?,suggested_price=?,mrp=?,image_url=?,product_source_url=?,image_source_url=?,image_license=?,is_active=?,updated_by_user_id=? WHERE id=?');
+    $stmt->execute([$name, $brand !== '' ? $brand : null, $category, $shortDescription, $description, $imageGallery, $unit, $suggestedPrice, $mrp, $imageUrl !== '' ? $imageUrl : null, $productSource !== '' ? $productSource : null, $imageSource !== '' ? $imageSource : null, $imageLicense !== '' ? $imageLicense : null, $isActive, (int)$user['id'], $catalogId]);
+    if ($stmt->rowCount() !== 1) {
+        $exists = $pdo->prepare('SELECT id FROM master_product_catalog WHERE id=?');
+        $exists->execute([$catalogId]);
+        if (!$exists->fetchColumn()) {
+            throw new RuntimeException('Master catalog item was not found.');
+        }
+    }
+    audit_log('master_catalog_item_updated', ['catalog_id' => $catalogId, 'active' => (bool)$isActive]);
+}
+
+function resolve_return_request(PDO $pdo, int $requestId, ?int $vendorId, int $actorId, string $status, string $note): void {
+    if (!in_array($status, ['approved', 'rejected'], true) || strlen($note) > 1000) {
+        throw new InvalidArgumentException('Choose an approval decision and keep the note under 1000 characters.');
+    }
+    $pdo->beginTransaction();
+    $sql = 'SELECT id,status FROM return_requests WHERE id=?';
+    $params = [$requestId];
+    if ($vendorId !== null) {
+        $sql .= ' AND vendor_id=?';
+        $params[] = $vendorId;
+    }
+    $sql .= ' FOR UPDATE';
+    $stmt = $pdo->prepare($sql);
+    $stmt->execute($params);
+    $request = $stmt->fetch(PDO::FETCH_ASSOC);
+    if (!$request || $request['status'] !== 'pending') {
+        throw new RuntimeException('This return request is not pending or is outside your store.');
+    }
+    $update = $pdo->prepare("UPDATE return_requests SET status=?,resolution_note=?,resolved_by_user_id=?,resolved_at=NOW() WHERE id=? AND status='pending'");
+    $update->execute([$status, $note !== '' ? $note : null, $actorId, $requestId]);
+    if ($update->rowCount() !== 1) {
+        throw new RuntimeException('The return request changed while being processed.');
+    }
+    $pdo->commit();
+    audit_log('return_request_resolved', ['request_id' => $requestId, 'status' => $status]);
+}
+
+function seller_available_payout(PDO $pdo, int $vendorId): float {
+    $earnedStmt = $pdo->prepare("SELECT COALESCE(SUM(GREATEST(0,oi.subtotal-CASE WHEN o.discount_amount<=0 THEN 0 WHEN c.vendor_id IS NULL AND o.subtotal>0 THEN (oi.subtotal/o.subtotal)*o.discount_amount WHEN c.vendor_id=oi.vendor_id THEN (oi.subtotal/NULLIF((SELECT SUM(eligible.subtotal) FROM order_items eligible WHERE eligible.order_id=o.id AND eligible.vendor_id=oi.vendor_id),0))*o.discount_amount ELSE 0 END)*(1-v.commission_percent/100)),0) FROM orders o INNER JOIN order_items oi ON oi.order_id=o.id INNER JOIN vendors v ON v.id=oi.vendor_id INNER JOIN order_shipments s ON s.order_id=o.id AND s.vendor_id=oi.vendor_id AND s.status='delivered' LEFT JOIN coupons c ON c.id=o.coupon_id WHERE oi.vendor_id=? AND o.payment_status='paid' AND NOT EXISTS (SELECT 1 FROM return_requests r WHERE r.order_id=o.id AND r.vendor_id=oi.vendor_id AND r.status IN ('pending','approved'))");
+    $earnedStmt->execute([$vendorId]);
+    $earned = (float)$earnedStmt->fetchColumn();
+    $reservedStmt = $pdo->prepare("SELECT COALESCE(SUM(amount),0) FROM seller_payout_requests WHERE vendor_id=? AND status IN ('pending','approved','paid')");
+    $reservedStmt->execute([$vendorId]);
+    $reserved = (float)$reservedStmt->fetchColumn();
+    return round(max(0, $earned - $reserved), 2);
+}
+
+function csrf_field(): string {
+    return '<input type="hidden" name="csrf_token" value="' . esc($_SESSION['csrf_token'] ?? '') . '">';
+}
+
+function require_csrf(): void {
+    if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
+        $valid = isset($_POST['csrf_token'], $_SESSION['csrf_token'])
+            && hash_equals((string)$_SESSION['csrf_token'], (string)$_POST['csrf_token']);
+        if (!$valid) {
+            http_response_code(403);
+            exit('Invalid CSRF token.');
+        }
+    }
+}
+
+function page_title(string $page): string {
+    return match ($page) {
+        'orders' => 'My Orders',
+        'wishlist' => 'Wishlist',
+        'role-login' => 'Secure Role Login',
+        'seller-dashboard' => 'Seller Dashboard',
+        'admin-dashboard' => 'Admin Panel',
+        'super-admin-dashboard' => 'Admin Panel',
+        'shop' => 'Shop Grocery',
+        'cart' => 'Shopping Cart',
+        'checkout' => 'Checkout',
+        'account' => 'My Account',
+        'login' => 'Login',
+        'register' => 'Create Account',
+        'forgot-password' => 'Forgot Password',
+        'reset-password' => 'Reset Password',
+        'otp' => 'OTP Login',
+        'vendors' => 'Trusted Sellers',
+        'vendor-register' => 'Become a Seller',
+        'contact' => 'Contact',
+        'about' => 'About',
+        'change-password' => 'Change Password',
+        'privacy-policy' => 'Privacy Policy',
+        'terms' => 'Terms of Service',
+        'refund-policy' => 'Refund Policy',
+        'image-credits' => 'Image Credits',
+        'marketplace' => 'Marketplace Access',
+        'product' => 'Product Details',
+        'invoice' => 'Order Invoice',
+        default => 'Daily Grocery Marketplace',
+    };
+}
+
+function page_description(string $page): string {
+    return match ($page) {
+        'home' => 'Shop everyday groceries from approved local sellers, or open a store on Alien Enterprise.',
+        'shop' => 'Browse approved grocery products and filter by seller, category, price, or discount.',
+        'product' => 'Check product details, availability, seller information, and current price.',
+        'vendors' => 'Explore approved grocery sellers and browse products from each store.',
+        'vendor-register' => 'Apply to sell groceries on Alien Enterprise and manage products from a seller dashboard.',
+        'about' => 'Learn about Alien Enterprise and its local grocery marketplace.',
+        'contact' => 'Contact Alien Enterprise for grocery orders, delivery, payment, and seller support.',
+        'privacy-policy' => 'Read the Alien Enterprise privacy policy and learn how account information is handled.',
+        'terms' => 'Review the terms for using the Alien Enterprise grocery marketplace.',
+        'refund-policy' => 'Review the cancellation, return, and refund terms for Alien Enterprise orders.',
+        'image-credits' => 'View attribution and license details for product and category photos used on Alien Enterprise.',
+        'cart' => 'Review grocery items and quantities in your shopping cart.',
+        'checkout' => 'Review your delivery details and place a grocery order.',
+        'login' => 'Sign in to your Alien Enterprise customer account.',
+        'register' => 'Create an Alien Enterprise account to shop and manage grocery orders.',
+        'forgot-password' => 'Request a secure password reset link for your Alien Enterprise account.',
+        'reset-password' => 'Set a new password for your Alien Enterprise account.',
+        'account' => 'Manage your Alien Enterprise account and contact details.',
+        'orders' => 'Review order details and track grocery deliveries.',
+        'invoice' => 'View and print an order invoice.',
+        'wishlist' => 'View saved grocery products in your wishlist.',
+        'otp' => 'Sign in using a one-time email or SMS code.',
+        'role-login' => 'Sign in through the secure seller or administrator portal for your account.',
+        'change-password' => 'Change the password for your Alien Enterprise account.',
+        'marketplace' => 'Continue to the protected seller or administrator dashboard for your account.',
+        'seller-dashboard' => 'Manage approved store products, profile information, and seller orders.',
+        'admin-dashboard' => 'Manage marketplace sellers, products, customers, and orders.',
+        'super-admin-dashboard' => 'Manage marketplace staff, sellers, products, orders, and platform settings.',
+        default => 'Explore Alien Enterprise grocery marketplace services and information.',
+    };
+}
+
+function current_user(?PDO $pdo): ?array {
+    if ($pdo === null) return null;
+    if (empty($_SESSION['user_id'])) return null;
+    $stmt = $pdo->prepare('SELECT id,name,email,mobile,role,mobile_verified,email_verified,status,auth_version FROM users WHERE id=?');
+    $stmt->execute([(int)$_SESSION['user_id']]);
+    $user = $stmt->fetch();
+    if (!$user || $user['status'] !== 'active' || (int)($_SESSION['auth_version'] ?? 0) !== (int)$user['auth_version']) {
+        unset($_SESSION['user_id'], $_SESSION['auth_last_activity'], $_SESSION['auth_version']);
+        session_regenerate_id(true);
+        return null;
+    }
+    $_SESSION['auth_version'] = (int)$user['auth_version'];
+    return $user;
+}
+
+function current_vendor_id(?PDO $pdo): ?int {
+    if ($pdo === null) return null;
+    if (empty($_SESSION['user_id'])) return null;
+    $stmt = $pdo->prepare('SELECT id FROM vendors WHERE user_id=? AND status=?');
+    $stmt->execute([(int)$_SESSION['user_id'], 'approved']);
+    $result = $stmt->fetch();
+    return $result ? (int)$result['id'] : null;
+}
+
+function cart_count(): int {
+    return array_sum(array_map(static fn(array $item): int => (int)$item['qty'], $_SESSION['cart'] ?? []));
+}
+
+function app_base(): string {
+    $script = str_replace('\\', '/', (string)($_SERVER['SCRIPT_NAME'] ?? '/'));
+    $dir = rtrim(dirname($script), '/');
+    return $dir === '.' || $dir === '' ? '/' : $dir . '/';
+}
+
+function app_url(string $page = '', array $query = []): string {
+    $base = app_base();
+    $slugs = [
+        'home'=>'', 'shop'=>'shop', 'cart'=>'cart', 'checkout'=>'checkout',
+        'login'=>'login', 'register'=>'register', 'otp'=>'otp',
+        'account'=>'account', 'orders'=>'orders', 'wishlist'=>'wishlist',
+        'vendor-register'=>'seller', 'vendors'=>'vendors',
+        'marketplace'=>'marketplace', 'about'=>'about', 'contact'=>'contact',
+        'privacy-policy'=>'privacy-policy', 'terms'=>'terms',
+        'refund-policy'=>'refund-policy',
+        'image-credits'=>'image-credits',
+        'product'=>'product',
+        'invoice'=>'invoice',
+        'role-login'=>'role-login',
+        'seller-dashboard'=>'seller-dashboard',
+        'admin-dashboard'=>'admin-dashboard',
+        'super-admin-dashboard'=>'admin-dashboard',
+        'seller-login'=>'seller/login',
+        'admin-login'=>'admin/login',
+        'super-admin-login'=>'admin/login',
+        'change-password'=>'change-password',
+        'forgot-password'=>'forgot-password',
+        'reset-password'=>'reset-password',
+    ];
+    $path = $page === '' ? $base : $base . ($slugs[$page] ?? $page);
+    if ($page === 'home' || $slugs[$page] === '') {
+        $path = rtrim($base, '/') . '/';
+    }
+    if ($query) $path .= (str_contains($path, '?') ? '&' : '?') . http_build_query($query);
+    return $path;
+}
+
+function require_role(array $allowed, string $loginPage = 'login'): void {
+    global $user, $pdo;
+    $role = strtolower(trim((string)($user['role'] ?? '')));
+    if (!$user || !in_array($role, $allowed, true)) {
+        $_SESSION['access_denied'] = 'Access denied. Please login with the required role.';
+        header('Location: ' . app_url($loginPage));
+        exit;
+    }
+    if ($role === 'seller') {
+        $vendorId = current_vendor_id($pdo);
+        if ($vendorId === null) {
+            $_SESSION['access_denied'] = 'Seller access requires an approved seller account.';
+            header('Location: ' . app_url('seller-login'));
+            exit;
+        }
+    }
+}
+
+function admin_panel_roles(): array {
+    return ['admin', 'super_admin', 'manager', 'salesman', 'developer', 'financer'];
+}
+
+function admin_panel_can(array $account, string $capability): bool {
+    $role = (string)($account['role'] ?? '');
+    if (in_array($role, ['admin', 'super_admin'], true)) {
+        return true;
+    }
+    $roleCapabilities = [
+        'manager' => ['manage_sellers', 'manage_products', 'manage_catalog', 'manage_product_import', 'manage_orders', 'manage_customers', 'manage_coupons', 'manage_returns', 'manage_reviews', 'manage_banners'],
+        'salesman' => ['manage_orders'],
+        'developer' => ['view_audit'],
+        'financer' => ['view_financials', 'manage_payouts', 'manage_commissions', 'export_orders'],
+    ];
+    return in_array($capability, $roleCapabilities[$role] ?? [], true);
+}
+
+function admin_panel_action_capability(string $action): ?string {
+    return match ($action) {
+        'create_coupon', 'update_coupon', 'deactivate_coupon', 'activate_coupon' => 'manage_coupons',
+        'create_banner', 'update_banner', 'toggle_banner', 'delete_banner' => 'manage_banners',
+        'import_product_url', 'save_imported_catalog_item' => 'manage_product_import',
+        'create_master_catalog_item', 'update_master_catalog_item', 'toggle_master_catalog_item' => 'manage_catalog',
+        'approve_vendor', 'reject_vendor', 'reopen_vendor', 'suspend_vendor', 'block_vendor', 'reactivate_vendor' => 'manage_sellers',
+        'approve_product', 'approve_seller_products', 'reject_product', 'remove_product' => 'manage_products',
+        'update_shipment', 'update_order' => 'manage_orders',
+        'block_customer', 'unblock_customer' => 'manage_customers',
+        'approve_return', 'reject_return' => 'manage_returns',
+        'approve_payout', 'reject_payout', 'mark_payout_paid' => 'manage_payouts',
+        'approve_review', 'reject_review' => 'manage_reviews',
+        'update_commission' => 'manage_commissions',
+        'create_staff', 'update_staff_role', 'suspend_staff', 'reactivate_staff' => 'manage_staff',
+        'save_otp_settings' => 'manage_otp',
+        default => null,
+    };
+}
+
+function require_seller_or_admin(): void {
+    require_role(['seller','admin','super_admin']);
+}

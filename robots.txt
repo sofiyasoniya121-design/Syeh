@@ -1,0 +1,21 @@
+User-agent: *
+Allow: /
+
+Disallow: /login
+Disallow: /register
+Disallow: /otp
+Disallow: /account
+Disallow: /orders
+Disallow: /wishlist
+Disallow: /cart
+Disallow: /checkout
+Disallow: /seller-dashboard
+Disallow: /admin-dashboard
+Disallow: /super-admin-dashboard
+Disallow: /role-login
+Disallow: /marketplace
+Disallow: /.env
+Disallow: /app/
+Disallow: /bug-fix/
+
+Sitemap: https://alienterprise.co.in/sitemap.xml

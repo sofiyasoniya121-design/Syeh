@@ -1,0 +1,122 @@
+<?php
+require_once __DIR__ . '/../product-images.php';
+$categories = grocery_categories();
+$products = [];
+$homepageBanners = [];
+$homeError = '';
+try {
+    $categoriesStmt = $pdo->query("SELECT DISTINCT p.category FROM products p INNER JOIN vendors v ON v.id=p.vendor_id WHERE p.status='approved' AND p.deleted_at IS NULL AND v.status='approved' ORDER BY p.category");
+    $activeCategories = $categoriesStmt->fetchAll(PDO::FETCH_COLUMN);
+    $categories = array_values(array_unique(array_merge($categories, $activeCategories)));
+    $productsStmt = $pdo->query("SELECT p.*,v.shop_name AS seller,v.store_open AS seller_open FROM products p INNER JOIN vendors v ON v.id=p.vendor_id WHERE p.status='approved' AND p.deleted_at IS NULL AND v.status='approved' ORDER BY p.view_count DESC,p.created_at DESC LIMIT 8");
+    $products = $productsStmt->fetchAll(PDO::FETCH_ASSOC);
+} catch (Throwable $e) {
+    error_log('Home page catalog lookup failed: ' . $e->getMessage());
+    $homeError = 'The catalog is temporarily unavailable.';
+}
+try {
+    $bannerStmt = $pdo->query("SELECT title,image_url,link_url FROM homepage_banners WHERE is_active=1 AND (starts_at IS NULL OR starts_at<=NOW()) AND (ends_at IS NULL OR ends_at>=NOW()) ORDER BY sort_order,id DESC");
+    $homepageBanners = $bannerStmt->fetchAll(PDO::FETCH_ASSOC);
+} catch (Throwable $e) {
+    error_log('Homepage banner lookup failed: ' . $e->getMessage());
+}
+$heroProductImage = $products ? product_image_details($products[0]) : ['url' => '/assets/images/product-fallback.svg', 'attribution' => null];
+?>
+<section class="hero">
+    <div class="container hero-grid">
+        <div class="hero-copy">
+            <p class="eyebrow"><span></span> India grocery marketplace</p>
+            <h1>Daily essentials,<br><em>delivered with trust.</em></h1>
+            <p>Buy groceries from trusted sellers or open your own store on Alien Enterprise.</p>
+            <div class="hero-actions">
+                <a class="button primary" href="<?= esc(app_url('shop')) ?>">Shop groceries</a>
+                <a class="button ghost" href="<?= esc(app_url('vendor-register')) ?>">Become a seller</a>
+            </div>
+        </div>
+        <div class="hero-basket">
+            <div class="basket-ring"></div>
+            <img src="<?= esc($heroProductImage['url']) ?>" alt="<?= esc(!empty($heroProductImage['representative']) ? 'Grocery category representative image' : ($products[0]['name'] ?? 'Fresh grocery essentials')) ?>">
+            <?php $productImage = $heroProductImage; require __DIR__ . '/../parts/product-image-caption.php'; ?>
+            <div class="hero-price"><span>Shop groceries</span><strong>Daily needs</strong></div>
+        </div>
+    </div>
+</section>
+
+<?php if ($homepageBanners): ?>
+<section class="home-banners" aria-label="Marketplace offers">
+    <div class="container">
+        <div class="home-banner-carousel" data-banner-carousel role="region" aria-roledescription="carousel" aria-label="Marketplace offers">
+            <div class="home-banner-grid">
+                <?php foreach ($homepageBanners as $index => $banner): ?>
+                    <article class="home-banner" data-banner-slide aria-roledescription="slide" aria-label="<?= (int)$index + 1 ?> of <?= count($homepageBanners) ?>">
+                        <?php if (!empty($banner['link_url'])): ?><a href="<?= esc($banner['link_url']) ?>"><?php endif; ?>
+                        <img src="<?= esc($banner['image_url']) ?>" alt="<?= esc($banner['title']) ?>" loading="<?= $index === 0 ? 'eager' : 'lazy' ?>">
+                        <strong><?= esc($banner['title']) ?></strong>
+                        <?php if (!empty($banner['link_url'])): ?></a><?php endif; ?>
+                    </article>
+                <?php endforeach; ?>
+            </div>
+            <div class="home-banner-controls" data-banner-controls hidden>
+                <button type="button" data-banner-previous aria-label="Previous banner">Previous</button>
+                <div class="home-banner-dots" data-banner-dots aria-label="Choose a banner"></div>
+                <button type="button" data-banner-toggle aria-label="Pause automatic banner rotation">Pause</button>
+                <button type="button" data-banner-next aria-label="Next banner">Next</button>
+            </div>
+        </div>
+    </div>
+</section>
+<?php endif; ?>
+
+<?php if ($categories): ?>
+<section class="category-strip">
+    <div class="container">
+        <details class="category-disclosure" open>
+            <summary class="category-toggle">
+                <span>Shop by category</span>
+                <span class="category-toggle-count"><?= count($categories) ?> categories</span>
+            </summary>
+            <div class="category-row">
+                <?php foreach ($categories as $category): ?>
+                    <a href="<?= esc(app_url('shop', ['category' => $category])) ?>">
+                        <span><?= esc(substr((string)$category, 0, 1)) ?></span>
+                        <strong><?= esc($category) ?></strong>
+                    </a>
+                <?php endforeach; ?>
+            </div>
+        </details>
+    </div>
+</section>
+<?php endif; ?>
+
+<section class="section">
+    <div class="container">
+        <div class="section-heading">
+            <div><p class="section-label">Popular essentials</p><h2>Everyday grocery deals</h2></div>
+            <a href="<?= esc(app_url('shop')) ?>">View all products →</a>
+        </div>
+        <?php if ($homeError): ?>
+            <p class="form-error" role="alert"><?= esc($homeError) ?></p>
+        <?php elseif (!$products): ?>
+            <div class="empty-state"><h2>Products coming soon</h2><p>Approved seller products will appear here.</p></div>
+        <?php else: ?>
+            <div class="product-grid">
+                <?php foreach ($products as $product): ?>
+                    <?php require __DIR__ . '/../parts/product-card.php'; ?>
+                <?php endforeach; ?>
+            </div>
+        <?php endif; ?>
+    </div>
+</section>
+
+<section class="seller-banner">
+    <div class="container seller-grid">
+        <div>
+            <p class="section-label light">Grow with us</p>
+            <h2>Have a product?<br><em>Start selling today.</em></h2>
+        </div>
+        <div>
+            <p>Register your grocery shop, manage products, receive orders and grow across India.</p>
+            <a class="button orange" href="<?= esc(app_url('vendor-register')) ?>">Open your store</a>
+        </div>
+    </div>
+</section>

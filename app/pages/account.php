@@ -1,0 +1,245 @@
+<?php
+if (!$user) { header('Location: ' . app_url('login')); exit; }
+$accountSections = [
+    'profile' => 'Profile',
+    'addresses' => 'Addresses',
+];
+$activeAccountSection = (string)($_GET['section'] ?? 'profile');
+if (!isset($accountSections[$activeAccountSection])) {
+    $activeAccountSection = 'profile';
+}
+$updateSuccess = '';
+$updateError = '';
+$addressSuccess = '';
+$addressError = '';
+if (($_POST['update_profile'] ?? '') === '1') {
+    require_csrf();
+    $name = trim((string)($_POST['name'] ?? ''));
+    $email = strtolower(trim((string)($_POST['email'] ?? '')));
+    $mobileInput = trim((string)($_POST['mobile'] ?? ''));
+    $mobile = preg_replace('/\D/', '', $mobileInput);
+    if ($name === '' || strlen($name) > 120) {
+        $updateError = 'Enter a name of at most 120 characters.';
+    } elseif ($email !== '' && (strlen($email) > 190 || !filter_var($email, FILTER_VALIDATE_EMAIL))) {
+        $updateError = 'Enter a valid email address.';
+    } elseif ($mobileInput !== '' && strlen($mobile) !== 10) {
+        $updateError = 'Enter a valid 10-digit mobile number.';
+    } elseif ($email === '' && $mobile === '') {
+        $updateError = 'Keep at least one contact method on your account.';
+    } else {
+        $emailChanged = strtolower((string)($user['email'] ?? '')) !== $email;
+        $mobileChanged = (string)($user['mobile'] ?? '') !== $mobile;
+        try {
+            $pdo = db();
+            $stmt = $pdo->prepare('UPDATE users SET name=?,email=?,mobile=?,email_verified=?,mobile_verified=? WHERE id=?');
+            $stmt->execute([
+                $name,
+                $email !== '' ? $email : null,
+                $mobile !== '' ? $mobile : null,
+                $emailChanged ? 0 : (int)($user['email_verified'] ?? 0),
+                $mobileChanged ? 0 : (int)($user['mobile_verified'] ?? 0),
+                (int)$user['id'],
+            ]);
+            $user['name'] = $name;
+            $user['email'] = $email;
+            $user['mobile'] = $mobile;
+            $user['email_verified'] = $emailChanged ? 0 : (int)($user['email_verified'] ?? 0);
+            $user['mobile_verified'] = $mobileChanged ? 0 : (int)($user['mobile_verified'] ?? 0);
+            $updateSuccess = 'Profile updated successfully.';
+            audit_log('profile_updated', ['email_changed' => $emailChanged, 'mobile_changed' => $mobileChanged]);
+        } catch (PDOException $e) {
+            if ((string)$e->getCode() === '23000') {
+                $updateError = 'Email or mobile is already registered to another account.';
+            } else {
+                error_log('Profile update failed: ' . $e->getMessage());
+                $updateError = 'Could not update your profile. Please try again.';
+            }
+        } catch (Throwable $e) {
+            error_log('Profile update failed: ' . $e->getMessage());
+            $updateError = 'Could not update your profile. Please try again.';
+        }
+    }
+}
+if (in_array((string)($_POST['address_action'] ?? ''), ['add', 'edit', 'delete', 'default'], true)) {
+    require_csrf();
+    $addressAction = (string)$_POST['address_action'];
+    try {
+        $pdo = db();
+        $pdo->beginTransaction();
+        $userLock = $pdo->prepare('SELECT id FROM users WHERE id=? FOR UPDATE');
+        $userLock->execute([(int)$user['id']]);
+        if (!$userLock->fetchColumn()) {
+            throw new RuntimeException('Your account could not be found.');
+        }
+
+        if (in_array($addressAction, ['add', 'edit'], true)) {
+            $addressType = (string)($_POST['address_type'] ?? '');
+            $fullName = trim((string)($_POST['full_name'] ?? ''));
+            $addressMobile = preg_replace('/\D/', '', (string)($_POST['address_mobile'] ?? ''));
+            $line1 = trim((string)($_POST['address_line1'] ?? ''));
+            $line2 = trim((string)($_POST['address_line2'] ?? ''));
+            $city = trim((string)($_POST['city'] ?? ''));
+            $state = trim((string)($_POST['state'] ?? ''));
+            $pincode = trim((string)($_POST['address_pincode'] ?? ''));
+            if (!in_array($addressType, ['home', 'work', 'other'], true) || $fullName === '' || strlen($fullName) > 120 || strlen($addressMobile) !== 10 || $line1 === '' || strlen($line1) > 255 || strlen($line2) > 255 || $city === '' || strlen($city) > 100 || $state === '' || strlen($state) > 100 || !preg_match('/^\d{6}$/', $pincode)) {
+                throw new InvalidArgumentException('Enter a valid address, recipient, 10-digit mobile number, city, state, and 6-digit PIN code.');
+            }
+            if ($addressAction === 'add') {
+                $existingAddress = $pdo->prepare('SELECT id FROM addresses WHERE user_id=? LIMIT 1 FOR UPDATE');
+                $existingAddress->execute([(int)$user['id']]);
+                $isDefault = isset($_POST['is_default']) || !$existingAddress->fetchColumn() ? 1 : 0;
+                if ($isDefault) {
+                    $clearDefault = $pdo->prepare('UPDATE addresses SET is_default=0 WHERE user_id=?');
+                    $clearDefault->execute([(int)$user['id']]);
+                }
+                $insertAddress = $pdo->prepare('INSERT INTO addresses (user_id,address_type,full_name,mobile,address_line1,address_line2,city,state,pincode,is_default) VALUES (?,?,?,?,?,?,?,?,?,?)');
+                $insertAddress->execute([(int)$user['id'], $addressType, $fullName, $addressMobile, $line1, $line2 ?: null, $city, $state, $pincode, $isDefault]);
+                $addressSuccess = 'Address saved.';
+            } else {
+                $addressId = filter_var($_POST['address_id'] ?? null, FILTER_VALIDATE_INT);
+                if ($addressId === false || $addressId < 1) {
+                    throw new InvalidArgumentException('Choose a valid saved address.');
+                }
+                $addressLock = $pdo->prepare('SELECT id,is_default FROM addresses WHERE id=? AND user_id=? FOR UPDATE');
+                $addressLock->execute([$addressId, (int)$user['id']]);
+                $savedAddress = $addressLock->fetch(PDO::FETCH_ASSOC);
+                if (!$savedAddress) {
+                    throw new RuntimeException('Saved address was not found.');
+                }
+                $isDefault = (int)$savedAddress['is_default'];
+                if (isset($_POST['is_default'])) {
+                    $clearDefault = $pdo->prepare('UPDATE addresses SET is_default=0 WHERE user_id=?');
+                    $clearDefault->execute([(int)$user['id']]);
+                    $isDefault = 1;
+                }
+                $updateAddress = $pdo->prepare('UPDATE addresses SET address_type=?,full_name=?,mobile=?,address_line1=?,address_line2=?,city=?,state=?,pincode=?,is_default=? WHERE id=? AND user_id=?');
+                $updateAddress->execute([$addressType, $fullName, $addressMobile, $line1, $line2 ?: null, $city, $state, $pincode, $isDefault, $addressId, (int)$user['id']]);
+                $addressSuccess = 'Address updated.';
+            }
+        } else {
+            $addressId = filter_var($_POST['address_id'] ?? null, FILTER_VALIDATE_INT);
+            if ($addressId === false || $addressId < 1) {
+                throw new InvalidArgumentException('Choose a valid saved address.');
+            }
+            $addressLock = $pdo->prepare('SELECT id,is_default FROM addresses WHERE id=? AND user_id=? FOR UPDATE');
+            $addressLock->execute([$addressId, (int)$user['id']]);
+            $savedAddress = $addressLock->fetch(PDO::FETCH_ASSOC);
+            if (!$savedAddress) {
+                throw new RuntimeException('Saved address was not found.');
+            }
+            if ($addressAction === 'delete') {
+                $deleteAddress = $pdo->prepare('DELETE FROM addresses WHERE id=? AND user_id=?');
+                $deleteAddress->execute([$addressId, (int)$user['id']]);
+                if ((int)$savedAddress['is_default'] === 1) {
+                    $nextDefault = $pdo->prepare('SELECT id FROM addresses WHERE user_id=? ORDER BY id DESC LIMIT 1 FOR UPDATE');
+                    $nextDefault->execute([(int)$user['id']]);
+                    $nextDefaultId = $nextDefault->fetchColumn();
+                    if ($nextDefaultId) {
+                        $setDefault = $pdo->prepare('UPDATE addresses SET is_default=1 WHERE id=? AND user_id=?');
+                        $setDefault->execute([(int)$nextDefaultId, (int)$user['id']]);
+                    }
+                }
+                $addressSuccess = 'Address removed.';
+            } else {
+                $clearDefault = $pdo->prepare('UPDATE addresses SET is_default=0 WHERE user_id=?');
+                $clearDefault->execute([(int)$user['id']]);
+                $setDefault = $pdo->prepare('UPDATE addresses SET is_default=1 WHERE id=? AND user_id=?');
+                $setDefault->execute([$addressId, (int)$user['id']]);
+                $addressSuccess = 'Default address updated.';
+            }
+        }
+        $pdo->commit();
+        audit_log('address_' . $addressAction, ['address_id' => (int)($addressId ?? $pdo->lastInsertId())]);
+    } catch (InvalidArgumentException | RuntimeException $e) {
+        if ($pdo && $pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        $addressError = $e->getMessage();
+    } catch (Throwable $e) {
+        if ($pdo && $pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        error_log('Customer address update failed: ' . $e->getMessage());
+        $addressError = 'Could not update your saved addresses. Please try again.';
+    }
+}
+$addresses = [];
+try {
+    $addressStmt = $pdo->prepare('SELECT id,address_type,full_name,mobile,address_line1,address_line2,city,state,pincode,is_default FROM addresses WHERE user_id=? ORDER BY is_default DESC,created_at DESC');
+    $addressStmt->execute([(int)$user['id']]);
+    $addresses = $addressStmt->fetchAll(PDO::FETCH_ASSOC);
+} catch (Throwable $e) {
+    error_log('Customer address lookup failed: ' . $e->getMessage());
+    $addressError = 'Saved addresses are temporarily unavailable.';
+}
+if (($_POST['logout'] ?? '') === '1') {
+    require_csrf();
+    session_destroy();
+    header('Location: ' . app_url('home'));
+    exit;
+}
+?>
+<section class="page-head"><div class="container"><p class="section-label">My account</p><h1>Hello, <?= esc($user['name']) ?></h1></div></section>
+<section class="section"><div class="container account-grid">
+    <aside class="account-menu"><?php foreach ($accountSections as $section => $label): ?><a href="<?= esc(app_url('account', ['section' => $section])) ?>"<?= $activeAccountSection === $section ? ' class="active" aria-current="page"' : '' ?>><?= esc($label) ?></a><?php endforeach; ?><a href="<?= esc(app_url('orders')) ?>">Orders</a><?php if (($user['role'] ?? '') === 'customer'): ?><a href="<?= esc(app_url('wishlist')) ?>">Wishlist</a><a href="<?= esc(app_url('vendors')) ?>">Sell with us</a><?php elseif (($user['role'] ?? '') === 'seller'): ?><a href="<?= esc(app_url('seller-dashboard')) ?>">Seller dashboard</a><?php elseif (in_array(($user['role'] ?? ''), admin_panel_roles(), true)): ?><a href="<?= esc(app_url('admin-dashboard')) ?>">Admin panel</a><?php endif; ?><a href="<?= esc(app_url('change-password')) ?>">Change password</a></aside>
+    <div class="account-content">
+    <?php if ($activeAccountSection === 'profile'): ?><div class="form-card">
+        <h2>Account details</h2>
+        <?php if ($updateSuccess): ?><p class="form-success"><?= esc($updateSuccess) ?></p><?php endif; ?>
+        <?php if ($updateError): ?><p class="form-error" role="alert"><?= esc($updateError) ?></p><?php endif; ?>
+        <form method="post" class="form-grid">
+            <?= csrf_field() ?>
+            <input type="hidden" name="update_profile" value="1">
+            <label><span>Full name</span><input name="name" value="<?= esc($user['name']) ?>" required></label>
+            <label><span>Email</span><input name="email" type="email" value="<?= esc($user['email'] ?: '') ?>"></label>
+            <label><span>Mobile number</span><input name="mobile" type="tel" pattern="[0-9]{10}" value="<?= esc($user['mobile'] ?: '') ?>"></label>
+            <button class="button primary" type="submit">Update profile</button>
+        </form>
+        <hr>
+        <form method="post"><?= csrf_field() ?><input type="hidden" name="logout" value="1"><button class="button ghost" type="submit">Logout</button></form>
+    </div><?php elseif ($activeAccountSection === 'addresses'): ?><div class="form-card">
+        <h2>Saved addresses</h2>
+        <?php if ($addressError): ?><p class="form-error" role="alert"><?= esc($addressError) ?></p><?php endif; ?>
+        <?php if ($addressSuccess): ?><p class="form-success" role="status"><?= esc($addressSuccess) ?></p><?php endif; ?>
+        <?php if ($addresses): ?><div class="saved-address-list"><?php foreach ($addresses as $address): ?>
+            <article class="saved-address">
+                <strong><?= esc($address['full_name']) ?> · <?= esc(ucfirst($address['address_type'])) ?><?= (int)$address['is_default'] === 1 ? ' · Default' : '' ?></strong>
+                <p><?= esc($address['address_line1']) ?><?= $address['address_line2'] ? ', ' . esc($address['address_line2']) : '' ?><br><?= esc($address['city']) ?>, <?= esc($address['state']) ?> <?= esc($address['pincode']) ?><br><?= esc($address['mobile']) ?></p>
+                <?php if ((int)$address['is_default'] !== 1): ?><form method="post"><?= csrf_field() ?><input type="hidden" name="address_action" value="default"><input type="hidden" name="address_id" value="<?= (int)$address['id'] ?>"><button type="submit">Make default</button></form><?php endif; ?>
+                <details><summary>Edit address</summary>
+                    <form method="post" class="form-grid">
+                        <?= csrf_field() ?>
+                        <input type="hidden" name="address_action" value="edit">
+                        <input type="hidden" name="address_id" value="<?= (int)$address['id'] ?>">
+                        <label><span>Type</span><select name="address_type"><option value="home" <?= $address['address_type'] === 'home' ? 'selected' : '' ?>>Home</option><option value="work" <?= $address['address_type'] === 'work' ? 'selected' : '' ?>>Work</option><option value="other" <?= $address['address_type'] === 'other' ? 'selected' : '' ?>>Other</option></select></label>
+                        <label><span>Recipient name</span><input name="full_name" maxlength="120" value="<?= esc($address['full_name']) ?>" required></label>
+                        <label><span>Mobile</span><input name="address_mobile" type="tel" pattern="[0-9]{10}" value="<?= esc($address['mobile']) ?>" required></label>
+                        <label><span>PIN code</span><input name="address_pincode" inputmode="numeric" pattern="[0-9]{6}" value="<?= esc($address['pincode']) ?>" required></label>
+                        <label class="full"><span>Address line 1</span><input name="address_line1" maxlength="255" value="<?= esc($address['address_line1']) ?>" required></label>
+                        <label class="full"><span>Address line 2</span><input name="address_line2" maxlength="255" value="<?= esc($address['address_line2'] ?? '') ?>"></label>
+                        <label><span>City</span><input name="city" maxlength="100" value="<?= esc($address['city']) ?>" required></label>
+                        <label><span>State</span><input name="state" maxlength="100" value="<?= esc($address['state']) ?>" required></label>
+                        <?php if ((int)$address['is_default'] !== 1): ?><label class="full default-address-checkbox"><input type="checkbox" name="is_default" value="1"><span>Make this the default address</span></label><?php endif; ?>
+                        <button class="button primary" type="submit">Save address changes</button>
+                    </form>
+                </details>
+                <form method="post"><?= csrf_field() ?><input type="hidden" name="address_action" value="delete"><input type="hidden" name="address_id" value="<?= (int)$address['id'] ?>"><button type="submit" data-confirm="Remove this saved address?">Remove</button></form>
+            </article>
+        <?php endforeach; ?></div><?php else: ?><p>No saved addresses yet.</p><?php endif; ?>
+        <h3>Add an address</h3>
+        <form method="post" class="form-grid">
+            <?= csrf_field() ?>
+            <input type="hidden" name="address_action" value="add">
+            <label><span>Type</span><select name="address_type"><option value="home">Home</option><option value="work">Work</option><option value="other">Other</option></select></label>
+            <label><span>Recipient name</span><input name="full_name" maxlength="120" required></label>
+            <label><span>Mobile</span><input name="address_mobile" type="tel" pattern="[0-9]{10}" required></label>
+            <label><span>PIN code</span><input name="address_pincode" pattern="[0-9]{6}" required></label>
+            <label class="full"><span>Address line 1</span><input name="address_line1" maxlength="255" required></label>
+            <label class="full"><span>Address line 2</span><input name="address_line2" maxlength="255"></label>
+            <label><span>City</span><input name="city" maxlength="100" required></label>
+            <label><span>State</span><input name="state" maxlength="100" required></label>
+            <label class="full default-address-checkbox"><input type="checkbox" name="is_default" value="1"><span>Save as default address</span></label>
+            <button class="button primary" type="submit">Save address</button>
+        </form>
+    </div><?php endif; ?></div>
+</div></section>
