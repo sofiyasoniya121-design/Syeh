@@ -13,7 +13,15 @@ function business_profile(): array {
 }
 
 function env_value(string $key, string $default = ''): string {
-    $envPath = dirname(__DIR__, 2) . '/.env';
+    $envFile = $_SERVER['APP_ENV_FILE'] ?? getenv('APP_ENV_FILE');
+    if (is_string($envFile) && trim($envFile) !== '') {
+        $envFile = trim($envFile);
+        $isAbsolutePath = str_starts_with($envFile, DIRECTORY_SEPARATOR)
+            || preg_match('/^[A-Za-z]:[\\\\\/]/', $envFile) === 1;
+        $envPath = $isAbsolutePath ? $envFile : dirname(__DIR__) . '/' . $envFile;
+    } else {
+        $envPath = dirname(__DIR__, 2) . '/.env';
+    }
     static $env = null;
     if ($env === null) {
         $env = [];
@@ -1389,6 +1397,9 @@ function page_title(string $page): string {
         'privacy-policy' => 'Privacy Policy',
         'terms' => 'Terms of Service',
         'refund-policy' => 'Refund Policy',
+        'shipping-policy' => 'Shipping Policy',
+        'cancellation-policy' => 'Cancellation Policy',
+        'return-policy' => 'Return Policy',
         'image-credits' => 'Image Credits',
         'marketplace' => 'Marketplace Access',
         'product' => 'Product Details',
@@ -1408,7 +1419,10 @@ function page_description(string $page): string {
         'contact' => 'Contact Alien Enterprise for grocery orders, delivery, payment, and seller support.',
         'privacy-policy' => 'Read the Alien Enterprise privacy policy and learn how account information is handled.',
         'terms' => 'Review the terms for using the Alien Enterprise grocery marketplace.',
-        'refund-policy' => 'Review the cancellation, return, and refund terms for Alien Enterprise orders.',
+        'refund-policy' => 'Review the refund process and timelines for eligible Alien Enterprise orders.',
+        'shipping-policy' => 'Review dispatch and delivery timelines for Alien Enterprise orders.',
+        'cancellation-policy' => 'Review when Alien Enterprise orders can be cancelled.',
+        'return-policy' => 'Review return eligibility for wrong or damaged products.',
         'image-credits' => 'View attribution and license details for product and category photos used on Alien Enterprise.',
         'cart' => 'Review grocery items and quantities in your shopping cart.',
         'checkout' => 'Review your delivery details and place a grocery order.',
@@ -1475,6 +1489,9 @@ function app_url(string $page = '', array $query = []): string {
         'marketplace'=>'marketplace', 'about'=>'about', 'contact'=>'contact',
         'privacy-policy'=>'privacy-policy', 'terms'=>'terms',
         'refund-policy'=>'refund-policy',
+        'shipping-policy'=>'shipping-policy',
+        'cancellation-policy'=>'cancellation-policy',
+        'return-policy'=>'return-policy',
         'image-credits'=>'image-credits',
         'product'=>'product',
         'invoice'=>'invoice',

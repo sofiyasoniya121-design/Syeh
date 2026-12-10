@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/PaymentGateway.php';
+require_once __DIR__ . '/CashfreePaymentRecords.php';
 
 final class CashfreeGateway implements PaymentGateway
 {
@@ -88,10 +89,12 @@ final class CashfreeGateway implements PaymentGateway
         }
 
         $order = $this->fetchOrder($orderId);
+        $payments = CashfreePaymentRecords::fromProvider($this->fetchPayments($orderId), $orderId);
         return (string)($order['order_id'] ?? '') === $orderId
             && (string)($order['order_status'] ?? '') === 'PAID'
             && strtoupper((string)($order['order_currency'] ?? '')) === 'INR'
-            && round((float)($order['order_amount'] ?? -1), 2) === round((float)$expectedAmount, 2);
+            && round((float)($order['order_amount'] ?? -1), 2) === round((float)$expectedAmount, 2)
+            && CashfreePaymentRecords::hasVerifiedCapturedPayment($payments, (float)$expectedAmount);
     }
 
     public function fetchOrder(string $orderId): array
@@ -104,6 +107,25 @@ final class CashfreeGateway implements PaymentGateway
         }
 
         return $this->request('GET', '/orders/' . rawurlencode($orderId));
+    }
+
+    public function fetchPayments(string $orderId): array
+    {
+        if (!$this->isSandboxApiConfigured()) {
+            throw new RuntimeException('Cashfree sandbox API credentials are not configured.');
+        }
+        if (!preg_match('/^[A-Za-z0-9_-]{3,45}$/D', $orderId)) {
+            throw new InvalidArgumentException('Cashfree order ID is invalid.');
+        }
+
+        $payments = $this->request('GET', '/orders/' . rawurlencode($orderId) . '/payments');
+        foreach ($payments as $payment) {
+            if (!is_array($payment)) {
+                throw new RuntimeException('Cashfree returned an invalid payment list.');
+            }
+        }
+
+        return array_values($payments);
     }
 
     public function returnUrl(string $orderId): string

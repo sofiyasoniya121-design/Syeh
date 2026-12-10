@@ -59,6 +59,7 @@ if (($_POST['contact_submit'] ?? '') === '1') {
             <p><strong>Email:</strong> <a href="mailto:<?= esc($business['email']) ?>"><?= esc($business['email']) ?></a></p>
             <p><strong>Address:</strong> <?= esc($business['address']) ?></p>
             <p><strong>GSTIN:</strong> <?= esc($business['gstin']) ?></p>
+            <p><strong>Business certificate:</strong> <a href="<?= esc(app_base() . 'assets/documents/certificate-128424375.pdf') ?>" target="_blank" rel="noopener">View certificate (PDF)</a></p>
             <hr>
             <?php if ($contactSuccess): ?><p class="form-success" role="status"><?= esc($contactSuccess) ?></p><?php endif; ?>
             <?php if ($contactError): ?><p class="form-error" role="alert"><?= esc($contactError) ?></p><?php endif; ?>

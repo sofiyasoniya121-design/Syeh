@@ -2,11 +2,18 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/CashfreeGateway.php';
+require_once __DIR__ . '/CashfreePaymentRecords.php';
 
 final class CashfreeOrderLifecycle
 {
-    public static function settlePaid(PDO $pdo, int $orderId, array $providerOrder): bool
+    public static function settlePaid(PDO $pdo, int $orderId, array $providerOrder, array $providerPayments): bool
     {
+        $orderNumber = (string)($providerOrder['order_id'] ?? '');
+        $paymentRecords = CashfreePaymentRecords::fromProvider($providerPayments, $orderNumber);
+        if (!CashfreePaymentRecords::hasVerifiedCapturedPayment($paymentRecords, (float)($providerOrder['order_amount'] ?? 0))) {
+            return false;
+        }
+
         $pdo->beginTransaction();
         try {
             $orderStmt = $pdo->prepare('SELECT id,order_number,total,payment_reference,payment_method,payment_status,order_status FROM orders WHERE id=? FOR UPDATE');
@@ -22,6 +29,21 @@ final class CashfreeOrderLifecycle
                 || $order['payment_method'] !== 'cashfree') {
                 $pdo->commit();
                 return false;
+            }
+
+            $savePayment = $pdo->prepare('INSERT INTO cashfree_payment_transactions (cf_payment_id,order_id,payment_status,payment_amount,payment_currency,payment_group,is_captured,payment_time,payment_completion_time) VALUES (?,?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE order_id=VALUES(order_id),payment_status=VALUES(payment_status),payment_amount=VALUES(payment_amount),payment_currency=VALUES(payment_currency),payment_group=VALUES(payment_group),is_captured=VALUES(is_captured),payment_time=VALUES(payment_time),payment_completion_time=VALUES(payment_completion_time)');
+            foreach ($paymentRecords as $payment) {
+                $savePayment->execute([
+                    $payment['cf_payment_id'],
+                    $orderId,
+                    $payment['payment_status'],
+                    $payment['payment_amount'],
+                    $payment['payment_currency'],
+                    $payment['payment_group'],
+                    $payment['is_captured'],
+                    $payment['payment_time'],
+                    $payment['payment_completion_time'],
+                ]);
             }
             if ($order['payment_status'] === 'paid' && $order['order_status'] !== 'awaiting_payment') {
                 $pdo->commit();
@@ -122,7 +144,8 @@ final class CashfreeOrderLifecycle
             $providerOrder = $gateway->fetchOrder((string)$order['order_number']);
             $providerStatus = strtoupper((string)($providerOrder['order_status'] ?? ''));
             if ($providerStatus === 'PAID') {
-                self::settlePaid($pdo, (int)$order['id'], $providerOrder);
+                $providerPayments = $gateway->fetchPayments((string)$order['order_number']);
+                self::settlePaid($pdo, (int)$order['id'], $providerOrder, $providerPayments);
             } elseif (in_array($providerStatus, ['EXPIRED', 'TERMINATED'], true)) {
                 self::releaseExpired($pdo, (int)$order['id']);
             }

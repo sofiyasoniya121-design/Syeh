@@ -3,6 +3,7 @@ require_once __DIR__ . '/../product-images.php';
 require_role(admin_panel_roles(), 'admin-login');
 $adminError = '';
 $adminSuccess = '';
+$cashfreeTransactionsError = '';
 $productImportPreview = null;
 $productImportError = '';
 $isTopAdmin = admin_panel_can($user, 'manage_staff');
@@ -14,6 +15,7 @@ $adminTabs = [
     'product-moderation' => ['Product moderation', 'manage_products'],
     'master-catalog' => ['Master grocery catalog', 'manage_catalog'],
     'orders' => ['Orders', 'manage_orders'],
+    'payment-transactions' => ['Payment transactions', 'view_financials'],
     'customers' => ['Customers', 'manage_customers'],
     'coupons' => ['Coupons', 'manage_coupons'],
     'returns' => ['Returns/refunds', 'manage_returns'],
@@ -686,6 +688,15 @@ try {
         }
     }
     $auditLogs = $pdo->query('SELECT a.id,a.actor_user_id,a.event,a.context_json,a.created_at,u.name AS actor_name FROM audit_logs a LEFT JOIN users u ON u.id=a.actor_user_id ORDER BY a.id DESC LIMIT 50')->fetchAll(PDO::FETCH_ASSOC);
+    $cashfreeTransactions = [];
+    if ($activeAdminTab === 'payment-transactions' && $adminCan('view_financials')) {
+        try {
+            $cashfreeTransactions = $pdo->query('SELECT t.cf_payment_id,t.payment_status,t.payment_amount,t.payment_currency,t.payment_group,t.is_captured,t.payment_time,t.payment_completion_time,t.recorded_at,o.order_number,o.customer_name FROM cashfree_payment_transactions t INNER JOIN orders o ON o.id=t.order_id ORDER BY t.recorded_at DESC,t.id DESC LIMIT 200')->fetchAll(PDO::FETCH_ASSOC);
+        } catch (Throwable $e) {
+            error_log('Admin Cashfree transaction lookup failed: ' . $e->getMessage());
+            $cashfreeTransactionsError = 'Payment transaction history is unavailable. Verify migration 011 is applied.';
+        }
+    }
     $staffRows = [];
     $otpSettings = default_otp_provider_settings();
     $emailDeliveryReady = false;
@@ -727,6 +738,7 @@ try {
     $bannerTotalCount = 0;
     $masterCatalogItems = [];
     $auditLogs = [];
+    $cashfreeTransactions = [];
     $staffRows = [];
     $otpSettings = default_otp_provider_settings();
     $emailDeliveryReady = false;
@@ -857,6 +869,10 @@ try {
 <?php endforeach; ?>
 </tbody></table></div>
 <?php endif; ?></div><?php endif; ?>
+<?php if ($activeAdminTab === 'payment-transactions' && $adminCan('view_financials')): ?><div class="panel-card" id="payment-transactions"><div class="panel-card-head"><h2>Cashfree payment transactions</h2><p>Verified provider transaction records only. Card details are not stored.</p></div>
+<?php if ($cashfreeTransactionsError): ?><p class="form-error" role="alert"><?= esc($cashfreeTransactionsError) ?></p><?php endif; ?>
+<?php if (!$cashfreeTransactions): ?><p>No Cashfree payment transactions have been recorded.</p><?php else: ?><div class="table-wrap"><table><thead><tr><th>Order</th><th>Customer</th><th>Cashfree transaction</th><th>Status</th><th>Amount</th><th>Method</th><th>Payment time</th><th>Captured</th></tr></thead><tbody><?php foreach ($cashfreeTransactions as $transaction): ?><tr><td><?= esc($transaction['order_number']) ?></td><td><?= esc($transaction['customer_name']) ?></td><td><?= esc($transaction['cf_payment_id']) ?></td><td><?= esc($transaction['payment_status']) ?></td><td><?= esc($transaction['payment_currency']) ?> <?= number_format((float)$transaction['payment_amount'], 2) ?></td><td><?= esc($transaction['payment_group'] ?? '—') ?></td><td><?= esc($transaction['payment_completion_time'] ?: ($transaction['payment_time'] ?: '—')) ?></td><td><?= (int)$transaction['is_captured'] === 1 ? 'Yes' : 'No' ?></td></tr><?php endforeach; ?></tbody></table></div><?php endif; ?>
+</div><?php endif; ?>
 <?php if ($activeAdminTab === 'customers' && $adminCan('manage_customers')): ?><div class="panel-card" id="customer-management"><div class="panel-card-head"><h2>Customer management</h2></div>
 <?php if (!$customers): ?><p>No customer accounts.</p><?php else: ?>
 <div class="table-wrap"><table><thead><tr><th>Customer</th><th>Email</th><th>Mobile</th><th>Status</th><th>Action</th></tr></thead><tbody>

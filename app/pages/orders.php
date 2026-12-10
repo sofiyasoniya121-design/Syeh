@@ -9,6 +9,8 @@ $orderItems = [];
 $orderShipments = [];
 $shipmentEvents = [];
 $orderReturnRequests = [];
+$orderTransactions = [];
+$orderTransactionsError = '';
 $ordersPerPage = 20;
 $ordersPage = filter_var($_GET['p'] ?? 1, FILTER_VALIDATE_INT);
 $ordersPage = $ordersPage === false || $ordersPage < 1 ? 1 : $ordersPage;
@@ -202,6 +204,16 @@ try {
         foreach ($itemsStmt->fetchAll(PDO::FETCH_ASSOC) as $item) {
             $orderItems[(int)$item['order_id']][] = $item;
         }
+        try {
+            $transactionStmt = $pdo->prepare("SELECT order_id,cf_payment_id,payment_status,payment_amount,payment_currency,payment_time,payment_completion_time FROM cashfree_payment_transactions WHERE order_id IN ($placeholders) ORDER BY recorded_at,id");
+            $transactionStmt->execute($orderIds);
+            foreach ($transactionStmt->fetchAll(PDO::FETCH_ASSOC) as $transaction) {
+                $orderTransactions[(int)$transaction['order_id']][] = $transaction;
+            }
+        } catch (Throwable $e) {
+            error_log('Customer payment transaction lookup failed: ' . $e->getMessage());
+            $orderTransactionsError = 'Payment transaction details are temporarily unavailable.';
+        }
         $shipmentStmt = $pdo->prepare("SELECT s.id,s.order_id,s.vendor_id,s.status,s.tracking_id,s.tracking_note,s.dispatched_at,s.shipped_at,s.out_for_delivery_at,s.delivered_at,v.shop_name FROM order_shipments s INNER JOIN orders o ON o.id=s.order_id INNER JOIN vendors v ON v.id=s.vendor_id WHERE o.user_id=? AND s.order_id IN ($placeholders) ORDER BY s.id");
         $shipmentStmt->execute(array_merge([(int)$user['id']], $orderIds));
         $shipmentIds = [];
@@ -247,6 +259,7 @@ $deliverySlotLabels = [
         <?php elseif (!$orders): ?>
             <div class="empty-state"><h2>No orders yet</h2><p>Your placed orders will appear here.</p><a class="button primary" href="<?= esc(app_url('shop')) ?>">Start shopping</a></div>
         <?php else: ?>
+            <?php if ($orderTransactionsError): ?><p class="form-error" role="alert"><?= esc($orderTransactionsError) ?></p><?php endif; ?>
             <?php foreach ($orders as $order): ?>
                 <?php
                 $legacyStatus = strtolower((string)$order['order_status']);
@@ -280,6 +293,7 @@ $deliverySlotLabels = [
                         <p><strong>Preferred time:</strong> <?= esc($deliverySlotLabels[$order['delivery_slot']] ?? 'Not specified') ?></p>
                         <h3>Payment / transaction</h3>
                         <p>Subtotal: ₹<?= number_format((float)$order['subtotal'], 2) ?><?php if ((float)$order['discount_amount'] > 0): ?> · Coupon <?= esc($order['coupon_code'] ?? '') ?>: -₹<?= number_format((float)$order['discount_amount'], 2) ?><?php endif; ?><br>Method: <?= esc(strtoupper((string)$order['payment_method'])) ?> · Amount: ₹<?= number_format((float)$order['total'], 2) ?> · Status: <?= esc(ucfirst((string)$order['payment_status'])) ?> · Order time: <?= esc(date('d M Y H:i', strtotime((string)$order['created_at']))) ?><br>Transaction reference: <?= esc($order['payment_reference'] ?: 'Not available (COD order)') ?></p>
+                        <?php foreach ($orderTransactions[(int)$order['id']] ?? [] as $transaction): ?><p>Cashfree transaction <?= esc($transaction['cf_payment_id']) ?> · <?= esc($transaction['payment_status']) ?> · <?= esc($transaction['payment_currency']) ?> <?= number_format((float)$transaction['payment_amount'], 2) ?><?php $transactionTime = $transaction['payment_completion_time'] ?: $transaction['payment_time']; ?><?php if ($transactionTime): ?> · <?= esc($transactionTime) ?><?php endif; ?></p><?php endforeach; ?>
                         <h3>Shipment tracking</h3>
                         <?php $canCancel = in_array($legacyStatus, ['placed', 'confirmed'], true) && $order['payment_status'] !== 'paid' && !empty($orderCurrentShipments); ?>
                         <?php foreach ($orderCurrentShipments as $shipment): ?>
@@ -294,6 +308,7 @@ $deliverySlotLabels = [
                             ?>
                             <section class="shipment-card">
                                 <h4><?= esc($shipment['shop_name']) ?> · <?= esc(ucwords(str_replace('_', ' ', $shipmentStatus))) ?></h4>
+                                <p class="form-hint">Review the <a href="<?= esc(app_url('return-policy')) ?>">Return Policy</a> and <a href="<?= esc(app_url('refund-policy')) ?>">Refund Policy</a> before requesting a return or refund.</p>
                                 <?php if (!empty($shipment['tracking_id'])): ?><p><strong>Tracking ID:</strong> <?= esc($shipment['tracking_id']) ?></p><?php endif; ?>
                                 <?php if (!empty($shipment['tracking_note'])): ?><p><?= esc($shipment['tracking_note']) ?></p><?php endif; ?>
                                 <?php if ($stageIndex !== false): ?>

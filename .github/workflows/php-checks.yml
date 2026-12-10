@@ -1,0 +1,26 @@
+name: PHP checks
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+  workflow_dispatch:
+
+jobs:
+  php:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: curl, pdo_mysql
+          coverage: none
+      - name: Lint PHP source and tests
+        run: find app tests -type f -name '*.php' -print0 | xargs -0 -n1 php -l
+      - name: Validate Cashfree transaction records
+        run: php tests/CashfreePaymentRecordsTest.php
+      - name: Validate admin export authorization and CSV safety
+        run: php tests/AdminExportAuthorizationTest.php

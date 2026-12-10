@@ -57,7 +57,8 @@ if ($cashfreeReturnId !== '') {
             $providerOrder = $cashfreeGateway->fetchOrder($cashfreeReturnId);
             $providerStatus = strtoupper((string)($providerOrder['order_status'] ?? ''));
             if ($providerStatus === 'PAID') {
-                if (CashfreeOrderLifecycle::settlePaid($connection, (int)$cashfreeOrder['id'], $providerOrder)) {
+                $providerPayments = $cashfreeGateway->fetchPayments($cashfreeReturnId);
+                if (CashfreeOrderLifecycle::settlePaid($connection, (int)$cashfreeOrder['id'], $providerOrder, $providerPayments)) {
                     $cashfreeNotice = 'Cashfree sandbox payment verified. Your order is confirmed.';
                     audit_log('cashfree_payment_verified', ['order_id' => (int)$cashfreeOrder['id']]);
                     if (($cashfreeCheckout['order_id'] ?? '') === $cashfreeReturnId) {
@@ -532,6 +533,7 @@ if (($_POST['place_order'] ?? '') === '1') {
                     <div><span>Delivery</span><strong>Free</strong></div>
                     <hr>
                     <div><span>Total</span><strong>₹<?= number_format(max(0, $subtotal - $couponDiscount), 2) ?></strong></div>
+                    <p class="form-hint">Before ordering, please read our <a href="<?= esc(app_url('terms')) ?>">Terms &amp; Conditions</a>, <a href="<?= esc(app_url('privacy-policy')) ?>">Privacy Policy</a>, <a href="<?= esc(app_url('cancellation-policy')) ?>">Cancellation Policy</a>, <a href="<?= esc(app_url('return-policy')) ?>">Return Policy</a> and <a href="<?= esc(app_url('shipping-policy')) ?>">Shipping Policy</a>. See the <a href="<?= esc(app_url('refund-policy')) ?>">Refund Policy</a> for refund details.</p>
                     <input type="hidden" name="place_order" value="1">
                     <button class="button primary full" type="submit">Place order</button>
                 </aside>

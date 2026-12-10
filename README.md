@@ -1,2 +1,19 @@
-# Syeh
-Hswh
+# Alien Enterprise Marketplace
+
+PHP and MySQL marketplace for customers, sellers, and administrators. Requires PHP 8.0+, PDO MySQL, and MySQL 8.0 or compatible MariaDB.
+
+## Configuration and deployment
+
+Keep database and provider credentials in the hosting environment, never in the repository. For an existing installation, take and verify a restorable database backup before applying reviewed migrations. Do not deploy schema-dependent payment features before their migration has been applied.
+
+For an isolated subdomain, set the web-server variable `APP_ENV_FILE` to the environment file path relative to the application root (for example, `.env`). When this override is set, the application does not fall back to the legacy environment file path. Protect the file from web access with the site's server rules.
+
+Cashfree is sandbox-only in this source. Before enabling payment transactions on an existing database, apply `bug-fix/migrations/011-cashfree-payment-transactions.sql` after the existing order schema is present. The migration stores provider transaction IDs, status, amount, currency, payment group, capture state, and timestamps; it does not store card details. The application must be configured with sandbox credentials and a non-production return URL.
+
+Run the focused payment-record validation checks with:
+
+```powershell
+php tests\CashfreePaymentRecordsTest.php
+```
+
+Database-backed migration and authenticated checkout tests require a separate staging database and authorized test accounts. Do not run these tests against production.

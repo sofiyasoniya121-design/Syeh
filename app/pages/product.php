@@ -132,6 +132,7 @@ try {
                 <button class="button primary" type="submit" <?= (int)$product['stock'] < 1 || empty($product['seller_open']) ? 'disabled' : '' ?>><?= empty($product['seller_open']) ? 'Store closed' : 'Add to cart' ?></button>
             </form>
             <div class="detail-trust">✓ Secure checkout &nbsp; · &nbsp; ✓ COD available &nbsp; · &nbsp; ✓ Seller managed delivery</div>
+            <p class="form-hint">Check this product's description for any product-specific return terms before ordering. Returns are limited to wrong or damaged items where the product is marked return-eligible. <a href="<?= esc(app_url('return-policy')) ?>">Read the Return Policy</a>.</p>
         </div>
     </div>
 </section>

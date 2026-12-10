@@ -26,7 +26,7 @@ $page = basename((string)($_GET['page'] ?? 'home'));
 $allowedPages = [
     'home', 'shop', 'product', 'cart', 'checkout', 'account',
     'login', 'register', 'otp', 'vendors', 'vendor-register', 'about', 'contact',
-    'privacy-policy', 'terms', 'refund-policy', 'marketplace', 'orders', 'wishlist',
+    'privacy-policy', 'terms', 'refund-policy', 'shipping-policy', 'cancellation-policy', 'return-policy', 'marketplace', 'orders', 'wishlist',
     'role-login', 'seller-dashboard', 'admin-dashboard', 'super-admin-dashboard', 'change-password',
     'forgot-password', 'reset-password', 'invoice', 'image-credits'
 ];
@@ -187,7 +187,10 @@ require __DIR__ . '/app/pages/' . $page . '.php';
             <a href="<?= esc(app_url('contact')) ?>">Contact Us</a>
             <a href="<?= esc(app_url('privacy-policy')) ?>">Privacy Policy</a>
             <a href="<?= esc(app_url('terms')) ?>">Terms &amp; Conditions</a>
-            <a href="<?= esc(app_url('refund-policy')) ?>">Return &amp; Refund Policy</a>
+            <a href="<?= esc(app_url('shipping-policy')) ?>">Shipping Policy</a>
+            <a href="<?= esc(app_url('cancellation-policy')) ?>">Cancellation Policy</a>
+            <a href="<?= esc(app_url('return-policy')) ?>">Return Policy</a>
+            <a href="<?= esc(app_url('refund-policy')) ?>">Refund Policy</a>
             <a href="<?= esc(app_url('image-credits')) ?>">Image credits</a>
         </div>
     </div>
