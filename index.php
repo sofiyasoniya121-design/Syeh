@@ -92,7 +92,7 @@ if ($page === 'reset-password') {
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="<?= esc($siteUrl) ?>assets/css/style.css?v=20261210-1">
+    <link rel="stylesheet" href="<?= esc($siteUrl) ?>assets/css/style.css?v=20261210-4">
     <script type="application/ld+json">
     {
         "@context": "https://schema.org",
