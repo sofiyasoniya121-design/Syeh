@@ -53,6 +53,9 @@ if (($_POST['login'] ?? '') === '1') {
                             'admin', 'super_admin', 'manager', 'salesman', 'developer', 'financer' => ['Admin login', app_url('admin-login')],
                             default => ['Customer login', app_url('login')],
                         };
+                    } elseif ((int)$userRow['signup_verified'] !== 1) {
+                        $error = 'Verify your new account with a one-time code before signing in with a password.';
+                        $loginPortalLink = ['Verify account with a one-time code', app_url('otp', ['role' => $otpRole])];
                     } else {
                         session_regenerate_id(true);
                         $_SESSION['csrf_token'] = bin2hex(random_bytes(32));

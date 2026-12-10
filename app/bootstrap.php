@@ -116,6 +116,14 @@ function sms_settings_configured(array $sms): bool {
         && (string)($sms['endpoint'] ?? '') === 'https://api.textlocal.in/send/';
 }
 
+function registration_otp_channel(string $mode, bool $emailReady, bool $smsReady): ?string {
+    if (in_array($mode, ['sms', 'both'], true) && $smsReady) {
+        return 'sms';
+    }
+
+    return $emailReady ? 'email' : null;
+}
+
 function save_otp_provider_settings(PDO $connection, int $actorId, array $input): void {
     $settings = otp_provider_settings($connection);
     $mode = (string)($input['delivery_mode'] ?? '');
@@ -401,6 +409,82 @@ function send_login_otp(string $channel, string $destination, string $code): boo
     }
     $result = json_decode($response, true);
     return is_array($result) && ($result['status'] ?? '') === 'success';
+}
+
+function create_user_otp_challenge(PDO $connection, int $userId, string $channel, array $destinations): array {
+    if (!in_array($channel, ['email', 'sms', 'both'], true)) {
+        throw new InvalidArgumentException('OTP delivery channel is invalid.');
+    }
+    $requiredChannels = $channel === 'both' ? ['email', 'sms'] : [$channel];
+    if (array_diff($requiredChannels, array_keys($destinations))) {
+        throw new InvalidArgumentException('OTP delivery destinations do not match the selected channel.');
+    }
+    foreach ($requiredChannels as $deliveryChannel) {
+        $destination = trim((string)$destinations[$deliveryChannel]);
+        $valid = $deliveryChannel === 'email'
+            ? filter_var($destination, FILTER_VALIDATE_EMAIL) !== false
+            : preg_match('/^\d{10}$/D', preg_replace('/\D/', '', $destination)) === 1;
+        if (!$valid) {
+            throw new InvalidArgumentException('OTP delivery destination is invalid.');
+        }
+        $destinations[$deliveryChannel] = $deliveryChannel === 'email'
+            ? strtolower($destination)
+            : preg_replace('/\D/', '', $destination);
+    }
+
+    $targetKey = implode("\0", array_map(static fn(string $key): string => (string)$destinations[$key], $requiredChannels));
+    $targetHash = hash_hmac('sha256', $channel . "\0" . $targetKey, app_encryption_key());
+    $requestHash = hash_hmac('sha256', "otp-request\0" . (string)($_SERVER['REMOTE_ADDR'] ?? 'unknown'), app_encryption_key());
+    $code = str_pad((string)random_int(0, 999999), 6, '0', STR_PAD_LEFT);
+    $codeHash = otp_code_hash($code);
+
+    $connection->beginTransaction();
+    try {
+        $cleanOld = $connection->prepare('DELETE FROM login_otp_challenges WHERE user_id=? AND created_at<DATE_SUB(NOW(), INTERVAL 1 DAY)');
+        $cleanOld->execute([$userId]);
+        $rateQuery = $connection->prepare('SELECT COUNT(*) FROM login_otp_challenges WHERE target_hash=? AND created_at>=DATE_SUB(NOW(), INTERVAL 15 MINUTE)');
+        $rateQuery->execute([$targetHash]);
+        $requestRateQuery = $connection->prepare('SELECT COUNT(*) FROM login_otp_challenges WHERE request_hash=? AND created_at>=DATE_SUB(NOW(), INTERVAL 15 MINUTE)');
+        $requestRateQuery->execute([$requestHash]);
+        if ((int)$rateQuery->fetchColumn() >= 3 || (int)$requestRateQuery->fetchColumn() >= 10) {
+            $connection->rollBack();
+            return ['status' => 'rate_limited'];
+        }
+
+        $expireOld = $connection->prepare('UPDATE login_otp_challenges SET expires_at=NOW() WHERE target_hash=? AND consumed_at IS NULL AND expires_at>NOW()');
+        $expireOld->execute([$targetHash]);
+        $insertChallenge = $connection->prepare('INSERT INTO login_otp_challenges (user_id,channel,target_hash,request_hash,code_hash,expires_at) VALUES (?,?,?,?,?,DATE_ADD(NOW(), INTERVAL 5 MINUTE))');
+        $insertChallenge->execute([$userId, $channel, $targetHash, $requestHash, $codeHash]);
+        $challengeId = (int)$connection->lastInsertId();
+        $connection->commit();
+    } catch (Throwable $e) {
+        if ($connection->inTransaction()) {
+            $connection->rollBack();
+        }
+        throw $e;
+    }
+
+    $deliverySucceeded = true;
+    try {
+        foreach ($requiredChannels as $deliveryChannel) {
+            if (!send_login_otp($deliveryChannel, (string)$destinations[$deliveryChannel], $code)) {
+                $deliverySucceeded = false;
+            }
+        }
+    } catch (Throwable $e) {
+        $deliverySucceeded = false;
+        error_log('OTP delivery processing failed for user id ' . $userId . ' via ' . $channel . ': ' . get_class($e));
+    }
+    if (!$deliverySucceeded) {
+        $expireFailedDelivery = $connection->prepare('UPDATE login_otp_challenges SET expires_at=NOW() WHERE id=? AND consumed_at IS NULL');
+        $expireFailedDelivery->execute([$challengeId]);
+        error_log('OTP delivery failed for user id ' . $userId . ' via ' . $channel);
+    }
+
+    return [
+        'status' => $deliverySucceeded ? 'sent' : 'delivery_failed',
+        'challenge_id' => $challengeId,
+    ];
 }
 
 function db(): PDO {

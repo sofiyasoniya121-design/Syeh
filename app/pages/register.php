@@ -1,6 +1,25 @@
 <?php
 $error = $success = '';
 $continueToSeller = (($_GET['next'] ?? $_POST['next'] ?? '') === 'seller');
+$signupOtpSettingsError = '';
+$signupOtpChannel = null;
+try {
+    if (!$pdo instanceof PDO) {
+        throw new RuntimeException('The account database is unavailable.');
+    }
+    $signupOtpSettings = otp_provider_settings($pdo);
+    app_encryption_key();
+    $emailReady = email_settings_configured($signupOtpSettings['email']);
+    $smsReady = sms_settings_configured($signupOtpSettings['sms']);
+    $signupOtpChannel = registration_otp_channel((string)($signupOtpSettings['mode'] ?? ''), $emailReady, $smsReady);
+    if ($signupOtpChannel === null) {
+        $signupOtpSettingsError = 'Signup verification is unavailable. Please contact support.';
+    }
+} catch (Throwable $e) {
+    error_log('Signup OTP settings lookup failed: ' . $e->getMessage());
+    $signupOtpSettingsError = 'Signup verification is temporarily unavailable. Please try again later.';
+}
+
 if (($_POST['register'] ?? '') === '1') {
     require_csrf();
     $name = trim((string)($_POST['name'] ?? ''));
@@ -8,36 +27,59 @@ if (($_POST['register'] ?? '') === '1') {
     $mobileInput = trim((string)($_POST['mobile'] ?? ''));
     $mobile = preg_replace('/\D/', '', $mobileInput);
     $password = (string)($_POST['password'] ?? '');
-    if ($name === '' || strlen($name) > 120 || (!$email && !$mobileInput) || strlen($password) < 8 || strlen($password) > 72) {
-        $error = 'Enter your name, provide email or mobile, and use a password between 8 and 72 characters.';
+    $requiredContactMissing = $signupOtpChannel === 'sms'
+        ? $mobileInput === ''
+        : $email === '';
+    if ($signupOtpChannel === null) {
+        $error = $signupOtpSettingsError;
+    } elseif ($name === '' || strlen($name) > 120 || $requiredContactMissing || strlen($password) < 8 || strlen($password) > 72) {
+        $error = $signupOtpChannel === 'sms'
+            ? 'Enter your name, mobile number, and a password between 8 and 72 characters.'
+            : 'Enter your name, email address, and a password between 8 and 72 characters.';
     } elseif ($email !== '' && (strlen($email) > 190 || !filter_var($email, FILTER_VALIDATE_EMAIL))) {
         $error = 'Enter a valid email address.';
     } elseif ($mobileInput !== '' && strlen($mobile) !== 10) {
         $error = 'Enter a valid 10-digit mobile number.';
     } else {
+        $userId = 0;
         try {
-            $stmt = $pdo->prepare('INSERT INTO users (name,email,mobile,password_hash) VALUES (?,?,?,?)');
-            $stmt->execute([$name, $email ?: null, $mobile ?: null, password_hash($password, PASSWORD_DEFAULT)]);
-            if ($continueToSeller) {
-                session_regenerate_id(true);
-                $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
-                $_SESSION['user_id'] = (int)$pdo->lastInsertId();
-                $_SESSION['auth_version'] = 0;
-                $_SESSION['auth_last_activity'] = time();
-                header('Location: ' . app_url('vendor-register'));
-                exit;
+            $stmt = $pdo->prepare('INSERT INTO users (name,email,mobile,password_hash,signup_verified,signup_verification_channel) VALUES (?,?,?,?,0,?)');
+            $stmt->execute([$name, $email ?: null, $mobile ?: null, password_hash($password, PASSWORD_DEFAULT), $signupOtpChannel]);
+            $userId = (int)$pdo->lastInsertId();
+
+            try {
+                $destination = $signupOtpChannel === 'sms' ? $mobile : $email;
+                $challenge = create_user_otp_challenge($pdo, $userId, $signupOtpChannel, [$signupOtpChannel => $destination]);
+            } catch (Throwable $e) {
+                error_log('Signup OTP challenge creation failed for user id ' . $userId . ': ' . $e->getMessage());
+                $challenge = ['status' => 'delivery_failed'];
             }
-            $success = 'Account created. You can now login.';
+
+            $_SESSION['otp_challenge_id'] = (int)($challenge['challenge_id'] ?? 0);
+            $_SESSION['otp_challenge_pending'] = true;
+            $_SESSION['otp_login_role'] = 'customer';
+            $_SESSION['otp_signup_next'] = $continueToSeller ? 'seller' : '';
+            $_SESSION['otp_registration_notice'] = match ($challenge['status'] ?? '') {
+                'sent' => 'Your account was created. Enter the verification code sent to your ' . ($signupOtpChannel === 'sms' ? 'mobile' : 'email') . '.',
+                'rate_limited' => 'Your account was created, but too many codes were requested. Please wait before requesting another code.',
+                default => 'Your account was created, but we could not confirm code delivery. Request a new code or try again later.',
+            };
+            header('Location: ' . app_url('otp', ['role' => 'customer']));
+            exit;
         } catch (PDOException $e) {
             if ((string)$e->getCode() === '23000') {
                 $error = 'Email or mobile is already registered. Please log in instead.';
             } else {
                 error_log('Account registration failed: ' . $e->getMessage());
-                $error = 'We could not create your account. Please try again later.';
+                $error = $userId > 0
+                    ? 'Your account was created but verification could not start. Use one-time-code login to verify it.'
+                    : 'We could not create your account. Please try again later.';
             }
         } catch (Throwable $e) {
             error_log('Account registration failed: ' . $e->getMessage());
-            $error = 'We could not create your account. Please try again later.';
+            $error = $userId > 0
+                ? 'Your account was created but verification could not start. Use one-time-code login to verify it.'
+                : 'We could not create your account. Please try again later.';
         }
     }
 }
@@ -47,15 +89,17 @@ if (($_POST['register'] ?? '') === '1') {
         <p class="section-label">Join Alien Enterprise</p><h1>Create account</h1>
         <?php if ($error): ?><p class="form-error"><?= esc($error) ?></p><?php endif; ?>
         <?php if ($success): ?><p class="form-success"><?= esc($success) ?></p><?php endif; ?>
+        <?php if ($signupOtpSettingsError): ?><p class="form-error" role="alert"><?= esc($signupOtpSettingsError) ?></p><?php endif; ?>
+        <p class="auth-note">A one-time code is required to verify each new account. Delivery: <?= $signupOtpChannel === 'sms' ? 'Mobile / SMS' : ($signupOtpChannel === 'email' ? 'Email' : 'Unavailable') ?>. After verification, you can sign in with either your password or a one-time code.</p>
         <form method="post">
             <?= csrf_field() ?>
             <input type="hidden" name="register" value="1">
             <?php if ($continueToSeller): ?><input type="hidden" name="next" value="seller"><?php endif; ?>
             <label><span>Full name</span><input name="name" required></label>
-            <label><span>Email</span><input name="email" type="email"></label>
-            <label><span>Mobile number</span><input name="mobile" type="tel" pattern="[0-9]{10}"></label>
+            <label><span>Email</span><input name="email" type="email" <?= $signupOtpChannel === 'email' ? 'required' : '' ?>></label>
+            <label><span>Mobile number</span><input name="mobile" type="tel" pattern="[0-9]{10}" <?= $signupOtpChannel === 'sms' ? 'required' : '' ?>></label>
             <label><span>Password</span><input name="password" type="password" minlength="8" maxlength="72" required></label>
-            <button class="button primary full" type="submit">Create account</button>
+            <button class="button primary full" type="submit" <?= $signupOtpChannel === null ? 'disabled' : '' ?>>Create account and verify</button>
         </form>
         <p class="auth-switch">Already a customer? <a href="<?= esc(app_url('login', $continueToSeller ? ['next' => 'seller'] : [])) ?>">Login</a></p>
     </div>

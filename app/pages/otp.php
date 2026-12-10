@@ -14,7 +14,8 @@ if (!isset($roleRoutes[$roleScope])) {
 }
 
 $error = '';
-$notice = '';
+$notice = (string)($_SESSION['otp_registration_notice'] ?? '');
+unset($_SESSION['otp_registration_notice']);
 $otpSettingsError = '';
 $deliveryMode = 'email';
 $emailDeliveryReady = false;
@@ -41,6 +42,7 @@ $modeReady = match ($deliveryMode) {
     default => false,
 };
 $modeReady = $modeReady && $otpSigningReady;
+$requestOtpAvailable = $modeReady || (($emailDeliveryReady || $smsDeliveryReady) && $otpSigningReady);
 $requestAttempts = $_SESSION['otp_request_attempts'] ?? ['count' => 0, 'started_at' => time()];
 if (!is_array($requestAttempts) || !isset($requestAttempts['count'], $requestAttempts['started_at']) || time() - (int)$requestAttempts['started_at'] >= 900) {
     $requestAttempts = ['count' => 0, 'started_at' => time()];
@@ -53,89 +55,75 @@ if (($_POST['request_otp'] ?? '') === '1') {
     } else {
         $requestAttempts['count'] = (int)$requestAttempts['count'] + 1;
         $_SESSION['otp_request_attempts'] = $requestAttempts;
-        $channel = $deliveryMode;
         $identity = trim((string)($_POST['identity'] ?? ''));
-        if (!in_array($channel, ['email', 'sms', 'both'], true)) {
+        if (!in_array($deliveryMode, ['email', 'sms', 'both'], true)) {
             $error = 'The configured OTP delivery method is invalid.';
-        } elseif (!$modeReady) {
-            $error = 'That OTP delivery method is not configured yet. Please contact support.';
         } else {
             try {
                 $normalizedMobile = preg_replace('/\D/', '', $identity);
-            if (filter_var($identity, FILTER_VALIDATE_EMAIL)) {
-                $userQuery = $pdo->prepare('SELECT id,role,status,email,mobile FROM users WHERE email=? LIMIT 1');
-                $userQuery->execute([strtolower($identity)]);
-            } elseif (strlen($normalizedMobile) === 12 && str_starts_with($normalizedMobile, '91')) {
-                $normalizedMobile = substr($normalizedMobile, 2);
-                $userQuery = $pdo->prepare('SELECT id,role,status,email,mobile FROM users WHERE mobile=? LIMIT 1');
-                $userQuery->execute([$normalizedMobile]);
-            } elseif (preg_match('/^\d{10}$/D', $normalizedMobile) === 1) {
-                $userQuery = $pdo->prepare('SELECT id,role,status,email,mobile FROM users WHERE mobile=? LIMIT 1');
-                $userQuery->execute([$normalizedMobile]);
-            } else {
-                $userQuery = null;
-                $error = 'Enter a valid email address or 10-digit mobile number.';
-            }
-            if ($userQuery instanceof PDOStatement) {
+                if (filter_var($identity, FILTER_VALIDATE_EMAIL)) {
+                    $userQuery = $pdo->prepare('SELECT id,role,status,email,mobile,signup_verified,signup_verification_channel FROM users WHERE email=? LIMIT 1');
+                    $userQuery->execute([strtolower($identity)]);
+                } elseif (strlen($normalizedMobile) === 12 && str_starts_with($normalizedMobile, '91')) {
+                    $normalizedMobile = substr($normalizedMobile, 2);
+                    $userQuery = $pdo->prepare('SELECT id,role,status,email,mobile,signup_verified,signup_verification_channel FROM users WHERE mobile=? LIMIT 1');
+                    $userQuery->execute([$normalizedMobile]);
+                } elseif (preg_match('/^\d{10}$/D', $normalizedMobile) === 1) {
+                    $userQuery = $pdo->prepare('SELECT id,role,status,email,mobile,signup_verified,signup_verification_channel FROM users WHERE mobile=? LIMIT 1');
+                    $userQuery->execute([$normalizedMobile]);
+                } else {
+                    $userQuery = null;
+                    $error = 'Enter a valid email address or 10-digit mobile number.';
+                }
+                if ($userQuery instanceof PDOStatement) {
                     $candidate = $userQuery->fetch(PDO::FETCH_ASSOC);
                     $userId = $candidate
                         && $candidate['status'] === 'active'
                         && in_array((string)$candidate['role'], $roleRoutes[$roleScope], true)
                             ? (int)$candidate['id']
                             : null;
+                    $channel = $deliveryMode;
                     $destinations = [];
                     if ($userId !== null) {
                         $email = strtolower(trim((string)($candidate['email'] ?? '')));
                         $mobile = preg_replace('/\D/', '', (string)($candidate['mobile'] ?? ''));
-                        if ($channel === 'email' && filter_var($email, FILTER_VALIDATE_EMAIL)) {
-                        $destinations = ['email' => $email];
-                        } elseif ($channel === 'sms' && preg_match('/^\d{10}$/D', $mobile) === 1) {
-                        $destinations = ['sms' => $mobile];
-                        } elseif ($channel === 'both' && filter_var($email, FILTER_VALIDATE_EMAIL) && preg_match('/^\d{10}$/D', $mobile) === 1) {
-                        $destinations = ['email' => $email, 'sms' => $mobile];
+                        if ((int)$candidate['signup_verified'] === 0) {
+                            $channel = in_array($candidate['signup_verification_channel'], ['email', 'sms'], true)
+                                ? (string)$candidate['signup_verification_channel']
+                                : 'email';
+                            $channelReady = $channel === 'sms' ? $smsDeliveryReady : $emailDeliveryReady;
+                            if ($channelReady) {
+                                if ($channel === 'email' && filter_var($email, FILTER_VALIDATE_EMAIL)) {
+                                    $destinations = ['email' => $email];
+                                } elseif ($channel === 'sms' && preg_match('/^\d{10}$/D', $mobile) === 1) {
+                                    $destinations = ['sms' => $mobile];
+                                }
+                            }
+                        } elseif ($modeReady) {
+                            if ($channel === 'email' && filter_var($email, FILTER_VALIDATE_EMAIL)) {
+                                $destinations = ['email' => $email];
+                            } elseif ($channel === 'sms' && preg_match('/^\d{10}$/D', $mobile) === 1) {
+                                $destinations = ['sms' => $mobile];
+                            } elseif ($channel === 'both' && filter_var($email, FILTER_VALIDATE_EMAIL) && preg_match('/^\d{10}$/D', $mobile) === 1) {
+                                $destinations = ['email' => $email, 'sms' => $mobile];
+                            }
                         }
                     }
                     $_SESSION['otp_challenge_id'] = 0;
                     $_SESSION['otp_challenge_pending'] = true;
                     $_SESSION['otp_login_role'] = $roleScope;
                     if ($userId !== null && $destinations) {
-                        $targetKey = implode("\0", $destinations);
-                        $targetHash = hash_hmac('sha256', $channel . "\0" . $targetKey, app_encryption_key());
-                        $requestHash = hash_hmac('sha256', "otp-request\0" . (string)($_SERVER['REMOTE_ADDR'] ?? 'unknown'), app_encryption_key());
-                        $code = str_pad((string)random_int(0, 999999), 6, '0', STR_PAD_LEFT);
-                        $codeHash = otp_code_hash($code);
-                        $pdo->beginTransaction();
-                        $cleanOld = $pdo->prepare('DELETE FROM login_otp_challenges WHERE user_id=? AND created_at<DATE_SUB(NOW(), INTERVAL 1 DAY)');
-                        $cleanOld->execute([$userId]);
-                        $rateQuery = $pdo->prepare('SELECT COUNT(*) FROM login_otp_challenges WHERE target_hash=? AND created_at>=DATE_SUB(NOW(), INTERVAL 15 MINUTE)');
-                        $rateQuery->execute([$targetHash]);
-                        $requestRateQuery = $pdo->prepare('SELECT COUNT(*) FROM login_otp_challenges WHERE request_hash=? AND created_at>=DATE_SUB(NOW(), INTERVAL 15 MINUTE)');
-                        $requestRateQuery->execute([$requestHash]);
-                        if ((int)$rateQuery->fetchColumn() >= 3 || (int)$requestRateQuery->fetchColumn() >= 10) {
-                            $pdo->rollBack();
-                        } else {
-                            $expireOld = $pdo->prepare('UPDATE login_otp_challenges SET expires_at=NOW() WHERE target_hash=? AND consumed_at IS NULL AND expires_at>NOW()');
-                            $expireOld->execute([$targetHash]);
-                            $insertChallenge = $pdo->prepare('INSERT INTO login_otp_challenges (user_id,channel,target_hash,request_hash,code_hash,expires_at) VALUES (?,?,?,?,?,DATE_ADD(NOW(), INTERVAL 5 MINUTE))');
-                            $insertChallenge->execute([$userId, $channel, $targetHash, $requestHash, $codeHash]);
-                            $challengeId = (int)$pdo->lastInsertId();
-                            $pdo->commit();
-                            $_SESSION['otp_challenge_id'] = $challengeId;
-                            $deliverySucceeded = true;
-                            foreach ($destinations as $deliveryChannel => $destination) {
-                                if (!send_login_otp($deliveryChannel, $destination, $code)) {
-                                    $deliverySucceeded = false;
-                                }
-                            }
-                            if (!$deliverySucceeded) {
-                                $expireFailedDelivery = $pdo->prepare('UPDATE login_otp_challenges SET expires_at=NOW() WHERE id=? AND consumed_at IS NULL');
-                                $expireFailedDelivery->execute([$challengeId]);
-                                error_log('OTP delivery failed for user id ' . $userId . ' via ' . $channel);
-                            }
-                        }
+                        $challenge = create_user_otp_challenge($pdo, $userId, $channel, $destinations);
+                        $_SESSION['otp_challenge_id'] = (int)($challenge['challenge_id'] ?? 0);
+                    } elseif ($userId !== null && !$modeReady && (int)$candidate['signup_verified'] !== 0) {
+                        $error = 'That OTP delivery method is not configured yet. Please contact support.';
+                    } elseif ($userId !== null && !$destinations && (int)$candidate['signup_verified'] === 0) {
+                        $error = 'The required signup verification channel is unavailable. Please contact support.';
                     }
-                    $notice = 'If the account matches this sign-in page, a one-time code has been sent. It expires in 5 minutes. If no code arrives, use password login or contact support.';
-            }
+                    if ($error === '') {
+                        $notice = 'If the account matches this sign-in page, a one-time code has been sent. It expires in 5 minutes. If no code arrives, use password login or contact support.';
+                    }
+                }
             } catch (Throwable $e) {
                 if ($pdo && $pdo->inTransaction()) {
                     $pdo->rollBack();
@@ -179,13 +167,14 @@ if (($_POST['verify_otp'] ?? '') === '1') {
                     $pdo->commit();
                     $error = 'This code is invalid or expired. Request a new one.';
                 } else {
+                    $signupNext = (string)($_SESSION['otp_signup_next'] ?? '');
                     $consumeChallenge = $pdo->prepare('UPDATE login_otp_challenges SET consumed_at=NOW() WHERE id=? AND consumed_at IS NULL');
                     $consumeChallenge->execute([$challengeId]);
                     if ($challenge['channel'] === 'both') {
-                        $verifyContact = $pdo->prepare('UPDATE users SET email_verified=1,mobile_verified=1 WHERE id=?');
+                        $verifyContact = $pdo->prepare('UPDATE users SET email_verified=1,mobile_verified=1,signup_verified=1 WHERE id=?');
                     } else {
                         $verificationColumn = $challenge['channel'] === 'email' ? 'email_verified' : 'mobile_verified';
-                        $verifyContact = $pdo->prepare("UPDATE users SET {$verificationColumn}=1 WHERE id=?");
+                        $verifyContact = $pdo->prepare("UPDATE users SET {$verificationColumn}=1,signup_verified=1 WHERE id=?");
                     }
                     $verifyContact->execute([(int)$userRow['id']]);
                     $pdo->commit();
@@ -195,12 +184,15 @@ if (($_POST['verify_otp'] ?? '') === '1') {
                     $_SESSION['user_id'] = (int)$userRow['id'];
                     $_SESSION['auth_version'] = (int)$userRow['auth_version'];
                     $_SESSION['auth_last_activity'] = time();
-                    unset($_SESSION['otp_challenge_id'], $_SESSION['otp_challenge_pending'], $_SESSION['otp_login_role']);
+                    unset($_SESSION['otp_challenge_id'], $_SESSION['otp_challenge_pending'], $_SESSION['otp_login_role'], $_SESSION['otp_signup_next']);
                     $destination = match ((string)$userRow['role']) {
                         'seller' => app_url('seller-dashboard'),
                         'admin', 'super_admin', 'manager', 'salesman', 'developer', 'financer' => app_url('admin-dashboard'),
                         default => app_url('account'),
                     };
+                    if ($signupNext === 'seller' && $userRow['role'] === 'customer') {
+                        $destination = app_url('vendor-register');
+                    }
                     header('Location: ' . $destination);
                     exit;
                 }
@@ -236,7 +228,7 @@ $backToLogin = match ($roleScope) {
             <input type="hidden" name="role" value="<?= esc($roleScope) ?>">
             <label><span>Email or mobile number</span><input name="identity" maxlength="190" autocomplete="username" required></label>
             <p class="auth-note">Delivery: <?= esc(match ($deliveryMode) { 'email' => 'Email', 'sms' => 'Mobile / SMS', 'both' => 'Email and Mobile', default => 'Unavailable' }) ?></p>
-            <button class="button primary full" type="submit" <?= $modeReady ? '' : 'disabled' ?>>Send one-time code</button>
+            <button class="button primary full" type="submit" <?= $requestOtpAvailable ? '' : 'disabled' ?>>Send one-time code</button>
         </form>
         <?php if (!empty($_SESSION['otp_challenge_pending'])): ?>
         <form method="post">

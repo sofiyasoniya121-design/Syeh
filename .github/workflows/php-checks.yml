@@ -24,3 +24,5 @@ jobs:
         run: php tests/CashfreePaymentRecordsTest.php
       - name: Validate admin export authorization and CSV safety
         run: php tests/AdminExportAuthorizationTest.php
+      - name: Validate signup OTP delivery selection
+        run: php tests/RegistrationOtpVerificationTest.php

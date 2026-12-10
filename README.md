@@ -10,10 +10,13 @@ For an isolated subdomain, set the web-server variable `APP_ENV_FILE` to the env
 
 Cashfree is sandbox-only in this source. Before enabling payment transactions on an existing database, apply `bug-fix/migrations/011-cashfree-payment-transactions.sql` after the existing order schema is present. The migration stores provider transaction IDs, status, amount, currency, payment group, capture state, and timestamps; it does not store card details. The application must be configured with sandbox credentials and a non-production return URL.
 
-Run the focused payment-record validation checks with:
+New public signups must verify their account with an OTP before password login. Apply `bug-fix/migrations/012-signup-otp-verification.sql` before deploying this behavior; existing accounts remain verified by default. Email is used until SMS is configured and selected for OTP delivery, after which new signups are verified by SMS. Password login and OTP-only login remain separate options.
+
+Run the focused PHP validation checks with:
 
 ```powershell
 php tests\CashfreePaymentRecordsTest.php
+php tests\RegistrationOtpVerificationTest.php
 ```
 
 Database-backed migration and authenticated checkout tests require a separate staging database and authorized test accounts. Do not run these tests against production.
