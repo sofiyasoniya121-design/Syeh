@@ -18,7 +18,7 @@ $hue = $seed % 360;
 $accent = 'hsl(' . $hue . ' 58% 42%)';
 $accentLight = 'hsl(' . $hue . ' 55% 94%)';
 header('Content-Type: image/svg+xml');
-header('Cache-Control: public, max-age=86400');
+header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
 echo '<svg xmlns="http://www.w3.org/2000/svg" width="900" height="900" viewBox="0 0 900 900">';
 echo '<rect width="900" height="900" fill="' . $accentLight . '"/>';
 echo '<circle cx="450" cy="395" r="250" fill="#ffffff"/>';
