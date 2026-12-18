@@ -53,7 +53,6 @@ if (($_POST['contact_submit'] ?? '') === '1') {
 <section class="section">
     <div class="container contact-grid-page">
         <div class="form-card">
-            <h2><?= esc($business['name']) ?> · <?= esc($business['brand']) ?> Support</h2>
             <p><strong>Business name:</strong> <?= esc($business['name']) ?></p>
             <p><strong>Phone:</strong> <a href="tel:<?= esc($business['phone']) ?>"><?= esc($business['phone']) ?></a></p>
             <p><strong>Email:</strong> <a href="mailto:<?= esc($business['email']) ?>"><?= esc($business['email']) ?></a></p>
