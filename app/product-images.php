@@ -196,6 +196,7 @@ function product_image_details(array $product): array
             'name' => trim((string)($product['name'] ?? 'Grocery product')),
             'category' => trim((string)($product['category'] ?? 'Grocery')),
             'sku' => trim((string)($product['sku'] ?? '')),
+            'v' => '20261218-1',
         ];
         return [
             'url' => '/product-image.php?' . http_build_query($illustrationParams),
