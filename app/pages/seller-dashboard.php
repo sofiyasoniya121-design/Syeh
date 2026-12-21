@@ -48,6 +48,8 @@ if (!isset($sellerTabs[$activeSellerTab])) {
 $sellerError = '';
 $sellerSuccess = '';
 $newProductImage = null;
+$sellerProductImportPreview = null;
+$sellerProductImportUrl = '';
 $masterCatalogItems = [];
 $action = (string)($_POST['action'] ?? '');
 if (in_array($action, ['create_coupon', 'update_coupon', 'deactivate_coupon', 'activate_coupon'], true)) {
@@ -67,11 +69,44 @@ if (in_array($action, ['create_coupon', 'update_coupon', 'deactivate_coupon', 'a
         $sellerError = 'The coupon could not be saved. Please try again.';
     }
 }
-if (in_array($action, ['add', 'import_workbook', 'edit', 'delete', 'update_store', 'update_bank_details', 'toggle_store', 'update_shipment', 'request_payout', 'approve_return', 'reject_return'], true)) {
+if (in_array($action, ['add', 'import_workbook', 'import_product_url', 'save_imported_seller_product', 'edit', 'delete', 'update_store', 'update_bank_details', 'toggle_store', 'update_shipment', 'request_payout', 'approve_return', 'reject_return'], true)) {
     require_csrf();
     try {
         $pdo = db();
-        if ($action === 'import_workbook') {
+        if ($action === 'import_product_url') {
+            $sourceUrl = trim((string)($_POST['product_url'] ?? ''));
+            $sellerProductImportUrl = $sourceUrl;
+            try {
+                $sellerProductImportPreview = product_import_parse_metadata($sourceUrl, product_import_fetch_html($sourceUrl));
+                $sellerProductImportPreview['stock'] = '0';
+                $sellerProductImportPreview['sku'] = '';
+                $sellerProductImportPreview['is_fetched'] = true;
+                $sellerSuccess = 'Product details fetched. Review every field, enter stock and price details, and confirm image rights before submitting.';
+            } catch (InvalidArgumentException | RuntimeException $e) {
+                $sellerError = $e->getMessage();
+            }
+        } elseif ($action === 'save_imported_seller_product') {
+            $sellerProductImportPreview = [
+                'source_url' => (string)($_POST['product_source_url'] ?? ''),
+                'name' => (string)($_POST['name'] ?? ''),
+                'brand' => (string)($_POST['brand'] ?? ''),
+                'sku' => (string)($_POST['sku'] ?? ''),
+                'category' => (string)($_POST['category'] ?? ''),
+                'unit' => (string)($_POST['unit'] ?? ''),
+                'short_description' => '',
+                'long_description' => (string)($_POST['description'] ?? ''),
+                'price' => (string)($_POST['price'] ?? ''),
+                'mrp' => (string)($_POST['mrp'] ?? ''),
+                'image_url' => (string)($_POST['image_url'] ?? ''),
+                'image_urls' => '',
+                'currency' => '',
+                'stock' => (string)($_POST['stock'] ?? ''),
+                'is_fetched' => false,
+            ];
+            $productId = create_seller_product_from_url_import($pdo, $vendorId, $_POST);
+            $sellerSuccess = 'Imported product submitted for Admin review.';
+            $sellerProductImportPreview = null;
+        } elseif ($action === 'import_workbook') {
             $workbookRows = parse_seller_product_xlsx_upload($_FILES['product_workbook'] ?? []);
             $preparedImport = prepare_seller_product_xlsx_rows($workbookRows);
             $pdo->beginTransaction();
@@ -509,6 +544,33 @@ try {
 <?php elseif ($activeSellerTab === 'products'): ?>
 <div class="panel-card" id="seller-products"><div class="panel-card-head"><h2>Your products</h2><a class="button primary" href="#add-product">Add product</a></div>
 <p>New products are reviewed by an administrator before they appear in the marketplace.</p>
+<details class="product-url-import" id="import-product-url" <?= $sellerProductImportPreview !== null ? 'open' : '' ?>>
+<summary>Import product from a URL</summary>
+<p>Fetches public page metadata only. Blocked sites and redirects are not bypassed. Review the details, add missing price/stock information, and confirm you have permission to use the details and image.</p>
+<form method="post" class="form-grid"><?= csrf_field() ?><input type="hidden" name="action" value="import_product_url">
+<label class="full"><span>Public HTTPS product page URL</span><input name="product_url" type="url" maxlength="2048" value="<?= esc($sellerProductImportPreview['source_url'] ?? $sellerProductImportUrl) ?>" placeholder="https://example.com/product/..." required></label>
+<button class="button primary" type="submit">Fetch product details</button></form>
+<?php if ($sellerProductImportPreview !== null): ?>
+<?php $sellerImportImages = preg_split('/\R/', (string)($sellerProductImportPreview['image_urls'] ?? '')) ?: []; ?>
+<?php if (!empty($sellerProductImportPreview['currency']) && $sellerProductImportPreview['currency'] !== 'INR'): ?><p class="form-error" role="status">Detected currency <?= esc($sellerProductImportPreview['currency']) ?>. Enter verified INR selling price and MRP manually.</p><?php endif; ?>
+<form method="post" class="form-grid product-import-preview"><?= csrf_field() ?><input type="hidden" name="action" value="save_imported_seller_product">
+<label class="full"><span>Product source URL (HTTPS)</span><input name="product_source_url" type="url" maxlength="2048" value="<?= esc($sellerProductImportPreview['source_url'] ?? '') ?>" readonly required></label>
+<label><span>Product title</span><input name="name" maxlength="180" value="<?= esc($sellerProductImportPreview['name'] ?? '') ?>" required></label>
+<label><span>Brand</span><input name="brand" maxlength="100" value="<?= esc($sellerProductImportPreview['brand'] ?? '') ?>"></label>
+<label><span>SKU (optional)</span><input name="sku" maxlength="100" pattern="[A-Za-z0-9._-]+" value="<?= esc($sellerProductImportPreview['sku'] ?? '') ?>"></label>
+<label><span>Category</span><input name="category" maxlength="80" value="<?= esc($sellerProductImportPreview['category'] ?? '') ?>" required></label>
+<label><span>Pack size / unit</span><input name="unit" maxlength="30" value="<?= esc($sellerProductImportPreview['unit'] ?? '') ?>" placeholder="e.g. 1 kg, 500 ml" required></label>
+<label><span>Selling price (₹)</span><input name="price" type="number" min="0.01" max="99999999.99" step="0.01" value="<?= esc($sellerProductImportPreview['price'] ?? '') ?>" required></label>
+<label><span>MRP (₹, optional)</span><input name="mrp" type="number" min="0.01" max="99999999.99" step="0.01" value="<?= esc($sellerProductImportPreview['mrp'] ?? '') ?>"></label>
+<label><span>Stock</span><input name="stock" type="number" min="0" step="1" value="<?= esc($sellerProductImportPreview['stock'] ?? '0') ?>" required></label>
+<label class="full"><span>Primary image URL</span><input name="image_url" type="url" maxlength="2048" value="<?= esc($sellerProductImportPreview['image_url'] ?? '') ?>"></label>
+<label class="full"><span>Product description</span><textarea name="description" rows="4" maxlength="65535"><?= esc($sellerProductImportPreview['long_description'] ?? $sellerProductImportPreview['short_description'] ?? '') ?></textarea></label>
+<?php if (!empty($sellerProductImportPreview['is_fetched']) && $sellerImportImages && trim((string)$sellerImportImages[0]) !== ''): ?><div class="product-import-images full" aria-label="Image preview"><?php foreach (array_slice($sellerImportImages, 0, 8) as $sellerImportImage): ?><?php if (trim((string)$sellerImportImage) !== ''): ?><img src="<?= esc($sellerImportImage) ?>" alt="Product image preview" loading="lazy"><?php endif; ?><?php endforeach; ?></div><?php endif; ?>
+<label class="full"><input type="checkbox" name="confirm_product_rights" value="1" required> I confirm I may use these product details and image in my store.</label>
+<p class="full">The product will remain pending until Admin review.</p>
+<button class="button primary" type="submit">Submit imported product for review</button></form>
+<?php endif; ?>
+</details>
 <form method="post" enctype="multipart/form-data" class="form-grid seller-workbook-import" id="import-product-workbook">
 <?= csrf_field() ?><input type="hidden" name="action" value="import_workbook">
 <label class="full"><span>Import products from Excel (.xlsx, max 5 MB)</span><input type="file" name="product_workbook" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" required></label>

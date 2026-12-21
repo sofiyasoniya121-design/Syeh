@@ -22,6 +22,10 @@ assertSameValue(true, admin_panel_can($financer, 'export_orders'), 'Finance staf
 assertSameValue('manage_commissions', admin_panel_action_capability('update_commission'), 'Commission updates must require the commission capability.');
 assertSameValue(false, admin_panel_can($manager, (string)admin_panel_action_capability('update_commission')), 'Managers must not change commissions.');
 assertSameValue(true, admin_panel_can($financer, (string)admin_panel_action_capability('update_commission')), 'Finance staff should be able to manage commissions.');
+assertSameValue('manage_products', admin_panel_action_capability('create_admin_product'), 'Creating store products must require product-management access.');
+assertSameValue('manage_products', admin_panel_action_capability('edit_admin_product'), 'Editing store products must require product-management access.');
+assertSameValue(true, admin_panel_can($manager, (string)admin_panel_action_capability('edit_admin_product')), 'Product managers should be able to edit store products.');
+assertSameValue(false, admin_panel_can($salesman, (string)admin_panel_action_capability('edit_admin_product')), 'Sales staff must not edit store products.');
 
 $input = [
     '=1+1',

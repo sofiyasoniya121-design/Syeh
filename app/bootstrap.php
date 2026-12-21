@@ -1200,6 +1200,78 @@ function product_import_parse_metadata(string $url, string $html): array {
     ];
 }
 
+function create_seller_product_from_url_import(PDO $pdo, int $vendorId, array $input): int {
+    if ((string)($input['confirm_product_rights'] ?? '') !== '1') {
+        throw new InvalidArgumentException('Confirm that you may use the product details and image before submitting.');
+    }
+
+    $name = trim((string)($input['name'] ?? ''));
+    $brand = trim((string)($input['brand'] ?? ''));
+    $sku = trim((string)($input['sku'] ?? ''));
+    $category = trim((string)($input['category'] ?? ''));
+    $unit = trim((string)($input['unit'] ?? ''));
+    $description = trim((string)($input['description'] ?? ''));
+    $price = filter_var(trim((string)($input['price'] ?? '')), FILTER_VALIDATE_FLOAT);
+    $mrpInput = trim((string)($input['mrp'] ?? ''));
+    $mrp = $mrpInput === '' ? null : filter_var($mrpInput, FILTER_VALIDATE_FLOAT);
+    $stock = filter_var(trim((string)($input['stock'] ?? '')), FILTER_VALIDATE_INT);
+    $imageUrl = trim((string)($input['image'] ?? $input['image_url'] ?? ''));
+    $sourceUrl = trim((string)($input['product_source_url'] ?? ''));
+
+    if ($name === '' || strlen($name) > 180 || strlen($brand) > 100
+        || ($sku !== '' && (strlen($sku) > 100 || !preg_match('/^[A-Za-z0-9._-]+$/', $sku)))
+        || $category === '' || strlen($category) > 80 || $unit === '' || strlen($unit) > 30
+        || strlen($description) > 65535 || $price === false || !is_finite((float)$price) || $price <= 0 || $price > 99999999.99
+        || ($mrp !== null && ($mrp === false || !is_finite((float)$mrp) || $mrp < $price || $mrp > 99999999.99))
+        || $stock === false || $stock < 0 || $stock > 4294967295) {
+        throw new InvalidArgumentException('Enter a product name, category, pack size, valid selling price, and non-negative stock.');
+    }
+    product_import_validate_url($sourceUrl);
+    validate_product_image_reference($imageUrl);
+
+    $pdo->beginTransaction();
+    try {
+        $vendorLock = $pdo->prepare("SELECT id FROM vendors WHERE id=? AND status='approved' FOR UPDATE");
+        $vendorLock->execute([$vendorId]);
+        if (!$vendorLock->fetchColumn()) {
+            throw new RuntimeException('Your approved store could not be verified.');
+        }
+        if ($sku !== '') {
+            $skuCheck = $pdo->prepare("SELECT id FROM products WHERE vendor_id=? AND sku=? AND status<>'deleted' LIMIT 1 FOR UPDATE");
+            $skuCheck->execute([$vendorId, $sku]);
+            if ($skuCheck->fetchColumn()) {
+                throw new InvalidArgumentException('This SKU is already used by another product in your store.');
+            }
+        }
+
+        $slugBase = strtolower(trim((string)preg_replace('/[^a-z0-9]+/i', '-', $name), '-'));
+        $slug = ($slugBase !== '' ? $slugBase : 'product') . '-' . bin2hex(random_bytes(4));
+        $insert = $pdo->prepare("INSERT INTO products (vendor_id,master_catalog_id,name,slug,sku,category,description,price,mrp,stock,unit,image_url,brand,status) VALUES (?,NULL,?,?,?,?,?,?,?,?,?,?,?, 'pending')");
+        $insert->execute([
+            $vendorId,
+            $name,
+            $slug,
+            $sku !== '' ? $sku : null,
+            $category,
+            $description,
+            $price,
+            $mrp,
+            $stock,
+            $unit,
+            $imageUrl !== '' ? $imageUrl : null,
+            $brand !== '' ? $brand : null,
+        ]);
+        $productId = (int)$pdo->lastInsertId();
+        $pdo->commit();
+        return $productId;
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        throw $e;
+    }
+}
+
 function import_master_catalog_draft(PDO $pdo, array $user, array $input): int {
     if (!admin_panel_can($user, 'manage_catalog')) {
         throw new RuntimeException('Only authorized Admin staff can import product details.');
@@ -1402,6 +1474,130 @@ function manage_master_catalog_item(PDO $pdo, array $user, string $action): void
         }
     }
     audit_log('master_catalog_item_updated', ['catalog_id' => $catalogId, 'active' => (bool)$isActive]);
+}
+
+function manage_admin_product(PDO $pdo, array $user, string $action, array $input, ?array $imageUpload = null): int {
+    if (!admin_panel_can($user, 'manage_products') || !in_array($action, ['create_admin_product', 'edit_admin_product'], true)) {
+        throw new RuntimeException('You are not allowed to manage marketplace products.');
+    }
+
+    $isCreate = $action === 'create_admin_product';
+    $productId = $isCreate ? 0 : filter_var($input['id'] ?? null, FILTER_VALIDATE_INT);
+    if (!$isCreate && ($productId === false || $productId < 1)) {
+        throw new InvalidArgumentException('Choose a valid product.');
+    }
+    $catalogIdInput = trim((string)($input['master_catalog_id'] ?? ''));
+    $catalogId = $catalogIdInput === '' ? null : filter_var($catalogIdInput, FILTER_VALIDATE_INT);
+    if ($catalogId === false || ($catalogId !== null && $catalogId < 1)) {
+        throw new InvalidArgumentException('Choose a valid master catalog item.');
+    }
+    $catalogItem = $catalogId !== null ? active_master_catalog_item($pdo, (int)$catalogId) : null;
+    $name = $catalogItem['name'] ?? trim((string)($input['name'] ?? ''));
+    $brand = trim((string)($input['brand'] ?? ''));
+    $sku = trim((string)($input['sku'] ?? ''));
+    $category = $catalogItem['category'] ?? trim((string)($input['category'] ?? ''));
+    $description = trim((string)($input['description'] ?? ''));
+    if ($description === '' && $catalogItem) {
+        $description = (string)$catalogItem['description'];
+    }
+    $priceInput = trim((string)($input['price'] ?? ''));
+    $price = $priceInput === '' && $catalogItem
+        ? (float)$catalogItem['suggested_price']
+        : filter_var($priceInput, FILTER_VALIDATE_FLOAT);
+    $mrpInput = trim((string)($input['mrp'] ?? ''));
+    $mrp = $catalogItem
+        ? (float)$catalogItem['mrp']
+        : ($mrpInput === '' ? null : filter_var($mrpInput, FILTER_VALIDATE_FLOAT));
+    $stock = filter_var(trim((string)($input['stock'] ?? '')), FILTER_VALIDATE_INT);
+    $unit = $catalogItem['unit'] ?? trim((string)($input['unit'] ?? ''));
+    $imageUrl = trim((string)($input['image'] ?? $input['image_url'] ?? ''));
+    if ($imageUrl === '' && $catalogItem) {
+        $imageUrl = (string)($catalogItem['image_url'] ?? '');
+    }
+    $status = strtolower(trim((string)($input['status'] ?? ($isCreate ? 'approved' : ''))));
+    $allowedStatuses = $isCreate ? ['pending', 'approved', 'rejected'] : ['pending', 'approved', 'rejected', 'deleted'];
+    if ($name === '' || strlen($name) > 180 || strlen($brand) > 100
+        || ($sku !== '' && (strlen($sku) > 100 || !preg_match('/^[A-Za-z0-9._-]+$/', $sku)))
+        || $category === '' || strlen($category) > 80 || strlen($description) > 65535
+        || $price === false || !is_finite((float)$price) || $price <= 0 || $price > 99999999.99
+        || ($mrp !== null && ($mrp === false || !is_finite((float)$mrp) || $mrp < $price || $mrp > 99999999.99))
+        || $stock === false || $stock < 0 || $stock > 4294967295
+        || $unit === '' || strlen($unit) > 30 || !in_array($status, $allowedStatuses, true)) {
+        throw new InvalidArgumentException('Enter valid product details, a positive selling price, and non-negative stock.');
+    }
+    validate_product_image_reference($imageUrl);
+    $vendorId = $isCreate ? filter_var($input['vendor_id'] ?? null, FILTER_VALIDATE_INT) : null;
+    if ($isCreate && ($vendorId === false || $vendorId < 1)) {
+        throw new InvalidArgumentException('Choose an approved store for this product.');
+    }
+
+    $uploadedImage = store_product_image_upload($imageUpload);
+    if ($uploadedImage !== null) {
+        $imageUrl = $uploadedImage;
+    }
+
+    try {
+        $pdo->beginTransaction();
+        if ($isCreate) {
+            $productVendorId = (int)$vendorId;
+        } else {
+            $productLock = $pdo->prepare('SELECT vendor_id FROM products WHERE id=? FOR UPDATE');
+            $productLock->execute([(int)$productId]);
+            $productVendorId = (int)$productLock->fetchColumn();
+            if ($productVendorId < 1) {
+                throw new RuntimeException('Product was not found.');
+            }
+        }
+        $vendorLock = $pdo->prepare('SELECT status FROM vendors WHERE id=? FOR UPDATE');
+        $vendorLock->execute([$productVendorId]);
+        $vendorStatus = $vendorLock->fetchColumn();
+        if (!is_string($vendorStatus)) {
+            throw new RuntimeException('The product store could not be found.');
+        }
+        if ($status === 'approved' && $vendorStatus !== 'approved') {
+            throw new InvalidArgumentException('Products can only be published for an approved store.');
+        }
+        if ($sku !== '') {
+            $skuCheck = $pdo->prepare("SELECT id FROM products WHERE vendor_id=? AND sku=? AND status<>'deleted' AND id<>? LIMIT 1 FOR UPDATE");
+            $skuCheck->execute([$productVendorId, $sku, (int)$productId]);
+            if ($skuCheck->fetchColumn()) {
+                throw new InvalidArgumentException('This SKU is already used by another product in the selected store.');
+            }
+        }
+
+        if ($isCreate) {
+            $slugBase = strtolower(trim((string)preg_replace('/[^a-z0-9]+/i', '-', $name), '-'));
+            $slug = ($slugBase !== '' ? $slugBase : 'product') . '-' . bin2hex(random_bytes(4));
+            $stmt = $pdo->prepare('INSERT INTO products (vendor_id,master_catalog_id,name,slug,sku,brand,category,description,price,mrp,stock,unit,image_url,status) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)');
+            $stmt->execute([$productVendorId, $catalogId, $name, $slug, $sku !== '' ? $sku : null, $brand !== '' ? $brand : null, $category, $description, $price, $mrp, $stock, $unit, $imageUrl !== '' ? $imageUrl : null, $status]);
+            $productId = (int)$pdo->lastInsertId();
+        } else {
+            $stmt = $pdo->prepare('UPDATE products SET master_catalog_id=?,name=?,sku=?,brand=?,category=?,description=?,image_url=?,price=?,mrp=?,stock=?,unit=?,status=?,deleted_at=IF(?=\'deleted\',COALESCE(deleted_at,NOW()),NULL) WHERE id=?');
+            $stmt->execute([$catalogId, $name, $sku !== '' ? $sku : null, $brand !== '' ? $brand : null, $category, $description, $imageUrl !== '' ? $imageUrl : null, $price, $mrp, $stock, $unit, $status, $status, (int)$productId]);
+            if ($stmt->rowCount() === 0) {
+                $exists = $pdo->prepare('SELECT id FROM products WHERE id=?');
+                $exists->execute([(int)$productId]);
+                if (!$exists->fetchColumn()) {
+                    throw new RuntimeException('Product was not found.');
+                }
+            }
+        }
+        $pdo->commit();
+        audit_log($isCreate ? 'admin_product_created' : 'admin_product_updated', [
+            'product_id' => (int)$productId,
+            'vendor_id' => $productVendorId,
+            'status' => $status,
+        ]);
+        return (int)$productId;
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        if ($uploadedImage !== null) {
+            delete_product_image_upload($uploadedImage);
+        }
+        throw $e;
+    }
 }
 
 function resolve_return_request(PDO $pdo, int $requestId, ?int $vendorId, int $actorId, string $status, string $note): void {
@@ -1641,7 +1837,7 @@ function admin_panel_action_capability(string $action): ?string {
         'import_product_url', 'save_imported_catalog_item' => 'manage_product_import',
         'create_master_catalog_item', 'update_master_catalog_item', 'toggle_master_catalog_item' => 'manage_catalog',
         'approve_vendor', 'reject_vendor', 'reopen_vendor', 'suspend_vendor', 'block_vendor', 'reactivate_vendor' => 'manage_sellers',
-        'approve_product', 'approve_seller_products', 'reject_product', 'remove_product' => 'manage_products',
+        'approve_product', 'approve_seller_products', 'reject_product', 'remove_product', 'create_admin_product', 'edit_admin_product' => 'manage_products',
         'update_shipment', 'update_order' => 'manage_orders',
         'block_customer', 'unblock_customer' => 'manage_customers',
         'approve_return', 'reject_return' => 'manage_returns',

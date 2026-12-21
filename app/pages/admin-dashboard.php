@@ -6,12 +6,26 @@ $adminSuccess = '';
 $cashfreeTransactionsError = '';
 $productImportPreview = null;
 $productImportError = '';
+$adminProductStatuses = ['all' => 'All statuses', 'pending' => 'Pending', 'approved' => 'Approved', 'rejected' => 'Rejected', 'deleted' => 'Removed'];
+$adminProductStatus = (string)($_GET['product_status'] ?? 'all');
+if (!isset($adminProductStatuses[$adminProductStatus])) {
+    $adminProductStatus = 'all';
+}
+$adminProductPage = filter_var($_GET['product_page'] ?? 1, FILTER_VALIDATE_INT);
+$adminProductPage = $adminProductPage !== false && $adminProductPage > 0 ? $adminProductPage : 1;
+$adminProductPageSize = 30;
+$adminProducts = [];
+$adminProductCount = 0;
+$adminProductVendors = [];
+$adminProductCatalogItems = [];
+$adminProductDefaultVendorId = 0;
 $isTopAdmin = admin_panel_can($user, 'manage_staff');
 $adminCan = static fn(string $capability): bool => admin_panel_can($user, $capability);
 $adminTabs = [
     'overview' => ['Overview', null],
     'seller-applications' => ['Seller applications', 'manage_sellers'],
     'seller-bank-accounts' => ['Seller bank accounts', 'view_bank_accounts'],
+    'products' => ['All products', 'manage_products'],
     'product-moderation' => ['Product moderation', 'manage_products'],
     'master-catalog' => ['Master grocery catalog', 'manage_catalog'],
     'orders' => ['Orders', 'manage_orders'],
@@ -302,6 +316,19 @@ if (in_array($action, ['create_master_catalog_item', 'update_master_catalog_item
     } catch (Throwable $e) {
         error_log('Admin master catalog action failed: ' . $e->getMessage());
         $adminError = 'The master catalog item could not be saved.';
+    }
+}
+if (in_array($action, ['create_admin_product', 'edit_admin_product'], true)) {
+    try {
+        $productId = manage_admin_product($pdo, $user, $action, $_POST, $_FILES['image_file'] ?? null);
+        $adminSuccess = $action === 'create_admin_product'
+            ? 'Product created for the selected store.'
+            : 'Product details updated.';
+    } catch (InvalidArgumentException | RuntimeException $e) {
+        $adminError = $e->getMessage();
+    } catch (Throwable $e) {
+        error_log('Admin product action failed: ' . $e->getMessage());
+        $adminError = 'The product could not be saved. Please try again.';
     }
 }
 if (in_array($action, ['approve_return', 'reject_return', 'approve_payout', 'reject_payout', 'mark_payout_paid', 'approve_review', 'reject_review', 'approve_vendor', 'reject_vendor', 'reopen_vendor', 'suspend_vendor', 'block_vendor', 'reactivate_vendor', 'approve_product', 'approve_seller_products', 'reject_product', 'remove_product', 'update_order', 'update_shipment', 'block_customer', 'unblock_customer'], true)) {
@@ -635,6 +662,32 @@ try {
     $sellerBankAccounts = $pdo->query('SELECT b.vendor_id,b.encrypted_details,b.updated_at,v.shop_name,u.name AS seller_name FROM vendor_bank_accounts b INNER JOIN vendors v ON v.id=b.vendor_id INNER JOIN users u ON u.id=v.user_id ORDER BY b.updated_at DESC LIMIT 100')->fetchAll(PDO::FETCH_ASSOC);
     $products = $pdo->query("SELECT p.id,p.sku,p.name,p.category,p.description,p.price,p.mrp,p.stock,p.unit,p.image_url,p.status,p.vendor_id,v.shop_name FROM products p INNER JOIN vendors v ON v.id=p.vendor_id WHERE p.status='pending' ORDER BY p.created_at ASC LIMIT 250")->fetchAll(PDO::FETCH_ASSOC);
     $pendingProductVendors = $pdo->query("SELECT v.id,v.shop_name,COUNT(p.id) AS pending_count FROM vendors v INNER JOIN products p ON p.vendor_id=v.id WHERE v.status='approved' AND p.status='pending' GROUP BY v.id,v.shop_name ORDER BY v.shop_name LIMIT 50")->fetchAll(PDO::FETCH_ASSOC);
+    if ($activeAdminTab === 'products' && $adminCan('manage_products')) {
+        $productStatusSql = $adminProductStatus === 'all' ? '' : ' WHERE p.status=?';
+        $productCountStmt = $pdo->prepare('SELECT COUNT(*) FROM products p' . $productStatusSql);
+        $productCountStmt->execute($adminProductStatus === 'all' ? [] : [$adminProductStatus]);
+        $adminProductCount = (int)$productCountStmt->fetchColumn();
+        $adminProductPageCount = max(1, (int)ceil($adminProductCount / $adminProductPageSize));
+        $adminProductPage = min($adminProductPage, $adminProductPageCount);
+        $productOffset = ($adminProductPage - 1) * $adminProductPageSize;
+        $productRowsStmt = $pdo->prepare('SELECT p.id,p.vendor_id,p.master_catalog_id,p.sku,p.brand,p.name,p.category,p.description,p.price,p.mrp,p.stock,p.unit,p.image_url,p.status,v.shop_name,v.status AS vendor_status FROM products p LEFT JOIN vendors v ON v.id=p.vendor_id' . $productStatusSql . ' ORDER BY p.id DESC LIMIT ? OFFSET ?');
+        $productParams = $adminProductStatus === 'all' ? [] : [$adminProductStatus];
+        foreach ($productParams as $index => $productParam) {
+            $productRowsStmt->bindValue($index + 1, $productParam, PDO::PARAM_STR);
+        }
+        $productRowsStmt->bindValue(count($productParams) + 1, $adminProductPageSize, PDO::PARAM_INT);
+        $productRowsStmt->bindValue(count($productParams) + 2, $productOffset, PDO::PARAM_INT);
+        $productRowsStmt->execute();
+        $adminProducts = $productRowsStmt->fetchAll(PDO::FETCH_ASSOC);
+        $adminProductVendors = $pdo->query("SELECT id,shop_name,status FROM vendors WHERE status='approved' ORDER BY shop_name")->fetchAll(PDO::FETCH_ASSOC);
+        foreach ($adminProductVendors as $productVendor) {
+            if (strcasecmp((string)$productVendor['shop_name'], 'ali enterprises') === 0) {
+                $adminProductDefaultVendorId = (int)$productVendor['id'];
+                break;
+            }
+        }
+        $adminProductCatalogItems = $pdo->query('SELECT id,name,brand,category,description,unit,suggested_price,mrp,image_url FROM master_product_catalog WHERE is_active=1 ORDER BY category,name LIMIT 250')->fetchAll(PDO::FETCH_ASSOC);
+    }
     $orders = $pdo->query('SELECT s.id AS shipment_id,s.status AS shipment_status,s.tracking_id,o.order_number,o.customer_name,o.mobile,o.total,o.discount_amount,o.coupon_code,o.payment_method,o.payment_reference,o.payment_status,o.created_at,v.shop_name FROM order_shipments s INNER JOIN orders o ON o.id=s.order_id INNER JOIN vendors v ON v.id=s.vendor_id ORDER BY o.created_at DESC LIMIT 50')->fetchAll(PDO::FETCH_ASSOC);
     $customers = $pdo->query("SELECT id,name,email,mobile,status,created_at FROM users WHERE role='customer' ORDER BY created_at DESC LIMIT 50")->fetchAll(PDO::FETCH_ASSOC);
     $couponRows = $pdo->query('SELECT c.id,c.code,c.discount_type,c.discount_value,c.min_order,c.max_discount,c.starts_on,c.expires_on,c.usage_limit,c.used_count,c.is_active,v.shop_name FROM coupons c LEFT JOIN vendors v ON v.id=c.vendor_id ORDER BY c.created_at DESC LIMIT 100')->fetchAll(PDO::FETCH_ASSOC);
@@ -768,8 +821,43 @@ try {
 </div>
 <?php endif; ?>
 <?php endif; ?>
-<?php if (in_array($activeAdminTab, ['seller-applications', 'seller-bank-accounts', 'product-moderation'], true)): ?>
-<div class="admin-grid"><?php if ($activeAdminTab === 'seller-applications' && $adminCan('manage_sellers')): ?><div class="panel-card" id="seller-applications"><div class="panel-card-head"><h2>Seller applications</h2><a href="<?= esc(app_url('vendor-register')) ?>">Open seller application form</a></div>
+<?php if (in_array($activeAdminTab, ['seller-applications', 'seller-bank-accounts', 'products', 'product-moderation'], true)): ?>
+<div class="admin-grid"><?php if ($activeAdminTab === 'products' && $adminCan('manage_products')): ?><div class="panel-card admin-products-panel" id="admin-products"><div class="panel-card-head"><h2>All store products</h2><span><?= number_format($adminProductCount) ?> product(s)</span></div>
+<p>View and edit seller listings across all statuses. New products are created under the selected approved store; Ali Enterprises is preselected when available. Master catalog entries remain managed from the separate Master grocery catalog tab.</p>
+<details class="catalog-row"><summary>Add product to a store</summary>
+<?php if (!$adminProductVendors): ?><p class="form-error">No approved store is available for new products.</p><?php else: ?>
+<form method="post" enctype="multipart/form-data" class="form-grid"><?= csrf_field() ?><input type="hidden" name="action" value="create_admin_product"><input type="hidden" name="tab" value="products">
+<label><span>Store</span><select name="vendor_id" required><?php foreach ($adminProductVendors as $productVendor): ?><option value="<?= (int)$productVendor['id'] ?>" <?= (int)$productVendor['id'] === $adminProductDefaultVendorId ? 'selected' : '' ?>><?= esc($productVendor['shop_name']) ?></option><?php endforeach; ?></select></label>
+<label><span>Master catalog item (optional)</span><select name="master_catalog_id" class="master-catalog-picker"><option value="">Custom product</option><?php foreach ($adminProductCatalogItems as $catalogItem): ?><option value="<?= (int)$catalogItem['id'] ?>" data-name="<?= esc($catalogItem['name']) ?>" data-category="<?= esc($catalogItem['category']) ?>" data-description="<?= esc($catalogItem['description']) ?>" data-unit="<?= esc($catalogItem['unit']) ?>" data-mrp="<?= esc($catalogItem['mrp']) ?>" data-price="<?= esc($catalogItem['suggested_price']) ?>" data-image-url="<?= esc($catalogItem['image_url'] ?? '') ?>"><?= esc(($catalogItem['brand'] ? $catalogItem['brand'] . ' · ' : '') . $catalogItem['name'] . ' · ' . $catalogItem['unit']) ?></option><?php endforeach; ?></select></label>
+<label><span>Product title</span><input name="name" maxlength="180" required></label><label><span>Brand</span><input name="brand" maxlength="100"></label>
+<label><span>SKU</span><input name="sku" maxlength="100" pattern="[A-Za-z0-9._-]*"></label><label><span>Category</span><input name="category" maxlength="80" required></label>
+<label><span>Selling price (₹)</span><input name="price" type="number" min="0.01" max="99999999.99" step="0.01" required></label><label><span>MRP (₹)</span><input name="mrp" type="number" min="0.01" max="99999999.99" step="0.01"></label>
+<label><span>Pack size / unit</span><input name="unit" maxlength="30" required></label><label><span>Stock</span><input name="stock" type="number" min="0" step="1" value="0" required></label>
+<label><span>Status</span><select name="status"><option value="approved" selected>Approved (publish)</option><option value="pending">Pending</option><option value="rejected">Rejected</option></select></label>
+<label class="full"><span>Image URL or stored image path</span><input name="image" maxlength="2048"></label><label class="full product-image-upload"><span>Or upload JPEG, PNG, or WebP (max 5 MB)</span><input name="image_file" type="file" accept="image/jpeg,image/png,image/webp"></label>
+<label class="full"><span>Product description</span><textarea name="description" rows="3" maxlength="65535"></textarea></label><button class="button primary" type="submit">Create product</button></form>
+<?php endif; ?></details>
+<form method="get" action="<?= esc(app_url('admin-dashboard')) ?>" class="form-grid"><input type="hidden" name="tab" value="products"><label><span>Filter by status</span><select name="product_status"><?php foreach ($adminProductStatuses as $statusValue => $statusLabel): ?><option value="<?= esc($statusValue) ?>" <?= $adminProductStatus === $statusValue ? 'selected' : '' ?>><?= esc($statusLabel) ?></option><?php endforeach; ?></select></label><button type="submit">Filter</button></form>
+<?php if (!$adminProducts): ?><p>No products match this status.</p><?php else: ?>
+<?php foreach ($adminProducts as $product): ?>
+<?php $adminProductImage = product_image_details($product); ?>
+<details class="catalog-row admin-product-row"><summary><img class="product-row-image" src="<?= esc($adminProductImage['url']) ?>" alt="" loading="lazy"> <?= esc($product['name']) ?> · <?= esc($product['shop_name'] ?? 'Store unavailable') ?> · <?= esc(ucfirst((string)$product['status'])) ?></summary>
+<form method="post" enctype="multipart/form-data" class="form-grid inline-product-edit"><?= csrf_field() ?><input type="hidden" name="action" value="edit_admin_product"><input type="hidden" name="tab" value="products"><input type="hidden" name="id" value="<?= (int)$product['id'] ?>">
+<label><span>Master catalog item</span><select name="master_catalog_id" class="master-catalog-picker"><option value="">Custom product</option><?php foreach ($adminProductCatalogItems as $catalogItem): ?><option value="<?= (int)$catalogItem['id'] ?>" data-name="<?= esc($catalogItem['name']) ?>" data-category="<?= esc($catalogItem['category']) ?>" data-description="<?= esc($catalogItem['description']) ?>" data-unit="<?= esc($catalogItem['unit']) ?>" data-mrp="<?= esc($catalogItem['mrp']) ?>" data-price="<?= esc($catalogItem['suggested_price']) ?>" data-image-url="<?= esc($catalogItem['image_url'] ?? '') ?>" <?= (int)($product['master_catalog_id'] ?? 0) === (int)$catalogItem['id'] ? 'selected' : '' ?>><?= esc(($catalogItem['brand'] ? $catalogItem['brand'] . ' · ' : '') . $catalogItem['name'] . ' · ' . $catalogItem['unit']) ?></option><?php endforeach; ?></select></label>
+<label><span>Product title</span><input name="name" maxlength="180" value="<?= esc($product['name']) ?>" required></label><label><span>Brand</span><input name="brand" maxlength="100" value="<?= esc($product['brand'] ?? '') ?>"></label>
+<label><span>SKU</span><input name="sku" maxlength="100" pattern="[A-Za-z0-9._-]*" value="<?= esc($product['sku'] ?? '') ?>"></label><label><span>Category</span><input name="category" maxlength="80" value="<?= esc($product['category']) ?>" required></label>
+<label class="full"><span>Description</span><textarea name="description" rows="3" maxlength="65535"><?= esc($product['description'] ?? '') ?></textarea></label><label class="full"><span>Image URL or stored image path</span><input name="image" maxlength="2048" value="<?= esc($product['image_url'] ?? '') ?>"></label>
+<label class="full product-image-upload"><span>Replace with JPEG, PNG, or WebP (max 5 MB)</span><input name="image_file" type="file" accept="image/jpeg,image/png,image/webp"></label>
+<label><span>Selling price (₹)</span><input name="price" type="number" min="0.01" max="99999999.99" step="0.01" value="<?= esc($product['price']) ?>" required></label><label><span>MRP (₹)</span><input name="mrp" type="number" min="0.01" max="99999999.99" step="0.01" value="<?= esc($product['mrp'] ?? '') ?>"></label>
+<label><span>Pack size / unit</span><input name="unit" maxlength="30" value="<?= esc($product['unit']) ?>" required></label><label><span>Stock</span><input name="stock" type="number" min="0" step="1" value="<?= (int)$product['stock'] ?>" required></label>
+<label><span>Store</span><input value="<?= esc($product['shop_name'] ?? 'Store unavailable') ?>" readonly></label><label><span>Status</span><select name="status"><?php foreach (['pending' => 'Pending', 'approved' => 'Approved', 'rejected' => 'Rejected', 'deleted' => 'Removed'] as $statusValue => $statusLabel): ?><option value="<?= esc($statusValue) ?>" <?= $product['status'] === $statusValue ? 'selected' : '' ?>><?= esc($statusLabel) ?></option><?php endforeach; ?></select></label>
+<button class="button primary" type="submit">Save product</button></form></details>
+<?php endforeach; ?>
+<?php endif; ?>
+<?php $adminProductPageCount = max(1, (int)ceil($adminProductCount / $adminProductPageSize)); ?>
+<?php if ($adminProductPageCount > 1): ?><nav class="pagination" aria-label="Product pages"><?php if ($adminProductPage > 1): ?><a href="<?= esc(app_url('admin-dashboard', ['tab' => 'products', 'product_status' => $adminProductStatus, 'product_page' => $adminProductPage - 1])) ?>">Previous</a><?php endif; ?><span>Page <?= (int)$adminProductPage ?> of <?= (int)$adminProductPageCount ?></span><?php if ($adminProductPage < $adminProductPageCount): ?><a href="<?= esc(app_url('admin-dashboard', ['tab' => 'products', 'product_status' => $adminProductStatus, 'product_page' => $adminProductPage + 1])) ?>">Next</a><?php endif; ?></nav><?php endif; ?>
+</div><?php endif; ?>
+<?php if ($activeAdminTab === 'seller-applications' && $adminCan('manage_sellers')): ?><div class="panel-card" id="seller-applications"><div class="panel-card-head"><h2>Seller applications</h2><a href="<?= esc(app_url('vendor-register')) ?>">Open seller application form</a></div>
 <?php if (!$sellers): ?><p>No seller applications.</p><?php else: ?>
 <?php foreach ($sellers as $seller): ?>
 <div class="seller-row"><div class="seller-avatar"><?= esc(strtoupper(substr((string)$seller['shop_name'], 0, 2))) ?></div><div><strong><?= esc($seller['shop_name']) ?></strong><small><?= esc($seller['name']) ?> · <?= esc($seller['email']) ?></small></div><span class="status <?= $seller['status'] === 'approved' ? 'live' : ($seller['status'] === 'suspended' ? 'suspended' : 'pending') ?>"><?= esc(ucfirst($seller['status'])) ?></span>
