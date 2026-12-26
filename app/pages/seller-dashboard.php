@@ -30,6 +30,52 @@ if (!$vendorApplication || $vendorApplication['status'] !== 'approved') {
     return;
 }
 $vendorId = (int)$vendorApplication['id'];
+require_once __DIR__ . '/../seller-sales-report.php';
+$defaultSalesReportRange = seller_sales_report_date_range(null, null);
+if (($_GET['export'] ?? '') === 'sales_csv' && (($_GET['tab'] ?? '') === 'orders')) {
+    try {
+        $reportRange = seller_sales_report_date_range(
+            isset($_GET['from']) ? (string)$_GET['from'] : null,
+            isset($_GET['to']) ? (string)$_GET['to'] : null
+        );
+        $reportRows = seller_sales_report_rows($pdo, $vendorId, $reportRange);
+    } catch (InvalidArgumentException $e) {
+        if (ob_get_level() > 0) {
+            ob_end_clean();
+        }
+        http_response_code(400);
+        header('Cache-Control: no-store, private');
+        header('Content-Type: text/plain; charset=UTF-8');
+        exit('Choose valid report dates.');
+    } catch (Throwable $e) {
+        error_log('Seller sales report export failed: ' . $e->getMessage());
+        if (ob_get_level() > 0) {
+            ob_end_clean();
+        }
+        http_response_code(503);
+        header('Cache-Control: no-store, private');
+        header('Content-Type: text/plain; charset=UTF-8');
+        exit('The sales report is temporarily unavailable.');
+    }
+
+    if (ob_get_level() > 0) {
+        ob_end_clean();
+    }
+    header('Cache-Control: no-store, private');
+    header('Content-Type: text/csv; charset=UTF-8');
+    header('Content-Disposition: attachment; filename="seller-sales-' . $reportRange['from'] . '-to-' . $reportRange['to'] . '.csv"');
+    header('X-Content-Type-Options: nosniff');
+    $output = fopen('php://output', 'wb');
+    if ($output === false) {
+        throw new RuntimeException('Unable to open seller sales report output stream.');
+    }
+    fputcsv($output, seller_sales_report_csv_header(), ',', '"', '');
+    foreach ($reportRows as $reportRow) {
+        fputcsv($output, seller_sales_report_csv_row($reportRow), ',', '"', '');
+    }
+    fclose($output);
+    exit;
+}
 $sellerTabs = [
     'overview' => 'Overview',
     'profile' => 'Store profile',
@@ -599,7 +645,13 @@ try {
 <?php endforeach; ?>
 </tbody></table></div></div>
 <?php elseif ($activeSellerTab === 'orders'): ?>
-<div class="panel-card" id="seller-orders"><div class="panel-card-head"><h2>Orders for your products</h2></div>
+<div class="panel-card" id="seller-orders"><div class="panel-card-head"><h2>Orders for your products</h2><p>Download an order summary for up to 366 days. Customer contact and address details are not included.</p></div>
+<form method="get" action="<?= esc(app_url('seller-dashboard')) ?>" class="form-grid">
+<input type="hidden" name="tab" value="orders"><input type="hidden" name="export" value="sales_csv">
+<label><span>From</span><input type="date" name="from" value="<?= esc($defaultSalesReportRange['from']) ?>" required></label>
+<label><span>To</span><input type="date" name="to" value="<?= esc($defaultSalesReportRange['to']) ?>" required></label>
+<button class="button primary" type="submit">Download sales CSV</button>
+</form>
 <?php if (!$sellerOrders): ?><p>No orders yet.</p><?php else: ?>
 <div class="table-wrap"><table><thead><tr><th>Order</th><th>Date</th><th>Items</th><th>Your subtotal</th><th>Status</th></tr></thead><tbody>
 <?php foreach ($sellerOrders as $order): ?>

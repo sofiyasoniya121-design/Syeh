@@ -66,6 +66,7 @@ Roll out in order: **P0 → P1 → P2**. Establish genuine inventory and reliabl
 
 ## Work started
 
-- Customer/seller support tickets and an Admin/Manager support inbox are implemented locally with authenticated ownership checks, threaded replies, status management, CSRF protection, rate-limited ticket creation, and audit events.
-- The feature depends on `bug-fix/migrations/014-support-tickets.sql`; the migration has not been applied, and the feature has not been deployed. Apply only after reviewing it and taking a verified database backup.
+- Customer/seller support tickets and an Admin/Manager support inbox were committed as `e81e661` and pushed to `origin/main`; GitHub Actions run `51974724355` passed. The live `/support` route redirects unauthenticated visitors to `/login`, and the support stylesheet is served. Authenticated ticket workflows remain unverified because the required migration has not been applied.
+- The support feature depends on `bug-fix/migrations/014-support-tickets.sql`. Apply only after reviewing it and taking a verified, restorable database backup. The available desktop environment file points to a local database, which is not running; no production database change was made.
+- Seller sales CSV reports are implemented for approved sellers. Reports are scoped to the seller, limited to 366 days, omit customer contact/address data, and neutralize spreadsheet formulas. The date-validation and CSV-safety tests pass; the database-backed download has not been runtime-tested because no local/staging database is available.
 - Product-related and Shiprocket work remains explicitly outside this roadmap implementation batch.
