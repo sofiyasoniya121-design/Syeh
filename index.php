@@ -25,7 +25,7 @@ $business = business_profile();
 $page = basename((string)($_GET['page'] ?? 'home'));
 $allowedPages = [
     'home', 'shop', 'product', 'cart', 'checkout', 'account',
-    'login', 'register', 'otp', 'vendors', 'vendor-register', 'about', 'contact',
+    'login', 'register', 'otp', 'vendors', 'vendor-register', 'about', 'contact', 'support',
     'privacy-policy', 'terms', 'refund-policy', 'shipping-policy', 'cancellation-policy', 'return-policy', 'marketplace', 'orders', 'wishlist',
     'role-login', 'seller-dashboard', 'admin-dashboard', 'super-admin-dashboard', 'change-password',
     'forgot-password', 'reset-password', 'invoice', 'image-credits'
@@ -61,7 +61,7 @@ if ($page === 'product') {
         $canonicalUrl = 'https://alienterprise.co.in' . app_url('product', ['id' => $productId]);
     }
 }
-$noIndexPages = ['cart', 'checkout', 'account', 'login', 'register', 'otp', 'orders', 'invoice', 'wishlist', 'role-login', 'seller-dashboard', 'admin-dashboard', 'super-admin-dashboard', 'change-password', 'forgot-password', 'reset-password'];
+$noIndexPages = ['cart', 'checkout', 'account', 'login', 'register', 'otp', 'orders', 'invoice', 'wishlist', 'support', 'role-login', 'seller-dashboard', 'admin-dashboard', 'super-admin-dashboard', 'change-password', 'forgot-password', 'reset-password'];
 $robotsDirective = in_array($page, $noIndexPages, true) ? 'noindex,nofollow' : 'index,follow';
 if ($page === 'reset-password') {
     header('Cache-Control: no-store, private');
@@ -93,6 +93,7 @@ if ($page === 'reset-password') {
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="<?= esc($siteUrl) ?>assets/css/style.css?v=20261221-1">
+    <?php if ($page === 'support'): ?><link rel="stylesheet" href="<?= esc($siteUrl) ?>assets/css/support.css?v=20261226-1"><?php endif; ?>
     <script type="application/ld+json">
     {
         "@context": "https://schema.org",
@@ -192,6 +193,7 @@ require __DIR__ . '/app/pages/' . $page . '.php';
             <a href="<?= esc(app_url('return-policy')) ?>">Return Policy</a>
             <a href="<?= esc(app_url('refund-policy')) ?>">Refund Policy</a>
             <a href="<?= esc(app_url('image-credits')) ?>">Image credits</a>
+            <a href="<?= esc(app_url('support')) ?>">Support center</a>
         </div>
     </div>
     <div class="container footer-bottom">

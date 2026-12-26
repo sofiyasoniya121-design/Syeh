@@ -6,9 +6,9 @@
     <article class="container policy-copy">
         <p>Alien Enterprise respects the privacy of our customers, sellers and visitors.</p>
         <h2>Information we collect</h2>
-        <p>We may collect name, email address, mobile number, delivery address, PIN code, order details, payment status and account activity when you use our website or services.</p>
+        <p>We may collect name, email address, mobile number, delivery address, PIN code, order details, payment status, support requests and messages, and account activity when you use our website or services.</p>
         <h2>How we use information</h2>
-        <p>Information is used to process orders, deliver products, verify accounts, prevent fraud, provide customer support, communicate order updates and improve the website.</p>
+        <p>Information is used to process orders, deliver products, verify accounts, prevent fraud, manage support tickets and replies, communicate order updates and improve the website.</p>
         <h2>Payments</h2>
         <p>Payment credentials are handled by approved payment providers. Alien Enterprise does not intentionally store complete card or payment credentials on this website.</p>
         <h2>Sharing</h2>

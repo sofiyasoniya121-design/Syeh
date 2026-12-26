@@ -1672,6 +1672,7 @@ function page_title(string $page): string {
         'vendors' => 'Trusted Sellers',
         'vendor-register' => 'Become a Seller',
         'contact' => 'Contact',
+        'support' => 'Customer support',
         'about' => 'About',
         'change-password' => 'Change Password',
         'privacy-policy' => 'Privacy Policy',
@@ -1697,6 +1698,7 @@ function page_description(string $page): string {
         'vendor-register' => 'Apply to sell groceries on Alien Enterprise and manage products from a seller dashboard.',
         'about' => 'Learn about Alien Enterprise and its local grocery marketplace.',
         'contact' => 'Contact Alien Enterprise for grocery orders, delivery, payment, and seller support.',
+        'support' => 'Create a support request and follow replies from the Alien Enterprise support team.',
         'privacy-policy' => 'Read the Alien Enterprise privacy policy and learn how account information is handled.',
         'terms' => 'Review the terms for using the Alien Enterprise grocery marketplace.',
         'refund-policy' => 'Review the refund process and timelines for eligible Alien Enterprise orders.',
@@ -1766,7 +1768,8 @@ function app_url(string $page = '', array $query = []): string {
         'login'=>'login', 'register'=>'register', 'otp'=>'otp',
         'account'=>'account', 'orders'=>'orders', 'wishlist'=>'wishlist',
         'vendor-register'=>'seller', 'vendors'=>'vendors',
-        'marketplace'=>'marketplace', 'about'=>'about', 'contact'=>'contact',
+        'marketplace'=>'marketplace',
+        'about'=>'about', 'contact'=>'contact', 'support'=>'support',
         'privacy-policy'=>'privacy-policy', 'terms'=>'terms',
         'refund-policy'=>'refund-policy',
         'shipping-policy'=>'shipping-policy',
@@ -1822,12 +1825,17 @@ function admin_panel_can(array $account, string $capability): bool {
         return true;
     }
     $roleCapabilities = [
-        'manager' => ['manage_sellers', 'manage_products', 'manage_catalog', 'manage_product_import', 'manage_orders', 'manage_customers', 'manage_coupons', 'manage_returns', 'manage_reviews', 'manage_banners'],
+        'manager' => ['manage_sellers', 'manage_products', 'manage_catalog', 'manage_product_import', 'manage_orders', 'manage_customers', 'manage_coupons', 'manage_returns', 'manage_reviews', 'manage_banners', 'manage_support'],
         'salesman' => ['manage_orders'],
         'developer' => ['view_audit'],
         'financer' => ['view_financials', 'manage_payouts', 'manage_commissions', 'export_orders'],
     ];
     return in_array($capability, $roleCapabilities[$role] ?? [], true);
+}
+
+function support_ticket_staff_can_manage(array $account): bool {
+    return in_array((string)($account['role'] ?? ''), admin_panel_roles(), true)
+        && admin_panel_can($account, 'manage_support');
 }
 
 function admin_panel_action_capability(string $action): ?string {
@@ -1846,6 +1854,7 @@ function admin_panel_action_capability(string $action): ?string {
         'update_commission' => 'manage_commissions',
         'create_staff', 'update_staff_role', 'suspend_staff', 'reactivate_staff' => 'manage_staff',
         'save_otp_settings' => 'manage_otp',
+        'reply_support_ticket', 'update_support_ticket' => 'manage_support',
         default => null,
     };
 }

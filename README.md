@@ -12,11 +12,14 @@ Cashfree is sandbox-only in this source. Before enabling payment transactions on
 
 New public signups must verify their account with an OTP before password login. Apply `bug-fix/migrations/012-signup-otp-verification.sql` before deploying this behavior; existing accounts remain verified by default. Email is used until SMS is configured and selected for OTP delivery, after which new signups are verified by SMS. Password login and OTP-only login remain separate options.
 
+The authenticated customer/seller support inbox requires `bug-fix/migrations/014-support-tickets.sql`. Review the migration and take a verified backup before applying it to an existing database. Staff ticket access is restricted to Admin/Super Admin and the Manager support capability.
+
 Run the focused PHP validation checks with:
 
 ```powershell
 php tests\CashfreePaymentRecordsTest.php
 php tests\RegistrationOtpVerificationTest.php
+php tests\SupportTicketAccessTest.php
 ```
 
 Database-backed migration and authenticated checkout tests require a separate staging database and authorized test accounts. Do not run these tests against production.

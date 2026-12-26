@@ -1,0 +1,8 @@
+.support-layout{display:grid;grid-template-columns:minmax(260px,.8fr) minmax(0,1.2fr);gap:20px;align-items:start}
+.support-layout>.panel-card{min-width:0}
+.support-ticket-list,.support-messages{display:grid;gap:12px;margin-top:18px}
+.support-ticket-row,.support-message{border:1px solid var(--line);border-radius:6px;padding:12px}
+.support-ticket-row small,.support-message small{display:block;color:var(--muted);margin-top:5px}
+.support-message p{white-space:normal;line-height:1.6;margin-bottom:0}
+.support-messages{max-height:520px;overflow:auto;margin-bottom:18px}
+@media(max-width:760px){.support-layout{grid-template-columns:1fr}}
