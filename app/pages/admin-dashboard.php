@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/../product-images.php';
 require_once __DIR__ . '/../order-status-notifications.php';
+require_once __DIR__ . '/../payments/CashfreeReconciliation.php';
 require_role(admin_panel_roles(), 'admin-login');
 $adminError = '';
 $adminSuccess = '';
@@ -745,8 +746,20 @@ try {
     }
     $auditLogs = $pdo->query('SELECT a.id,a.actor_user_id,a.event,a.context_json,a.created_at,u.name AS actor_name FROM audit_logs a LEFT JOIN users u ON u.id=a.actor_user_id ORDER BY a.id DESC LIMIT 50')->fetchAll(PDO::FETCH_ASSOC);
     $cashfreeTransactions = [];
+    $cashfreeReconciliationOrders = [];
     if ($activeAdminTab === 'payment-transactions' && $adminCan('view_financials')) {
         try {
+            $cashfreeReconciliationOrders = $pdo->query(
+                "SELECT o.id,o.order_number,o.customer_name,o.total,o.payment_status,o.order_status,
+                    (SELECT COUNT(*) FROM cashfree_payment_transactions t WHERE t.order_id=o.id) AS transaction_count,
+                    (SELECT COALESCE(SUM(t.is_captured=1),0) FROM cashfree_payment_transactions t WHERE t.order_id=o.id) AS captured_count,
+                    (SELECT COALESCE(SUM(t.payment_status='SUCCESS' AND t.payment_currency='INR' AND t.is_captured=1 AND ROUND(t.payment_amount,2)=ROUND(o.total,2)),0) FROM cashfree_payment_transactions t WHERE t.order_id=o.id) AS matching_capture_count,
+                    (SELECT MAX(t.recorded_at) FROM cashfree_payment_transactions t WHERE t.order_id=o.id) AS latest_transaction_at
+                 FROM orders o
+                 WHERE o.payment_method='cashfree'
+                 ORDER BY o.created_at DESC
+                 LIMIT 200"
+            )->fetchAll(PDO::FETCH_ASSOC);
             $cashfreeTransactions = $pdo->query('SELECT t.cf_payment_id,t.payment_status,t.payment_amount,t.payment_currency,t.payment_group,t.is_captured,t.payment_time,t.payment_completion_time,t.recorded_at,o.order_number,o.customer_name FROM cashfree_payment_transactions t INNER JOIN orders o ON o.id=t.order_id ORDER BY t.recorded_at DESC,t.id DESC LIMIT 200')->fetchAll(PDO::FETCH_ASSOC);
         } catch (Throwable $e) {
             error_log('Admin Cashfree transaction lookup failed: ' . $e->getMessage());
@@ -960,8 +973,11 @@ try {
 <?php endforeach; ?>
 </tbody></table></div>
 <?php endif; ?></div><?php endif; ?>
-<?php if ($activeAdminTab === 'payment-transactions' && $adminCan('view_financials')): ?><div class="panel-card" id="payment-transactions"><div class="panel-card-head"><h2>Cashfree payment transactions</h2><p>Verified provider transaction records only. Card details are not stored.</p></div>
+<?php if ($activeAdminTab === 'payment-transactions' && $adminCan('view_financials')): ?><div class="panel-card" id="payment-reconciliation"><div class="panel-card-head"><h2>Cashfree order reconciliation</h2><p>Local-record check: a match requires a paid order and exactly one captured SUCCESS INR transaction for the order total. This does not verify bank settlement.</p></div>
 <?php if ($cashfreeTransactionsError): ?><p class="form-error" role="alert"><?= esc($cashfreeTransactionsError) ?></p><?php endif; ?>
+<?php if (!$cashfreeReconciliationOrders): ?><p>No Cashfree orders have been recorded.</p><?php else: ?><div class="table-wrap"><table><thead><tr><th>Order</th><th>Customer</th><th>Order/payment status</th><th>Order total</th><th>Transactions</th><th>Captured</th><th>Matching captures</th><th>Latest transaction</th><th>Reconciliation</th></tr></thead><tbody><?php foreach ($cashfreeReconciliationOrders as $reconciliationOrder): ?><tr><td><?= esc($reconciliationOrder['order_number']) ?></td><td><?= esc($reconciliationOrder['customer_name']) ?></td><td><?= esc($reconciliationOrder['order_status']) ?> / <?= esc($reconciliationOrder['payment_status']) ?></td><td>₹<?= number_format((float)$reconciliationOrder['total'], 2) ?></td><td><?= (int)$reconciliationOrder['transaction_count'] ?></td><td><?= (int)$reconciliationOrder['captured_count'] ?></td><td><?= (int)$reconciliationOrder['matching_capture_count'] ?></td><td><?= esc($reconciliationOrder['latest_transaction_at'] ?: '—') ?></td><td><?= esc(ucwords(str_replace('_', ' ', CashfreeReconciliation::orderStatus($reconciliationOrder)))) ?></td></tr><?php endforeach; ?></tbody></table></div><?php endif; ?>
+</div>
+<?php if ($activeAdminTab === 'payment-transactions' && $adminCan('view_financials')): ?><div class="panel-card" id="payment-transactions"><div class="panel-card-head"><h2>Cashfree payment transactions</h2><p>Verified provider transaction records only. Card details are not stored.</p></div>
 <?php if (!$cashfreeTransactions): ?><p>No Cashfree payment transactions have been recorded.</p><?php else: ?><div class="table-wrap"><table><thead><tr><th>Order</th><th>Customer</th><th>Cashfree transaction</th><th>Status</th><th>Amount</th><th>Method</th><th>Payment time</th><th>Captured</th></tr></thead><tbody><?php foreach ($cashfreeTransactions as $transaction): ?><tr><td><?= esc($transaction['order_number']) ?></td><td><?= esc($transaction['customer_name']) ?></td><td><?= esc($transaction['cf_payment_id']) ?></td><td><?= esc($transaction['payment_status']) ?></td><td><?= esc($transaction['payment_currency']) ?> <?= number_format((float)$transaction['payment_amount'], 2) ?></td><td><?= esc($transaction['payment_group'] ?? '—') ?></td><td><?= esc($transaction['payment_completion_time'] ?: ($transaction['payment_time'] ?: '—')) ?></td><td><?= (int)$transaction['is_captured'] === 1 ? 'Yes' : 'No' ?></td></tr><?php endforeach; ?></tbody></table></div><?php endif; ?>
 </div><?php endif; ?>
 <?php if ($activeAdminTab === 'customers' && $adminCan('manage_customers')): ?><div class="panel-card" id="customer-management"><div class="panel-card-head"><h2>Customer management</h2></div>
