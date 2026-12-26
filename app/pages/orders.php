@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/../order-status-notifications.php';
 if (!$user) {
     header('Location: ' . app_url('login'));
     exit;
@@ -78,7 +79,7 @@ if (($_POST['action'] ?? '') === 'cancel_order') {
     } else {
         try {
             $pdo->beginTransaction();
-            $orderLock = $pdo->prepare('SELECT order_status,payment_status FROM orders WHERE id=? AND user_id=? FOR UPDATE');
+            $orderLock = $pdo->prepare('SELECT order_status,payment_status,order_number,email FROM orders WHERE id=? AND user_id=? FOR UPDATE');
             $orderLock->execute([$orderId, (int)$user['id']]);
             $order = $orderLock->fetch(PDO::FETCH_ASSOC);
             if (!$order || !in_array($order['order_status'], ['placed', 'confirmed'], true) || $order['payment_status'] === 'paid') {
@@ -119,7 +120,9 @@ if (($_POST['action'] ?? '') === 'cancel_order') {
                 $insertShipmentEvent->execute([(int)$shipment['id'], (int)$user['id']]);
             }
             $pdo->commit();
-            $orderActionMessage = 'Your order has been cancelled.';
+            $orderActionMessage = send_order_status_email((string)$order['email'], (string)$order['order_number'], 'cancelled')
+                ? 'Your order has been cancelled.'
+                : 'Your order has been cancelled, but the email update could not be sent. Please check order history.';
             $orderActionSuccess = true;
             audit_log('order_cancelled_by_customer', ['order_id' => $orderId]);
         } catch (Throwable $e) {

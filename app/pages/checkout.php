@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/../payments/GatewayFactory.php';
 require_once __DIR__ . '/../payments/CashfreeOrderLifecycle.php';
+require_once __DIR__ . '/../order-status-notifications.php';
 
 $cashfreeGateway = GatewayFactory::make('cashfree');
 $cashfreeAvailable = $cashfreeGateway instanceof CashfreeGateway && $cashfreeGateway->isConfigured();
@@ -48,7 +49,7 @@ $cashfreeReturnId = trim((string)($_GET['cashfree_order_id'] ?? ''));
 if ($cashfreeReturnId !== '') {
     try {
         $connection = db();
-        $orderLookup = $connection->prepare("SELECT id,payment_expires_at FROM orders WHERE order_number=? AND payment_method='cashfree' LIMIT 1");
+        $orderLookup = $connection->prepare("SELECT id,email,order_number,payment_expires_at FROM orders WHERE order_number=? AND payment_method='cashfree' LIMIT 1");
         $orderLookup->execute([$cashfreeReturnId]);
         $cashfreeOrder = $orderLookup->fetch(PDO::FETCH_ASSOC);
         if (!$cashfreeOrder || !($cashfreeGateway instanceof CashfreeGateway) || !$cashfreeGateway->isConfigured()) {
@@ -58,8 +59,12 @@ if ($cashfreeReturnId !== '') {
             $providerStatus = strtoupper((string)($providerOrder['order_status'] ?? ''));
             if ($providerStatus === 'PAID') {
                 $providerPayments = $cashfreeGateway->fetchPayments($cashfreeReturnId);
-                if (CashfreeOrderLifecycle::settlePaid($connection, (int)$cashfreeOrder['id'], $providerOrder, $providerPayments)) {
+                $newlySettled = false;
+                if (CashfreeOrderLifecycle::settlePaid($connection, (int)$cashfreeOrder['id'], $providerOrder, $providerPayments, $newlySettled)) {
                     $cashfreeNotice = 'Cashfree sandbox payment verified. Your order is confirmed.';
+                    if ($newlySettled && !send_order_status_email((string)$cashfreeOrder['email'], (string)$cashfreeOrder['order_number'], 'placed')) {
+                        $cashfreeNotice .= ' The order update email could not be sent.';
+                    }
                     audit_log('cashfree_payment_verified', ['order_id' => (int)$cashfreeOrder['id']]);
                     if (($cashfreeCheckout['order_id'] ?? '') === $cashfreeReturnId) {
                         unset($_SESSION['cashfree_checkout']);
@@ -146,6 +151,7 @@ if ($cart) {
     }
 }
 $success = false;
+$orderNotificationWarning = false;
 $pdo = null;
 $couponError = '';
 $couponMessage = '';
@@ -426,6 +432,7 @@ if (($_POST['place_order'] ?? '') === '1') {
                 }
             }
 
+            $orderNotificationWarning = !send_order_status_email($email, $orderNumber, 'placed');
             $success = true;
             $_SESSION['cart'] = [];
             unset($_SESSION['applied_coupon_code']);
@@ -449,7 +456,7 @@ if (($_POST['place_order'] ?? '') === '1') {
 <section class="section">
     <div class="container">
         <?php if ($success): ?>
-            <div class="empty-state success"><h2>Order placed successfully</h2><p>Order <?= esc($orderNumber) ?> has been received. Payment is due on delivery.</p><?php if ($user): ?><a class="button primary" href="<?= esc(app_url('orders')) ?>">Track order</a><?php endif; ?> <a class="button ghost" href="<?= esc(app_url('shop')) ?>">Continue shopping</a></div>
+            <div class="empty-state success"><h2>Order placed successfully</h2><p>Order <?= esc($orderNumber) ?> has been received. Payment is due on delivery.</p><?php if ($orderNotificationWarning): ?><p class="form-error" role="status">We could not email this order update. You can still track the order from your account.</p><?php endif; ?><?php if ($user): ?><a class="button primary" href="<?= esc(app_url('orders')) ?>">Track order</a><?php endif; ?> <a class="button ghost" href="<?= esc(app_url('shop')) ?>">Continue shopping</a></div>
         <?php elseif ($cashfreeNotice !== ''): ?>
             <div class="empty-state <?= str_contains($cashfreeNotice, 'verified') ? 'success' : '' ?>"><h2>Payment status</h2><p><?= esc($cashfreeNotice) ?></p><?php if ($cashfreeCheckout && $cashfreeAvailable): ?><a class="button primary" href="<?= esc(app_url('checkout')) ?>">Return to payment</a><?php endif; ?><?php if ($user): ?> <a class="button ghost" href="<?= esc(app_url('orders')) ?>">View orders</a><?php endif; ?> <a class="button ghost" href="<?= esc(app_url('shop')) ?>">Continue shopping</a></div>
         <?php elseif ($cashfreeCheckout && $cashfreeAvailable && !empty($cashfreeCheckout['payment_session_id'])): ?>

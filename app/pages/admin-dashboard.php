@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/../product-images.php';
+require_once __DIR__ . '/../order-status-notifications.php';
 require_role(admin_panel_roles(), 'admin-login');
 $adminError = '';
 $adminSuccess = '';
@@ -466,7 +467,7 @@ if (in_array($action, ['approve_return', 'reject_return', 'approve_payout', 'rej
                 'shipped' => ['delivered'],
             ];
             $pdo->beginTransaction();
-            $orderStmt = $pdo->prepare('SELECT order_status,payment_status FROM orders WHERE id=? FOR UPDATE');
+            $orderStmt = $pdo->prepare('SELECT order_status,payment_status,order_number,email FROM orders WHERE id=? FOR UPDATE');
             $orderStmt->execute([$id]);
             $order = $orderStmt->fetch(PDO::FETCH_ASSOC);
             if (!$order || !in_array($nextStatus, $transitions[$order['order_status']] ?? [], true)) {
@@ -514,7 +515,9 @@ if (in_array($action, ['approve_return', 'reject_return', 'approve_payout', 'rej
                 }
             }
             $pdo->commit();
-            $adminSuccess = 'Order status updated.';
+            $adminSuccess = send_order_status_email((string)$order['email'], (string)$order['order_number'], $nextStatus)
+                ? 'Order status updated.'
+                : 'Order status updated, but the customer email notification could not be sent.';
         } elseif ($action === 'approve_vendor') {
             $pdo->beginTransaction();
             $vendorStmt = $pdo->prepare("SELECT user_id FROM vendors WHERE id=? AND status='pending' FOR UPDATE");
