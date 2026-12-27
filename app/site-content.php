@@ -5,6 +5,7 @@ function site_content_supported_pages(): array
 {
     return [
         'home' => 'Home page',
+        'forgot-password' => 'Password recovery',
         'login' => 'Customer sign in',
         'register' => 'Customer registration',
         'vendor-register' => 'Seller registration',

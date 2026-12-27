@@ -74,10 +74,12 @@ if (($_POST['request_reset'] ?? '') === '1') {
         }
     }
 }
+$resetContentHtml = site_content_blocks_html(site_content_public_blocks($pdo, 'forgot-password') ?? []);
 ?>
 <section class="auth-section">
     <div class="auth-card">
         <p class="section-label">Account recovery</p><h1>Forgot password?</h1>
+        <?php if ($resetContentHtml !== ''): ?><div class="auth-content-blocks"><?= $resetContentHtml ?></div><?php endif; ?>
         <p>Enter the email address linked to your customer, seller, or admin account.</p>
         <?php if ($resetError): ?><p class="form-error" role="alert"><?= esc($resetError) ?></p><?php endif; ?>
         <?php if ($resetNotice): ?><p class="form-success" role="status"><?= esc($resetNotice) ?></p><?php endif; ?>

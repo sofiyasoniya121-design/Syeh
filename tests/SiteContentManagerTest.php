@@ -18,8 +18,9 @@ foreach ([
         throw new RuntimeException('Only managed site content uploads may resolve to local files.');
     }
 }
-if (count(site_content_supported_pages()) !== 12
+if (count(site_content_supported_pages()) !== 13
     || site_content_supported_pages()['home'] !== 'Home page'
+    || site_content_supported_pages()['forgot-password'] !== 'Password recovery'
     || site_content_supported_pages()['login'] !== 'Customer sign in'
     || site_content_supported_pages()['register'] !== 'Customer registration'
     || site_content_supported_pages()['vendor-register'] !== 'Seller registration') {

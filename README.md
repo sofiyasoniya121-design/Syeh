@@ -14,7 +14,7 @@ New public signups must verify their account with an OTP before password login. 
 
 The authenticated customer/seller support inbox requires `bug-fix/migrations/014-support-tickets.sql`. Review the migration and take a verified backup before applying it to an existing database. Staff ticket access is restricted to Admin/Super Admin and the Manager support capability.
 
-The Admin Page Content tool manages safe text and image blocks for the home page, customer sign-in/registration, seller registration, About, Contact, and public policy pages. Blocks can be edited, hidden, reordered, or removed; HTML, authentication rules, and application behavior are not editable there. Apply database migrations in order: `019-site-page-content.sql` creates the content table, and migrations `022-home-page-content.sql`, `023-seller-registration-content.sql`, and `024-account-page-content.sql` seed the added page blocks.
+The Admin Page Content tool manages safe text and image blocks for the home page, account sign-in/registration/recovery, seller registration, About, Contact, and public policy pages. Blocks can be edited, hidden, reordered, or removed; HTML, authentication rules, and application behavior are not editable there. Apply database migrations in order: `019-site-page-content.sql` creates the content table, and migrations `022-home-page-content.sql` through `025-password-recovery-content.sql` seed the added page blocks.
 
 Run the focused PHP validation checks with:
 
