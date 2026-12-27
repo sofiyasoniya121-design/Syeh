@@ -841,6 +841,7 @@ try {
 <?php foreach ($adminTabs as $tab => [$label, $capability]): ?>
 <?php if ($adminTabAllowed($tab)): ?><a data-admin-nav-link href="<?= esc(app_url('admin-dashboard', ['tab' => $tab])) ?>"<?= $activeAdminTab === $tab ? ' class="active" aria-current="page"' : '' ?>><?= esc($label) ?></a><?php endif; ?>
 <?php endforeach; ?>
+<?php if ($adminCan('manage_support')): ?><a data-admin-nav-link href="<?= esc(app_url('support')) ?>">Support inbox</a><?php endif; ?>
 <?php if ($adminCan('export_orders')): ?><a href="<?= esc(app_url('admin-dashboard', ['export' => 'orders'])) ?>">Export orders CSV</a><?php endif; ?>
 </details>
 <main id="admin-content" data-active-admin-tab="<?= esc($activeAdminTab) ?>"><div class="panel-heading"><div><p>Marketplace control</p><h1><?= esc($adminTabs[$activeAdminTab][0]) ?></h1></div><div><a class="button ghost" href="<?= esc(app_url('account')) ?>">Edit profile</a><?php if ($adminCan('export_orders')): ?> <a class="button primary" href="<?= esc(app_url('admin-dashboard', ['export' => 'orders'])) ?>">Export orders CSV</a><?php endif; ?></div></div>
@@ -856,6 +857,7 @@ try {
 <?php if ($adminCan('view_financials')): ?><article><span>Paid GMV</span><strong>₹<?= number_format($paidGmv, 2) ?></strong><small>Orders marked paid</small></article><?php endif; ?>
 </div>
 <?php endif; ?>
+<?php if ($adminCan('manage_support')): ?><div class="panel-card admin-quick-action"><div class="panel-card-head"><h2>Customer support</h2><a class="button primary" href="<?= esc(app_url('support')) ?>">Open support inbox</a></div><p>Review and reply to customer and seller support tickets.</p></div><?php endif; ?>
 <?php endif; ?>
 <?php if (in_array($activeAdminTab, ['seller-applications', 'seller-bank-accounts', 'products', 'product-moderation'], true)): ?>
 <div class="admin-grid"><?php if ($activeAdminTab === 'products' && $adminCan('manage_products')): ?><div class="panel-card admin-products-panel" id="admin-products"><div class="panel-card-head"><h2>All store products</h2><span><?= number_format($adminProductCount) ?> product(s)</span></div>
