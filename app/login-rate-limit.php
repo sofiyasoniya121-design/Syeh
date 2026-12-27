@@ -1,6 +1,20 @@
 <?php
 declare(strict_types=1);
 
+function normalize_indian_mobile_number(string $input): ?string
+{
+    if ($input !== '' && preg_match('/^[+\d\s().-]+$/D', $input) !== 1) {
+        return null;
+    }
+
+    $digits = preg_replace('/\D/', '', $input) ?? '';
+    if (strlen($digits) === 12 && str_starts_with($digits, '91')) {
+        $digits = substr($digits, 2);
+    }
+
+    return preg_match('/^\d{10}$/D', $digits) === 1 ? $digits : null;
+}
+
 function login_rate_limit_normalize_identity(string $identity): string
 {
     $identity = trim($identity);
@@ -8,7 +22,7 @@ function login_rate_limit_normalize_identity(string $identity): string
         return strtolower($identity);
     }
     if (preg_match('/^[+\d\s().-]+$/D', $identity) === 1) {
-        return preg_replace('/\D/', '', $identity) ?? '';
+        return normalize_indian_mobile_number($identity) ?? (preg_replace('/\D/', '', $identity) ?? '');
     }
     return strtolower($identity);
 }

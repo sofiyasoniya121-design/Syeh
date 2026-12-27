@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/../login-rate-limit.php';
 $roleRoutes = [
     'customer' => ['customer'],
     'seller' => ['seller'],
@@ -60,15 +61,11 @@ if (($_POST['request_otp'] ?? '') === '1') {
             $error = 'The configured OTP delivery method is invalid.';
         } else {
             try {
-                $normalizedMobile = preg_replace('/\D/', '', $identity);
+                $normalizedMobile = normalize_indian_mobile_number($identity);
                 if (filter_var($identity, FILTER_VALIDATE_EMAIL)) {
                     $userQuery = $pdo->prepare('SELECT id,role,status,email,mobile,signup_verified,signup_verification_channel FROM users WHERE email=? LIMIT 1');
                     $userQuery->execute([strtolower($identity)]);
-                } elseif (strlen($normalizedMobile) === 12 && str_starts_with($normalizedMobile, '91')) {
-                    $normalizedMobile = substr($normalizedMobile, 2);
-                    $userQuery = $pdo->prepare('SELECT id,role,status,email,mobile,signup_verified,signup_verification_channel FROM users WHERE mobile=? LIMIT 1');
-                    $userQuery->execute([$normalizedMobile]);
-                } elseif (preg_match('/^\d{10}$/D', $normalizedMobile) === 1) {
+                } elseif ($normalizedMobile !== null) {
                     $userQuery = $pdo->prepare('SELECT id,role,status,email,mobile,signup_verified,signup_verification_channel FROM users WHERE mobile=? LIMIT 1');
                     $userQuery->execute([$normalizedMobile]);
                 } else {

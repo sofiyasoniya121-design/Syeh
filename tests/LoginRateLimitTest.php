@@ -24,7 +24,16 @@ assertLoginRateLimitSame(false, str_contains(implode('', $first), '203.0.113.15'
 
 $phone = login_rate_limit_bucket_keys('2001:db8::1', '+91 (98765) 43210', $key);
 $normalizedPhone = login_rate_limit_bucket_keys('2001:db8::1', '919876543210', $key);
-assertLoginRateLimitSame($phone, $normalizedPhone, 'Phone number formatting should not bypass the identity/IP limit.');
+$localPhone = login_rate_limit_bucket_keys('2001:db8::1', '9876543210', $key);
+assertLoginRateLimitSame(
+    '9876543210',
+    normalize_indian_mobile_number('+91 (98765) 43210'),
+    'Indian country-code input should normalize to the stored 10-digit mobile number.'
+);
+assertLoginRateLimitSame(null, normalize_indian_mobile_number('+1 98765 43210'), 'Only Indian country-code mobile numbers should normalize.');
+assertLoginRateLimitSame(null, normalize_indian_mobile_number('call 9876543210'), 'Mobile input must not contain letters.');
+assertLoginRateLimitSame($phone, $normalizedPhone, 'Country-code formatting should normalize to the Indian mobile number.');
+assertLoginRateLimitSame($phone, $localPhone, 'Country-code and local mobile formats should share one identity/IP limit.');
 assertLoginRateLimitSame(
     ['attempts' => 5, 'reset_window' => false, 'blocked' => true],
     login_rate_limit_next_attempt(4, 899, 5),

@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/../order-status-notifications.php';
+require_once __DIR__ . '/../login-rate-limit.php';
 if (!$user) { header('Location: ' . app_url('login')); exit; }
 $accountSections = [
     'profile' => 'Profile',
@@ -21,13 +22,13 @@ if (($_POST['update_profile'] ?? '') === '1') {
     $name = trim((string)($_POST['name'] ?? ''));
     $email = strtolower(trim((string)($_POST['email'] ?? '')));
     $mobileInput = trim((string)($_POST['mobile'] ?? ''));
-    $mobile = preg_replace('/\D/', '', $mobileInput);
+    $mobile = $mobileInput === '' ? '' : normalize_indian_mobile_number($mobileInput);
     if ($name === '' || strlen($name) > 120) {
         $updateError = 'Enter a name of at most 120 characters.';
     } elseif ($email !== '' && (strlen($email) > 190 || !filter_var($email, FILTER_VALIDATE_EMAIL))) {
         $updateError = 'Enter a valid email address.';
-    } elseif ($mobileInput !== '' && strlen($mobile) !== 10) {
-        $updateError = 'Enter a valid 10-digit mobile number.';
+    } elseif ($mobileInput !== '' && $mobile === null) {
+        $updateError = 'Enter a valid 10-digit mobile number, with an optional +91 country code.';
     } elseif ($email === '' && $mobile === '') {
         $updateError = 'Keep at least one contact method on your account.';
     } else {
@@ -235,7 +236,7 @@ if (($_POST['logout'] ?? '') === '1') {
             <input type="hidden" name="update_profile" value="1">
             <label><span>Full name</span><input name="name" value="<?= esc($user['name']) ?>" required></label>
             <label><span>Email</span><input name="email" type="email" value="<?= esc($user['email'] ?: '') ?>"></label>
-            <label><span>Mobile number</span><input name="mobile" type="tel" pattern="[0-9]{10}" value="<?= esc($user['mobile'] ?: '') ?>"></label>
+            <label><span>Mobile number (10 digits; optional +91)</span><input name="mobile" type="tel" maxlength="20" placeholder="+91 98765 43210" value="<?= esc($user['mobile'] ?: '') ?>"></label>
             <button class="button primary" type="submit">Update profile</button>
         </form>
         <hr>

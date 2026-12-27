@@ -38,6 +38,7 @@ if (($_POST['login'] ?? '') === '1') {
         $error = 'Too many login attempts. Please try again later.';
     } else {
         $identity = trim((string)$_POST['identity']);
+        $loginIdentity = login_rate_limit_normalize_identity($identity);
         $password = (string)$_POST['password'];
         if (!$identity || !$password) $error = 'Email/mobile and password are required.';
         else {
@@ -68,7 +69,7 @@ if (($_POST['login'] ?? '') === '1') {
                     $error = 'Too many failed attempts. Please try again in ' . max(1, (int)ceil($waitSeconds / 60)) . ' minutes.';
                 } else {
                     $stmt = $pdo->prepare('SELECT * FROM users WHERE email=? OR mobile=? LIMIT 1');
-                    $stmt->execute([$identity, $identity]);
+                    $stmt->execute([$loginIdentity, $loginIdentity]);
                     $userRow = $stmt->fetch();
                     if ($userRow && $userRow['status'] === 'active' && password_verify($password, $userRow['password_hash'])) {
                         if ($rateLimitAvailable) {
