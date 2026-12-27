@@ -177,6 +177,7 @@ try {
 <section class="page-head"><div class="container"><p class="section-label">Admin tools</p><h1>Page content</h1></div></section>
 <section class="section"><div class="container">
     <nav class="admin-tabs" aria-label="Pages to edit"><?php foreach ($contentPages as $pageKey => $pageLabel): ?><a href="<?= esc(app_url('', ['page' => 'content-manager', 'content_page' => $pageKey])) ?>"<?= $contentPage === $pageKey ? ' aria-current="page"' : '' ?>><?= esc($pageLabel) ?></a><?php endforeach; ?></nav>
+    <p><a class="button ghost" href="<?= esc(app_url($contentPage)) ?>" target="_blank" rel="noopener">Preview this page</a></p>
     <p>Manage text and images shown on <?= esc($contentPages[$contentPage]) ?>. Use the position number to move blocks; hidden blocks stay saved but are not shown publicly. HTML is not accepted. Use <code>[link:terms|Terms &amp; Conditions]</code> to add a safe link to another managed page.</p>
     <?php if ($contentError !== ''): ?><p class="form-error" role="alert"><?= esc($contentError) ?></p><?php endif; ?>
     <?php if ($contentSuccess !== ''): ?><p class="form-success" role="status"><?= esc($contentSuccess) ?></p><?php endif; ?>
