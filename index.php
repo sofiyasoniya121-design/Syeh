@@ -121,6 +121,7 @@ if (in_array($page, ['reset-password', 'admin-two-factor', 'content-manager'], t
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="<?= esc($siteUrl) ?>assets/css/style.css?v=20261227-1">
+    <link rel="stylesheet" href="<?= esc($siteUrl) ?>assets/css/form-feedback.css?v=20261227-1">
     <?php if ($page === 'support'): ?><link rel="stylesheet" href="<?= esc($siteUrl) ?>assets/css/support.css?v=20261226-1"><?php endif; ?>
     <script type="application/ld+json">
     {
@@ -235,6 +236,6 @@ require __DIR__ . '/app/pages/' . $page . '.php';
     <a href="<?= esc($siteUrl) ?>?page=cart"><span>▢</span><small>Cart</small></a>
     <a href="<?= esc($siteUrl) ?>?<?= $user ? 'page=account' : 'page=login' ?>"><span>◎</span><small><?= $user ? 'Account' : 'Login' ?></small></a>
 </nav>
-<script src="<?= esc($siteUrl) ?>assets/js/app.js?v=20261205-2"></script>
+<script src="<?= esc($siteUrl) ?>assets/js/app.js?v=20261227-1"></script>
 </body>
 </html>

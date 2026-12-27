@@ -137,11 +137,21 @@ document.querySelectorAll('.product-import-preview').forEach((form) => {
   });
 });
 
-document.querySelectorAll('button[type="submit"]').forEach((button) => {
-  button.addEventListener('click', () => {
-    const form = button.closest('form');
-    if (form && typeof form.checkValidity === 'function' && form.checkValidity()) {
-      button.classList.add('submitting');
+document.querySelectorAll('form').forEach((form) => {
+  form.addEventListener('submit', (event) => {
+    if (event.defaultPrevented || form.target === '_blank') return;
+    if (form.dataset.submitting === 'true') {
+      event.preventDefault();
+      return;
+    }
+    form.dataset.submitting = 'true';
+    form.setAttribute('aria-busy', 'true');
+    const submitter = event.submitter instanceof HTMLButtonElement
+      ? event.submitter
+      : form.querySelector('button[type="submit"]');
+    if (submitter instanceof HTMLButtonElement && submitter.type === 'submit') {
+      submitter.classList.add('submitting');
+      submitter.setAttribute('aria-busy', 'true');
     }
   });
 });

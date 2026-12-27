@@ -104,6 +104,46 @@ function site_content_blocks_for_page(PDO $pdo, string $pageKey): ?array
     }
 }
 
+function site_content_reorder_blocks(array $blocks, int $blockId, string $direction): array
+{
+    if (!in_array($direction, ['up', 'down'], true)) {
+        throw new InvalidArgumentException('Choose whether to move the block up or down.');
+    }
+
+    usort($blocks, static function (array $left, array $right): int {
+        $positionOrder = (int)$left['sort_order'] <=> (int)$right['sort_order'];
+        return $positionOrder !== 0 ? $positionOrder : ((int)$left['id'] <=> (int)$right['id']);
+    });
+
+    if (count($blocks) > 3276) {
+        throw new RuntimeException('This page has too many blocks to reorder safely.');
+    }
+
+    $currentIndex = null;
+    foreach ($blocks as $index => $block) {
+        if ((int)$block['id'] === $blockId) {
+            $currentIndex = $index;
+            break;
+        }
+    }
+    if ($currentIndex === null) {
+        throw new InvalidArgumentException('This page block no longer exists.');
+    }
+
+    $nextIndex = $currentIndex + ($direction === 'up' ? -1 : 1);
+    if (!isset($blocks[$nextIndex])) {
+        throw new InvalidArgumentException($direction === 'up' ? 'This block is already first.' : 'This block is already last.');
+    }
+    [$blocks[$currentIndex], $blocks[$nextIndex]] = [$blocks[$nextIndex], $blocks[$currentIndex]];
+
+    foreach ($blocks as $index => &$block) {
+        $block['sort_order'] = ($index + 1) * 10;
+    }
+    unset($block);
+
+    return $blocks;
+}
+
 function site_content_image_path(string $imageUrl): ?string
 {
     if (!preg_match('#\A/assets/uploads/site-content/([a-f0-9]{32})\.webp\z#', $imageUrl, $matches)) {

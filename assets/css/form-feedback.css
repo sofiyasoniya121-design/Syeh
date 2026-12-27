@@ -1,0 +1,26 @@
+button.submitting {
+  cursor: wait;
+}
+
+button.submitting::after {
+  width: 14px;
+  height: 14px;
+  margin-left: 9px;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  content: "";
+  animation: form-submit-spin 0.7s linear infinite;
+}
+
+@keyframes form-submit-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  button.submitting::after {
+    animation: none;
+  }
+}

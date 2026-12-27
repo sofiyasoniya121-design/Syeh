@@ -135,6 +135,34 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             site_content_delete_image_if_unused($pdo, (string)($existing['image_path'] ?? ''));
             audit_log('site_content_block_deleted', ['page' => $contentPage, 'block_id' => $blockId]);
             $contentSuccess = 'Page block deleted.';
+        } elseif ($action === 'move_content_block') {
+            $blockId = filter_var($_POST['block_id'] ?? null, FILTER_VALIDATE_INT);
+            $direction = (string)($_POST['direction'] ?? '');
+            if ($blockId === false || $blockId < 1) {
+                throw new InvalidArgumentException('Choose a valid page block.');
+            }
+            $pdo->beginTransaction();
+            try {
+                $orderQuery = $pdo->prepare(
+                    'SELECT id,sort_order FROM site_page_content WHERE page_key=? ORDER BY sort_order,id FOR UPDATE'
+                );
+                $orderQuery->execute([$contentPage]);
+                $orderedBlocks = site_content_reorder_blocks($orderQuery->fetchAll(PDO::FETCH_ASSOC), $blockId, $direction);
+                $update = $pdo->prepare(
+                    'UPDATE site_page_content SET sort_order=?,updated_by_user_id=? WHERE id=? AND page_key=?'
+                );
+                foreach ($orderedBlocks as $index => $block) {
+                    $update->execute([($index + 1) * 10, (int)$user['id'], (int)$block['id'], $contentPage]);
+                }
+                $pdo->commit();
+            } catch (Throwable $e) {
+                if ($pdo->inTransaction()) {
+                    $pdo->rollBack();
+                }
+                throw $e;
+            }
+            audit_log('site_content_block_reordered', ['page' => $contentPage, 'block_id' => $blockId, 'direction' => $direction]);
+            $contentSuccess = 'Page block moved.';
         } else {
             throw new InvalidArgumentException('This content action is not available.');
         }
@@ -178,10 +206,10 @@ try {
 <section class="section"><div class="container">
     <nav class="admin-tabs" aria-label="Pages to edit"><?php foreach ($contentPages as $pageKey => $pageLabel): ?><a href="<?= esc(app_url('', ['page' => 'content-manager', 'content_page' => $pageKey])) ?>"<?= $contentPage === $pageKey ? ' aria-current="page"' : '' ?>><?= esc($pageLabel) ?></a><?php endforeach; ?></nav>
     <p><a class="button ghost" href="<?= esc(app_url($contentPage)) ?>" target="_blank" rel="noopener">Preview this page</a></p>
-    <p>Manage text and images shown on <?= esc($contentPages[$contentPage]) ?>. Use the position number to move blocks; hidden blocks stay saved but are not shown publicly. HTML is not accepted. Use <code>[link:terms|Terms &amp; Conditions]</code> to add a safe link to another managed page.</p>
+    <p>Manage text and images shown on <?= esc($contentPages[$contentPage]) ?>. Use Move up/Move down or the position number to reorder blocks; hidden blocks stay saved but are not shown publicly. HTML is not accepted. Use <code>[link:terms|Terms &amp; Conditions]</code> to add a safe link to another managed page.</p>
     <?php if ($contentError !== ''): ?><p class="form-error" role="alert"><?= esc($contentError) ?></p><?php endif; ?>
     <?php if ($contentSuccess !== ''): ?><p class="form-success" role="status"><?= esc($contentSuccess) ?></p><?php endif; ?>
-    <?php foreach ($contentBlocks as $block): ?>
+    <?php foreach ($contentBlocks as $blockIndex => $block): ?>
         <article class="panel-card">
             <form method="post" enctype="multipart/form-data" class="form-grid">
                 <?= csrf_field() ?><input type="hidden" name="action" value="save_content_block"><input type="hidden" name="content_page" value="<?= esc($contentPage) ?>"><input type="hidden" name="block_id" value="<?= (int)$block['id'] ?>">
@@ -202,6 +230,11 @@ try {
                 <?= csrf_field() ?><input type="hidden" name="action" value="delete_content_block"><input type="hidden" name="content_page" value="<?= esc($contentPage) ?>"><input type="hidden" name="block_id" value="<?= (int)$block['id'] ?>">
                 <label><span><input type="checkbox" name="confirm_delete" value="1" required> Confirm permanent deletion</span></label>
                 <button class="button ghost" type="submit">Delete block</button>
+            </form>
+            <form method="post" class="form-grid">
+                <?= csrf_field() ?><input type="hidden" name="action" value="move_content_block"><input type="hidden" name="content_page" value="<?= esc($contentPage) ?>"><input type="hidden" name="block_id" value="<?= (int)$block['id'] ?>">
+                <button class="button ghost" name="direction" value="up" type="submit" <?= $blockIndex === 0 ? 'disabled' : '' ?>>Move up</button>
+                <button class="button ghost" name="direction" value="down" type="submit" <?= $blockIndex === count($contentBlocks) - 1 ? 'disabled' : '' ?>>Move down</button>
             </form>
         </article>
     <?php endforeach; ?>
