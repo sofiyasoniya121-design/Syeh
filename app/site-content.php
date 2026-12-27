@@ -3,7 +3,77 @@ declare(strict_types=1);
 
 function site_content_supported_pages(): array
 {
-    return ['about' => 'About us', 'contact' => 'Contact us'];
+    return [
+        'about' => 'About us',
+        'contact' => 'Contact us',
+        'terms' => 'Terms & Conditions',
+        'privacy-policy' => 'Privacy Policy',
+        'cancellation-policy' => 'Cancellation Policy',
+        'return-policy' => 'Return Policy',
+        'refund-policy' => 'Refund Policy',
+        'shipping-policy' => 'Shipping Policy',
+    ];
+}
+
+function site_content_public_blocks(?PDO $pdo, string $pageKey): ?array
+{
+    if (!$pdo instanceof PDO) {
+        return null;
+    }
+    try {
+        return site_content_blocks_for_page($pdo, $pageKey);
+    } catch (Throwable $e) {
+        error_log('Public page content could not be loaded for ' . $pageKey . ': ' . $e->getMessage());
+        return null;
+    }
+}
+
+function site_content_text_html(string $text): string
+{
+    $parts = preg_split('/(\[link:[a-z0-9-]+\|[^\]\r\n]+\])/', $text, -1, PREG_SPLIT_DELIM_CAPTURE);
+    if (!is_array($parts)) {
+        return nl2br(esc($text));
+    }
+    $html = '';
+    foreach ($parts as $part) {
+        if (preg_match('/^\[link:([a-z0-9-]+)\|([^\]\r\n]+)\]$/D', $part, $matches) === 1
+            && isset(site_content_supported_pages()[$matches[1]])) {
+            $html .= '<a href="' . esc(app_url($matches[1])) . '">' . esc($matches[2]) . '</a>';
+        } else {
+            $html .= esc($part);
+        }
+    }
+    return nl2br($html);
+}
+
+function site_content_blocks_html(array $blocks): string
+{
+    $html = '';
+    foreach ($blocks as $block) {
+        if ((int)($block['is_visible'] ?? 0) !== 1) {
+            continue;
+        }
+        if (($block['block_type'] ?? '') === 'image') {
+            $imageUrl = (string)($block['image_path'] ?? '');
+            $imagePath = site_content_image_path($imageUrl);
+            if ($imagePath !== null && is_file($imagePath)) {
+                $html .= '<figure><img src="' . esc(rtrim(app_base(), '/') . $imageUrl) . '" alt="'
+                    . esc((string)($block['image_alt'] ?? '')) . '" loading="lazy">';
+                if ((string)($block['heading'] ?? '') !== '') {
+                    $html .= '<figcaption>' . esc((string)$block['heading']) . '</figcaption>';
+                }
+                $html .= '</figure>';
+            }
+            continue;
+        }
+        if ((string)($block['heading'] ?? '') !== '') {
+            $html .= '<h2>' . esc((string)$block['heading']) . '</h2>';
+        }
+        if ((string)($block['body'] ?? '') !== '') {
+            $html .= '<p>' . site_content_text_html((string)$block['body']) . '</p>';
+        }
+    }
+    return $html;
 }
 
 function site_content_blocks_for_page(PDO $pdo, string $pageKey): ?array

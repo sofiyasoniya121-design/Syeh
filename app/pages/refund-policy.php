@@ -1,9 +1,10 @@
-<?php $business = business_profile(); ?>
+<?php $business = business_profile(); $contentBlocks = site_content_public_blocks($pdo, 'refund-policy'); ?>
 <section class="page-head">
     <div class="container"><p class="section-label">Legal</p><h1>Refund Policy</h1></div>
 </section>
 <section class="section">
     <article class="container policy-copy">
+        <?php if ($contentBlocks === null): ?>
         <p>This policy explains how refunds are handled after an eligible return or order issue. Please read the <a href="<?= esc(app_url('return-policy')) ?>">Return Policy</a> and <a href="<?= esc(app_url('cancellation-policy')) ?>">Cancellation Policy</a> before ordering.</p>
         <h2>Refund eligibility</h2>
         <p>A refund may be considered after a return request for a wrong or damaged product is approved under the Return Policy. Product-specific return terms apply only when the product page or description expressly states that the item is return-eligible. Refunds may also be considered where an order is cancelled before dispatch or cannot be delivered, subject to applicable law and verification.</p>
@@ -21,5 +22,14 @@
         <p><strong>Business phone:</strong> <a href="tel:<?= esc($business['phone']) ?>"><?= esc($business['phone']) ?></a></p>
         <p><strong>Business email:</strong> <a href="mailto:<?= esc($business['email']) ?>"><?= esc($business['email']) ?></a></p>
         <p><strong>GSTIN:</strong> <?= esc($business['gstin']) ?></p>
+        <?php else: ?>
+        <?= site_content_blocks_html($contentBlocks) ?>
+        <h2>Contact</h2>
+        <p><strong>Business name:</strong> <?= esc($business['name']) ?> (<?= esc($business['brand']) ?>)</p>
+        <p><strong>Business address:</strong> <?= esc($business['address']) ?></p>
+        <p><strong>Business phone:</strong> <a href="tel:<?= esc($business['phone']) ?>"><?= esc($business['phone']) ?></a></p>
+        <p><strong>Business email:</strong> <a href="mailto:<?= esc($business['email']) ?>"><?= esc($business['email']) ?></a></p>
+        <p><strong>GSTIN:</strong> <?= esc($business['gstin']) ?></p>
+        <?php endif; ?>
     </article>
 </section>

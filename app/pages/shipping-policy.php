@@ -1,9 +1,10 @@
-<?php $business = business_profile(); ?>
+<?php $business = business_profile(); $contentBlocks = site_content_public_blocks($pdo, 'shipping-policy'); ?>
 <section class="page-head">
     <div class="container"><p class="section-label">Legal</p><h1>Shipping Policy</h1></div>
 </section>
 <section class="section">
     <article class="container policy-copy">
+        <?php if ($contentBlocks === null): ?>
         <h2>Dispatch time</h2>
         <p>Orders are dispatched within 3 working days after we receive the order.</p>
         <h2>Transit and delivery time</h2>
@@ -16,5 +17,12 @@
         <p><strong>Business name:</strong> <?= esc($business['name']) ?> (<?= esc($business['brand']) ?>)</p>
         <p><strong>Business phone:</strong> <a href="tel:<?= esc($business['phone']) ?>"><?= esc($business['phone']) ?></a></p>
         <p><strong>Business email:</strong> <a href="mailto:<?= esc($business['email']) ?>"><?= esc($business['email']) ?></a></p>
+        <?php else: ?>
+        <?= site_content_blocks_html($contentBlocks) ?>
+        <h2>Contact</h2>
+        <p><strong>Business name:</strong> <?= esc($business['name']) ?> (<?= esc($business['brand']) ?>)</p>
+        <p><strong>Business phone:</strong> <a href="tel:<?= esc($business['phone']) ?>"><?= esc($business['phone']) ?></a></p>
+        <p><strong>Business email:</strong> <a href="mailto:<?= esc($business['email']) ?>"><?= esc($business['email']) ?></a></p>
+        <?php endif; ?>
     </article>
 </section>
