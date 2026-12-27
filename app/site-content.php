@@ -4,6 +4,10 @@ declare(strict_types=1);
 function site_content_supported_pages(): array
 {
     return [
+        'home' => 'Home page',
+        'login' => 'Customer sign in',
+        'register' => 'Customer registration',
+        'vendor-register' => 'Seller registration',
         'about' => 'About us',
         'contact' => 'Contact us',
         'terms' => 'Terms & Conditions',

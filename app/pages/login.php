@@ -136,10 +136,14 @@ if (($_POST['login'] ?? '') === '1') {
         }
     }
 }
+$loginContentHtml = $page === 'login'
+    ? site_content_blocks_html(site_content_public_blocks($pdo, 'login') ?? [])
+    : '';
 ?>
 <section class="auth-section">
     <div class="auth-card">
         <p class="section-label">Welcome back</p><h1><?= esc($loginHeading) ?></h1>
+        <?php if ($loginContentHtml !== ''): ?><div class="auth-content-blocks"><?= $loginContentHtml ?></div><?php endif; ?>
         <?php if ($error): ?><p class="form-error"><?= esc($error) ?></p><?php endif; ?>
         <?php if ($success): ?><p class="form-success" role="status"><?= esc($success) ?></p><?php endif; ?>
         <?php if ($loginPortalLink): ?><p class="auth-switch"><a href="<?= esc($loginPortalLink[1]) ?>"><?= esc($loginPortalLink[0]) ?></a></p><?php endif; ?>

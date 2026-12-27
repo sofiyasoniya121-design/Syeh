@@ -21,6 +21,8 @@ try {
     error_log('Homepage banner lookup failed: ' . $e->getMessage());
 }
 $heroProductImage = $products ? product_image_details($products[0]) : ['url' => '/assets/images/product-fallback.svg', 'attribution' => null];
+$homeContentBlocks = site_content_public_blocks($pdo, 'home');
+$homeContentHtml = is_array($homeContentBlocks) ? site_content_blocks_html($homeContentBlocks) : '';
 ?>
 <section class="hero">
     <div class="container hero-grid">
@@ -41,6 +43,12 @@ $heroProductImage = $products ? product_image_details($products[0]) : ['url' => 
         </div>
     </div>
 </section>
+
+<?php if ($homeContentHtml !== ''): ?>
+<section class="section home-content-blocks">
+    <div class="container"><?= $homeContentHtml ?></div>
+</section>
+<?php endif; ?>
 
 <?php if ($homepageBanners): ?>
 <section class="home-banners" aria-label="Marketplace offers">

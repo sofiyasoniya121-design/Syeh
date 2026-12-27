@@ -18,8 +18,12 @@ foreach ([
         throw new RuntimeException('Only managed site content uploads may resolve to local files.');
     }
 }
-if (count(site_content_supported_pages()) !== 8) {
-    throw new RuntimeException('All supported public informational and policy pages should be available in the content manager.');
+if (count(site_content_supported_pages()) !== 12
+    || site_content_supported_pages()['home'] !== 'Home page'
+    || site_content_supported_pages()['login'] !== 'Customer sign in'
+    || site_content_supported_pages()['register'] !== 'Customer registration'
+    || site_content_supported_pages()['vendor-register'] !== 'Seller registration') {
+    throw new RuntimeException('Public, account entry, informational, and policy pages should be available in the content manager.');
 }
 $safeBody = site_content_text_html('<script>alert(1)</script> [link:terms|Read terms]');
 $expectedTermsUrl = rtrim(app_base(), '/') . '/terms';

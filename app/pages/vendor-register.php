@@ -1,4 +1,6 @@
 <?php
+$sellerContentBlocks = site_content_public_blocks($pdo, 'vendor-register');
+$sellerContentHtml = is_array($sellerContentBlocks) ? site_content_blocks_html($sellerContentBlocks) : '';
 $success = '';
 $error = '';
 $vendorApplication = null;
@@ -72,6 +74,11 @@ if ($user && in_array((string)($user['role'] ?? ''), ['customer', 'seller'], tru
 }
 ?>
 <section class="page-head"><div class="container"><p class="section-label">Seller registration</p><h1>Open your grocery store</h1></div></section>
+<?php if ($sellerContentHtml !== ''): ?>
+<section class="section seller-content-blocks">
+    <div class="container"><?= $sellerContentHtml ?></div>
+</section>
+<?php endif; ?>
 <section class="section"><div class="container vendor-grid">
     <div class="form-card">
         <h2>Shop and owner details</h2>

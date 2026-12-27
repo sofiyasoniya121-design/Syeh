@@ -90,10 +90,12 @@ if (($_POST['register'] ?? '') === '1') {
     }
 }
 $registrationCaptchaPrompt = registration_captcha_issue();
+$registrationContentHtml = site_content_blocks_html(site_content_public_blocks($pdo, 'register') ?? []);
 ?>
 <section class="auth-section">
     <div class="auth-card">
         <p class="section-label">Join Alien Enterprise</p><h1>Create account</h1>
+        <?php if ($registrationContentHtml !== ''): ?><div class="auth-content-blocks"><?= $registrationContentHtml ?></div><?php endif; ?>
         <?php if ($error): ?><p class="form-error"><?= esc($error) ?></p><?php endif; ?>
         <?php if ($success): ?><p class="form-success"><?= esc($success) ?></p><?php endif; ?>
         <?php if ($signupOtpSettingsError): ?><p class="form-error" role="alert"><?= esc($signupOtpSettingsError) ?></p><?php endif; ?>
