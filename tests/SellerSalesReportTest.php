@@ -72,5 +72,18 @@ assertSellerReportSame(
     ]),
     'Formula-like order identifiers must be neutralized before CSV export.'
 );
+assertSellerReportSame(
+    ['orders' => 3, 'units' => 7, 'delivered_paid_sales' => 125.75],
+    seller_analytics_totals([
+        ['order_count' => '2', 'units_ordered' => '5', 'delivered_paid_sales' => '100.50'],
+        ['order_count' => '1', 'units_ordered' => '2', 'delivered_paid_sales' => '25.25'],
+    ]),
+    'Seller analytics totals should aggregate only the supplied seller-scoped daily rows.'
+);
+assertSellerReportSame(
+    ['orders' => 0, 'units' => 0, 'delivered_paid_sales' => 0.0],
+    seller_analytics_totals([]),
+    'Seller analytics should render zero totals when there are no orders.'
+);
 
 fwrite(STDOUT, "Seller sales report checks passed.\n");

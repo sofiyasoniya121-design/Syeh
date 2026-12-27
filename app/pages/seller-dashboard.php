@@ -123,6 +123,7 @@ if (($_GET['export'] ?? '') === 'settlement_csv' && (($_GET['tab'] ?? '') === 'p
 }
 $sellerTabs = [
     'overview' => 'Overview',
+    'analytics' => 'Analytics',
     'profile' => 'Store profile',
     'coupons' => 'Coupons',
     'products' => 'Products',
@@ -138,6 +139,8 @@ if (!isset($sellerTabs[$activeSellerTab])) {
 
 $sellerError = '';
 $sellerSuccess = '';
+$sellerAnalytics = null;
+$sellerAnalyticsError = '';
 $newProductImage = null;
 $sellerProductImportPreview = null;
 $sellerProductImportUrl = '';
@@ -601,6 +604,15 @@ try {
     error_log('Seller bank detail decryption failed for vendor id ' . $vendorId . ': ' . $e->getMessage());
     $sellerError = 'Bank details cannot be loaded because the encryption key is missing or invalid.';
 }
+if ($activeSellerTab === 'analytics') {
+    try {
+        $sellerAnalyticsRange = seller_sales_report_date_range(null, null);
+        $sellerAnalytics = seller_analytics_data($pdo, $vendorId, $sellerAnalyticsRange);
+    } catch (Throwable $e) {
+        error_log('Seller analytics lookup failed for vendor id ' . $vendorId . ': ' . $e->getMessage());
+        $sellerAnalyticsError = 'Sales analytics are temporarily unavailable.';
+    }
+}
 ?>
 <section class="panel-page seller-panel"><div class="container panel-layout">
 <details class="panel-sidebar panel-sidebar-drawer" open><summary>Seller Center navigation</summary><strong>Seller Center</strong>
@@ -611,6 +623,24 @@ try {
 <?php if ($sellerSuccess): ?><p class="form-success" role="status"><?= esc($sellerSuccess) ?></p><?php endif; ?>
 <?php if ($activeSellerTab === 'overview'): ?>
 <div class="stat-grid"><article><span>Active products</span><strong><?= $activeProductCount ?></strong><small>Approved listings</small></article><article><span>Pending review</span><strong><?= $pendingProductCount ?></strong><small>Awaiting moderation</small></article><article><span>Low stock</span><strong><?= $lowStockCount ?></strong><small>Five units or fewer</small></article><article><span>Open orders</span><strong><?= $openOrderCount ?></strong><small>Across your products</small></article></div>
+<?php elseif ($activeSellerTab === 'analytics'): ?>
+<div class="panel-card">
+    <div class="panel-card-head"><h2>Sales analytics · last 30 days</h2><span><?= esc($sellerAnalytics['range']['from'] ?? '') ?> to <?= esc($sellerAnalytics['range']['to'] ?? '') ?></span></div>
+    <?php if ($sellerAnalyticsError !== ''): ?><p class="form-error" role="alert"><?= esc($sellerAnalyticsError) ?></p>
+    <?php elseif ($sellerAnalytics !== null): ?>
+        <?php $analyticsTotals = seller_analytics_totals($sellerAnalytics['daily']); ?>
+        <div class="stat-grid"><article><span>Orders</span><strong><?= $analyticsTotals['orders'] ?></strong><small>Includes all shipment statuses</small></article><article><span>Units ordered</span><strong><?= $analyticsTotals['units'] ?></strong><small>Across your orders</small></article><article><span>Paid delivered sales</span><strong>₹<?= number_format($analyticsTotals['delivered_paid_sales'], 2) ?></strong><small>Seller item subtotal; estimate before adjustments</small></article></div>
+        <h3>Daily activity</h3>
+        <?php if ($sellerAnalytics['daily']): ?><div class="table-wrap"><table><thead><tr><th>Date</th><th>Orders</th><th>Units ordered</th><th>Paid delivered sales</th></tr></thead><tbody>
+            <?php foreach ($sellerAnalytics['daily'] as $analyticsDay): ?><tr><td><?= esc(date('d M Y', strtotime((string)$analyticsDay['activity_date']))) ?></td><td><?= (int)$analyticsDay['order_count'] ?></td><td><?= (int)$analyticsDay['units_ordered'] ?></td><td>₹<?= number_format((float)$analyticsDay['delivered_paid_sales'], 2) ?></td></tr><?php endforeach; ?>
+        </tbody></table></div><?php else: ?><p>No orders were recorded in this period.</p><?php endif; ?>
+        <h3>Shipment status</h3>
+        <?php if ($sellerAnalytics['shipment_statuses']): ?><div class="table-wrap"><table><thead><tr><th>Status</th><th>Shipments</th></tr></thead><tbody>
+            <?php foreach ($sellerAnalytics['shipment_statuses'] as $shipmentStatus): ?><tr><td><?= esc(ucwords(str_replace('_', ' ', (string)$shipmentStatus['status']))) ?></td><td><?= (int)$shipmentStatus['shipment_count'] ?></td></tr><?php endforeach; ?>
+        </tbody></table></div><?php else: ?><p>No shipments were recorded in this period.</p><?php endif; ?>
+        <p class="form-hint">Only orders assigned to your store are included. Sales figures use paid, delivered shipments and may not reflect later adjustments or manual refunds.</p>
+    <?php endif; ?>
+</div>
 <?php elseif ($activeSellerTab === 'earnings'): ?>
 <div class="stat-grid" id="seller-earnings"><article><span>Gross sales</span><strong>₹<?= number_format($paidSales, 2) ?></strong><small>Paid, delivered orders</small></article><article><span>Estimated commission</span><strong>₹<?= number_format($estimatedCommission, 2) ?></strong><small>Current rate: <?= number_format($commissionPercent, 2) ?>%</small></article><article><span>Estimated net payout</span><strong>₹<?= number_format($estimatedNetPayout, 2) ?></strong><small>Before any other adjustments</small></article></div>
 <?php elseif ($activeSellerTab === 'profile'): ?>

@@ -54,6 +54,59 @@ function seller_sales_report_rows(PDO $pdo, int $vendorId, array $dateRange): ar
     return $stmt->fetchAll(PDO::FETCH_ASSOC);
 }
 
+function seller_analytics_data(PDO $pdo, int $vendorId, array $dateRange): array
+{
+    if ($vendorId < 1) {
+        throw new InvalidArgumentException('A valid seller account is required.');
+    }
+
+    $range = seller_sales_report_date_range(
+        (string)($dateRange['from'] ?? ''),
+        (string)($dateRange['to'] ?? '')
+    );
+    $endExclusive = (new DateTimeImmutable($range['to']))->modify('+1 day')->format('Y-m-d') . ' 00:00:00';
+    $dailyStmt = $pdo->prepare(
+        'SELECT DATE(o.created_at) AS activity_date,COUNT(DISTINCT o.id) AS order_count,
+                COALESCE(SUM(oi.quantity),0) AS units_ordered,
+                COALESCE(SUM(CASE WHEN o.payment_status=\'paid\' AND s.status=\'delivered\' THEN oi.subtotal ELSE 0 END),0) AS delivered_paid_sales
+         FROM order_items oi
+         INNER JOIN orders o ON o.id=oi.order_id
+         INNER JOIN order_shipments s ON s.order_id=o.id AND s.vendor_id=oi.vendor_id
+         WHERE oi.vendor_id=? AND o.created_at>=? AND o.created_at<?
+         GROUP BY DATE(o.created_at)
+         ORDER BY activity_date DESC'
+    );
+    $dailyStmt->execute([$vendorId, $range['from'] . ' 00:00:00', $endExclusive]);
+
+    $statusStmt = $pdo->prepare(
+        'SELECT s.status,COUNT(*) AS shipment_count
+         FROM order_shipments s
+         INNER JOIN orders o ON o.id=s.order_id
+         WHERE s.vendor_id=? AND o.created_at>=? AND o.created_at<?
+         GROUP BY s.status
+         ORDER BY s.status'
+    );
+    $statusStmt->execute([$vendorId, $range['from'] . ' 00:00:00', $endExclusive]);
+
+    return [
+        'range' => $range,
+        'daily' => $dailyStmt->fetchAll(PDO::FETCH_ASSOC),
+        'shipment_statuses' => $statusStmt->fetchAll(PDO::FETCH_ASSOC),
+    ];
+}
+
+function seller_analytics_totals(array $dailyRows): array
+{
+    $totals = ['orders' => 0, 'units' => 0, 'delivered_paid_sales' => 0.0];
+    foreach ($dailyRows as $row) {
+        $totals['orders'] += (int)($row['order_count'] ?? 0);
+        $totals['units'] += (int)($row['units_ordered'] ?? 0);
+        $totals['delivered_paid_sales'] += (float)($row['delivered_paid_sales'] ?? 0);
+    }
+    $totals['delivered_paid_sales'] = round($totals['delivered_paid_sales'], 2);
+    return $totals;
+}
+
 function seller_sales_report_csv_header(): array
 {
     return ['Order number', 'Order date', 'Line items', 'Your subtotal (INR)', 'Payment status', 'Order status'];

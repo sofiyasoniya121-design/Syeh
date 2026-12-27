@@ -24,7 +24,7 @@ jobs:
         run: php tests/CashfreePaymentRecordsTest.php
       - name: Validate admin export authorization and CSV safety
         run: php tests/AdminExportAuthorizationTest.php
-      - name: Validate seller sales report exports
+      - name: Validate seller sales reports and analytics
         run: php tests/SellerSalesReportTest.php
       - name: Validate seller settlement statements
         run: php tests/SellerSettlementStatementTest.php
