@@ -21,6 +21,7 @@ if (empty($_SESSION['csrf_token'])) {
 }
 require_once __DIR__ . '/app/bootstrap.php';
 require_once __DIR__ . '/app/admin-two-factor.php';
+require_once __DIR__ . '/app/registration-captcha.php';
 $business = business_profile();
 
 $page = basename((string)($_GET['page'] ?? 'home'));
@@ -87,8 +88,10 @@ if ($page === 'product') {
 }
 $noIndexPages = ['cart', 'checkout', 'account', 'login', 'register', 'otp', 'orders', 'invoice', 'wishlist', 'support', 'role-login', 'seller-dashboard', 'admin-dashboard', 'super-admin-dashboard', 'change-password', 'forgot-password', 'reset-password', 'link-watchdog', 'admin-two-factor'];
 $robotsDirective = in_array($page, $noIndexPages, true) ? 'noindex,nofollow' : 'index,follow';
-if (in_array($page, ['reset-password', 'admin-two-factor'], true)) {
+if (in_array($page, ['reset-password', 'admin-two-factor', 'register'], true)) {
     header('Cache-Control: no-store, private');
+}
+if (in_array($page, ['reset-password', 'admin-two-factor'], true)) {
     header('Referrer-Policy: no-referrer');
 }
 ?>
