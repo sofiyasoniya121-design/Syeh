@@ -306,6 +306,10 @@ $deliverySlotLabels = [
                         <h3>Delivery address</h3>
                         <p><?= esc($order['address']) ?><br><?= esc(trim((string)$order['city'] . ', ' . (string)$order['state'])) ?> <?= esc($order['pincode']) ?></p>
                         <p><strong>Preferred time:</strong> <?= esc($deliverySlotLabels[$order['delivery_slot']] ?? 'Not specified') ?></p>
+                        <?php $deliveryPreference = $orderDeliveryPreferences[(int)$order['id']] ?? null; ?>
+                        <?php if ($deliveryPreference && ($deliveryPreference['gift_message'] !== '' || $deliveryPreference['requested_delivery_date'] !== null)): ?>
+                            <p><?php if ($deliveryPreference['gift_message'] !== ''): ?><strong>Gift message:</strong><br><?= nl2br(esc($deliveryPreference['gift_message'])) ?><?php endif; ?><?php if ($deliveryPreference['requested_delivery_date'] !== null): ?><br><strong>Preferred delivery date:</strong> <?= esc(date('d M Y', strtotime((string)$deliveryPreference['requested_delivery_date']))) ?><?php endif; ?></p>
+                        <?php endif; ?>
                         <h3>Payment / transaction</h3>
                         <p>Subtotal: ₹<?= number_format((float)$order['subtotal'], 2) ?><?php if ((float)$order['discount_amount'] > 0): ?> · Coupon <?= esc($order['coupon_code'] ?? '') ?>: -₹<?= number_format((float)$order['discount_amount'], 2) ?><?php endif; ?><br>Method: <?= esc(strtoupper((string)$order['payment_method'])) ?> · Amount: ₹<?= number_format((float)$order['total'], 2) ?> · Status: <?= esc(ucfirst((string)$order['payment_status'])) ?> · Order time: <?= esc(date('d M Y H:i', strtotime((string)$order['created_at']))) ?><br>Transaction reference: <?= esc($order['payment_reference'] ?: 'Not available (COD order)') ?></p>
                         <?php foreach ($orderTransactions[(int)$order['id']] ?? [] as $transaction): ?><p>Cashfree transaction <?= esc($transaction['cf_payment_id']) ?> · <?= esc($transaction['payment_status']) ?> · <?= esc($transaction['payment_currency']) ?> <?= number_format((float)$transaction['payment_amount'], 2) ?><?php $transactionTime = $transaction['payment_completion_time'] ?: $transaction['payment_time']; ?><?php if ($transactionTime): ?> · <?= esc($transactionTime) ?><?php endif; ?></p><?php endforeach; ?>
@@ -319,10 +323,6 @@ $deliverySlotLabels = [
                                 $canCancel = $canCancel && $shipmentStatus === 'order_placed';
                             } else {
                                 $canCancel = false;
-                        <?php $deliveryPreference = $orderDeliveryPreferences[(int)$order['id']] ?? null; ?>
-                        <?php if ($deliveryPreference && ($deliveryPreference['gift_message'] !== '' || $deliveryPreference['requested_delivery_date'] !== null)): ?>
-                            <p><?php if ($deliveryPreference['gift_message'] !== ''): ?><strong>Gift message:</strong><br><?= nl2br(esc($deliveryPreference['gift_message'])) ?><?php endif; ?><?php if ($deliveryPreference['requested_delivery_date'] !== null): ?><br><strong>Preferred delivery date:</strong> <?= esc(date('d M Y', strtotime((string)$deliveryPreference['requested_delivery_date']))) ?><?php endif; ?></p>
-                        <?php endif; ?>
                             }
                             ?>
                             <section class="shipment-card">
