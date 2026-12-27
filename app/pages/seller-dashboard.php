@@ -31,6 +31,7 @@ if (!$vendorApplication || $vendorApplication['status'] !== 'approved') {
 }
 $vendorId = (int)$vendorApplication['id'];
 require_once __DIR__ . '/../seller-sales-report.php';
+require_once __DIR__ . '/../seller-settlement-statement.php';
 $defaultSalesReportRange = seller_sales_report_date_range(null, null);
 if (($_GET['export'] ?? '') === 'sales_csv' && (($_GET['tab'] ?? '') === 'orders')) {
     try {
@@ -72,6 +73,50 @@ if (($_GET['export'] ?? '') === 'sales_csv' && (($_GET['tab'] ?? '') === 'orders
     fputcsv($output, seller_sales_report_csv_header(), ',', '"', '');
     foreach ($reportRows as $reportRow) {
         fputcsv($output, seller_sales_report_csv_row($reportRow), ',', '"', '');
+    }
+    fclose($output);
+    exit;
+}
+if (($_GET['export'] ?? '') === 'settlement_csv' && (($_GET['tab'] ?? '') === 'payouts')) {
+    try {
+        $statementRange = seller_sales_report_date_range(
+            isset($_GET['from']) ? (string)$_GET['from'] : null,
+            isset($_GET['to']) ? (string)$_GET['to'] : null
+        );
+        $settlementStatement = seller_settlement_statement($pdo, $vendorId, $statementRange);
+    } catch (InvalidArgumentException $e) {
+        if (ob_get_level() > 0) {
+            ob_end_clean();
+        }
+        http_response_code(400);
+        header('Cache-Control: no-store, private');
+        header('Content-Type: text/plain; charset=UTF-8');
+        exit('Choose valid statement dates.');
+    } catch (Throwable $e) {
+        error_log('Seller settlement statement export failed: ' . $e->getMessage());
+        if (ob_get_level() > 0) {
+            ob_end_clean();
+        }
+        http_response_code(503);
+        header('Cache-Control: no-store, private');
+        header('Content-Type: text/plain; charset=UTF-8');
+        exit('The settlement statement is temporarily unavailable.');
+    }
+
+    if (ob_get_level() > 0) {
+        ob_end_clean();
+    }
+    header('Cache-Control: no-store, private');
+    header('Content-Type: text/csv; charset=UTF-8');
+    header('Content-Disposition: attachment; filename="seller-settlement-' . $statementRange['from'] . '-to-' . $statementRange['to'] . '.csv"');
+    header('X-Content-Type-Options: nosniff');
+    $output = fopen('php://output', 'wb');
+    if ($output === false) {
+        throw new RuntimeException('Unable to open seller settlement statement output stream.');
+    }
+    fputcsv($output, seller_settlement_statement_csv_header(), ',', '"', '');
+    foreach ($settlementStatement['rows'] as $statementRow) {
+        fputcsv($output, seller_settlement_statement_csv_row($statementRow), ',', '"', '');
     }
     fclose($output);
     exit;
@@ -666,6 +711,8 @@ try {
 <?php elseif ($activeSellerTab === 'payouts'): ?>
 <div class="panel-card" id="seller-payouts"><div class="panel-card-head"><h2>Payout requests &amp; history</h2><p>Available estimate: <strong>₹<?= number_format($availablePayout, 2) ?></strong>. Pending and approved requests are reserved.</p></div>
 <form method="post" class="form-grid"><?= csrf_field() ?><input type="hidden" name="action" value="request_payout"><label><span>Request amount</span><input type="number" name="amount" min="1" max="<?= esc(number_format($availablePayout, 2, '.', '')) ?>" step="0.01" required></label><button class="button primary" type="submit" <?= $availablePayout < 1 ? 'disabled' : '' ?>>Request payout</button></form>
+<h3>Download earnings and payout statement</h3><p>Includes paid orders delivered in the selected dates, allocated coupon discounts, commission using your current rate, and payout requests made in that period. Historical commission rates are not stored, so past earnings are estimates.</p>
+<form method="get" action="<?= esc(app_url('seller-dashboard')) ?>" class="form-grid"><input type="hidden" name="tab" value="payouts"><input type="hidden" name="export" value="settlement_csv"><label><span>From</span><input type="date" name="from" value="<?= esc($defaultSalesReportRange['from']) ?>" required></label><label><span>To</span><input type="date" name="to" value="<?= esc($defaultSalesReportRange['to']) ?>" required></label><button class="button primary" type="submit">Download settlement CSV</button></form>
 <?php if (!$payoutHistory): ?><p>No payout requests yet.</p><?php else: ?><div class="table-wrap"><table><thead><tr><th>Date</th><th>Amount</th><th>Status</th><th>Provider reference</th><th>Note</th></tr></thead><tbody><?php foreach ($payoutHistory as $payout): ?><tr><td><?= esc(date('d M Y', strtotime((string)$payout['created_at']))) ?></td><td>₹<?= number_format((float)$payout['amount'], 2) ?></td><td><?= esc(ucfirst($payout['status'])) ?></td><td><?= esc($payout['provider_reference'] ?? '—') ?></td><td><?= esc($payout['resolution_note'] ?? '—') ?></td></tr><?php endforeach; ?></tbody></table></div><?php endif; ?></div>
 <?php endif; ?>
 </main></div></section>

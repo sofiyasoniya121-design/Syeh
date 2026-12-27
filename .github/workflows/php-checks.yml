@@ -26,6 +26,8 @@ jobs:
         run: php tests/AdminExportAuthorizationTest.php
       - name: Validate seller sales report exports
         run: php tests/SellerSalesReportTest.php
+      - name: Validate seller settlement statements
+        run: php tests/SellerSettlementStatementTest.php
       - name: Validate signup OTP delivery selection
         run: php tests/RegistrationOtpVerificationTest.php
       - name: Validate order status notifications
