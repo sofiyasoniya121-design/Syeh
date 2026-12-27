@@ -1,0 +1,211 @@
+<?php
+require_role(['admin', 'super_admin'], 'admin-login');
+$contentError = '';
+$contentSuccess = '';
+$contentPage = 'about';
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    require_csrf();
+    $action = (string)($_POST['action'] ?? '');
+    $newImage = null;
+    try {
+        if (!$pdo instanceof PDO) {
+            throw new RuntimeException('The content database is unavailable.');
+        }
+        $blocks = site_content_blocks_for_page($pdo, $contentPage);
+        if ($blocks === null) {
+            throw new RuntimeException('Apply migration 019-site-page-content.sql before managing page content.');
+        }
+
+        if ($action === 'add_content_block') {
+            $type = (string)($_POST['block_type'] ?? '');
+            $heading = trim((string)($_POST['heading'] ?? ''));
+            $body = trim((string)($_POST['body'] ?? ''));
+            $alt = trim((string)($_POST['image_alt'] ?? ''));
+            if (!in_array($type, ['text', 'image'], true) || strlen($heading) > 180 || strlen($body) > 6000 || strlen($alt) > 255) {
+                throw new InvalidArgumentException('Check the block type and keep headings, text, and image descriptions within their limits.');
+            }
+            $imagePath = $type === 'image'
+                ? site_content_store_image_upload($_FILES['image_file'] ?? null)
+                : null;
+            $newImage = $imagePath;
+            if ($type === 'image' && ($imagePath === null || $alt === '')) {
+                throw new InvalidArgumentException('Upload an image and provide its descriptive alt text.');
+            }
+            if ($type === 'text' && $body === '' && $heading === '') {
+                throw new InvalidArgumentException('Enter a heading or text for the new block.');
+            }
+            $position = (int)$pdo->query('SELECT COALESCE(MAX(sort_order),0)+10 FROM site_page_content WHERE page_key=\'about\'')->fetchColumn();
+            if ($position > 32767) {
+                throw new InvalidArgumentException('This page has reached its block limit. Reorder or remove an existing block first.');
+            }
+            $insert = $pdo->prepare(
+                'INSERT INTO site_page_content (page_key,block_key,block_type,heading,body,image_path,image_alt,sort_order,created_by_user_id,updated_by_user_id)
+                 VALUES (?,?,?,?,?,?,?,?,?,?)'
+            );
+            $insert->execute([
+                $contentPage,
+                bin2hex(random_bytes(16)),
+                $type,
+                $heading,
+                $body,
+                $imagePath,
+                $alt,
+                $position,
+                (int)$user['id'],
+                (int)$user['id'],
+            ]);
+            audit_log('site_content_block_created', ['page' => $contentPage, 'block_type' => $type]);
+            $contentSuccess = 'Page block added.';
+        } elseif ($action === 'save_content_block') {
+            $blockId = filter_var($_POST['block_id'] ?? null, FILTER_VALIDATE_INT);
+            $position = filter_var($_POST['sort_order'] ?? null, FILTER_VALIDATE_INT);
+            $heading = trim((string)($_POST['heading'] ?? ''));
+            $body = trim((string)($_POST['body'] ?? ''));
+            $alt = trim((string)($_POST['image_alt'] ?? ''));
+            if ($blockId === false || $blockId < 1 || $position === false || $position < 0 || $position > 32767
+                || strlen($heading) > 180 || strlen($body) > 6000 || strlen($alt) > 255) {
+                throw new InvalidArgumentException('Check the block position, heading, text, and image description.');
+            }
+            $lookup = $pdo->prepare('SELECT block_type,image_path FROM site_page_content WHERE id=? AND page_key=?');
+            $lookup->execute([$blockId, $contentPage]);
+            $existing = $lookup->fetch(PDO::FETCH_ASSOC);
+            if (!$existing) {
+                throw new InvalidArgumentException('This page block no longer exists.');
+            }
+            $imagePath = (string)($existing['image_path'] ?? '');
+            if ($existing['block_type'] === 'image') {
+                $newImage = site_content_store_image_upload($_FILES['image_file'] ?? null);
+                if ($newImage !== null) {
+                    $imagePath = $newImage;
+                } elseif (($_POST['remove_image'] ?? '') === '1') {
+                    $imagePath = '';
+                }
+                if ($imagePath !== '' && $alt === '') {
+                    throw new InvalidArgumentException('Images need descriptive alt text.');
+                }
+            } elseif ($heading === '' && $body === '') {
+                throw new InvalidArgumentException('Text blocks need a heading or body.');
+            }
+            $update = $pdo->prepare(
+                'UPDATE site_page_content
+                 SET heading=?,body=?,image_path=?,image_alt=?,sort_order=?,is_visible=?,updated_by_user_id=?
+                 WHERE id=? AND page_key=?'
+            );
+            $update->execute([
+                $heading,
+                $body,
+                $imagePath !== '' ? $imagePath : null,
+                $alt,
+                $position,
+                isset($_POST['is_visible']) ? 1 : 0,
+                (int)$user['id'],
+                $blockId,
+                $contentPage,
+            ]);
+            $oldImage = (string)($existing['image_path'] ?? '');
+            if ($oldImage !== '' && $oldImage !== $imagePath) {
+                site_content_delete_image_if_unused($pdo, $oldImage);
+            }
+            audit_log('site_content_block_updated', ['page' => $contentPage, 'block_id' => $blockId]);
+            $contentSuccess = 'Page block saved.';
+        } elseif ($action === 'delete_content_block') {
+            $blockId = filter_var($_POST['block_id'] ?? null, FILTER_VALIDATE_INT);
+            if ($blockId === false || $blockId < 1) {
+                throw new InvalidArgumentException('Choose a valid page block.');
+            }
+            if (($_POST['confirm_delete'] ?? '') !== '1') {
+                throw new InvalidArgumentException('Confirm permanent deletion before removing this block.');
+            }
+            $lookup = $pdo->prepare('SELECT image_path FROM site_page_content WHERE id=? AND page_key=?');
+            $lookup->execute([$blockId, $contentPage]);
+            $existing = $lookup->fetch(PDO::FETCH_ASSOC);
+            if (!$existing) {
+                throw new InvalidArgumentException('This page block no longer exists.');
+            }
+            $delete = $pdo->prepare('DELETE FROM site_page_content WHERE id=? AND page_key=?');
+            $delete->execute([$blockId, $contentPage]);
+            site_content_delete_image_if_unused($pdo, (string)($existing['image_path'] ?? ''));
+            audit_log('site_content_block_deleted', ['page' => $contentPage, 'block_id' => $blockId]);
+            $contentSuccess = 'Page block deleted.';
+        } else {
+            throw new InvalidArgumentException('This content action is not available.');
+        }
+    } catch (PDOException $e) {
+        if ($newImage !== null && $pdo instanceof PDO) {
+            site_content_delete_image_if_unused($pdo, $newImage);
+        }
+        error_log('Site content database action failed: ' . $e->getMessage());
+        $contentError = 'The page content could not be saved because the database is unavailable.';
+    } catch (InvalidArgumentException | RuntimeException $e) {
+        if ($newImage !== null && $pdo instanceof PDO) {
+            site_content_delete_image_if_unused($pdo, $newImage);
+        }
+        $contentError = $e->getMessage();
+    } catch (Throwable $e) {
+        if ($newImage !== null && $pdo instanceof PDO) {
+            site_content_delete_image_if_unused($pdo, $newImage);
+        }
+        error_log('Site content action failed: ' . $e->getMessage());
+        $contentError = 'The page content could not be saved. Check the database and image-storage configuration.';
+    }
+}
+
+$contentBlocks = [];
+try {
+    if (!$pdo instanceof PDO) {
+        throw new RuntimeException('The content database is unavailable.');
+    }
+    $contentBlocks = site_content_blocks_for_page($pdo, $contentPage);
+    if ($contentBlocks === null) {
+        $contentError = 'Apply migration 019-site-page-content.sql before managing page content.';
+        $contentBlocks = [];
+    }
+} catch (Throwable $e) {
+    error_log('Site content manager could not load blocks: ' . $e->getMessage());
+    $contentError = 'Page content is temporarily unavailable.';
+    $contentBlocks = [];
+}
+?>
+<section class="page-head"><div class="container"><p class="section-label">Admin tools</p><h1>Page content</h1></div></section>
+<section class="section"><div class="container">
+    <p>Manage text and images shown on the About page. Use the position number to move blocks; hidden blocks stay saved but are not shown publicly. HTML is not accepted.</p>
+    <?php if ($contentError !== ''): ?><p class="form-error" role="alert"><?= esc($contentError) ?></p><?php endif; ?>
+    <?php if ($contentSuccess !== ''): ?><p class="form-success" role="status"><?= esc($contentSuccess) ?></p><?php endif; ?>
+    <?php foreach ($contentBlocks as $block): ?>
+        <article class="panel-card">
+            <form method="post" enctype="multipart/form-data" class="form-grid">
+                <?= csrf_field() ?><input type="hidden" name="action" value="save_content_block"><input type="hidden" name="block_id" value="<?= (int)$block['id'] ?>">
+                <label><span>Position</span><input type="number" name="sort_order" min="0" max="32767" value="<?= (int)$block['sort_order'] ?>" required></label>
+                <label><span>Heading</span><input name="heading" maxlength="180" value="<?= esc($block['heading']) ?>"></label>
+                <?php if ($block['block_type'] === 'image'): ?>
+                    <?php if (($imagePath = site_content_image_path((string)$block['image_path'])) !== null && is_file($imagePath)): ?><img src="<?= esc(rtrim(app_base(), '/') . $block['image_path']) ?>" alt="<?= esc($block['image_alt']) ?>" loading="lazy"><?php endif; ?>
+                    <label class="full"><span>Replace image (JPEG, PNG or WebP; max 5 MB)</span><input type="file" name="image_file" accept="image/jpeg,image/png,image/webp"></label>
+                    <label><span>Image description</span><input name="image_alt" maxlength="255" value="<?= esc($block['image_alt']) ?>"></label>
+                    <label><span><input type="checkbox" name="remove_image" value="1"> Remove current image</span></label>
+                <?php else: ?>
+                    <label class="full"><span>Text</span><textarea name="body" rows="5" maxlength="6000"><?= esc($block['body']) ?></textarea></label>
+                <?php endif; ?>
+                <label><span><input type="checkbox" name="is_visible" value="1" <?= (int)$block['is_visible'] === 1 ? 'checked' : '' ?>> Visible on page</span></label>
+                <button class="button primary" type="submit">Save block</button>
+            </form>
+            <form method="post" class="form-grid">
+                <?= csrf_field() ?><input type="hidden" name="action" value="delete_content_block"><input type="hidden" name="block_id" value="<?= (int)$block['id'] ?>">
+                <label><span><input type="checkbox" name="confirm_delete" value="1" required> Confirm permanent deletion</span></label>
+                <button class="button ghost" type="submit">Delete block</button>
+            </form>
+        </article>
+    <?php endforeach; ?>
+    <article class="panel-card">
+        <h2>Add a block</h2>
+        <form method="post" enctype="multipart/form-data" class="form-grid">
+            <?= csrf_field() ?><input type="hidden" name="action" value="add_content_block">
+            <label><span>Block type</span><select name="block_type"><option value="text">Text</option><option value="image">Image</option></select></label>
+            <label><span>Heading</span><input name="heading" maxlength="180"></label>
+            <label class="full"><span>Text (for text blocks)</span><textarea name="body" rows="4" maxlength="6000"></textarea></label>
+            <label class="full"><span>Image (for image blocks; JPEG, PNG or WebP; max 5 MB)</span><input type="file" name="image_file" accept="image/jpeg,image/png,image/webp"></label>
+            <label><span>Image description</span><input name="image_alt" maxlength="255"></label>
+            <button class="button primary" type="submit">Add block</button>
+        </form>
+    </article>
+</div></section>

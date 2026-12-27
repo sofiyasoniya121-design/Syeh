@@ -842,6 +842,7 @@ try {
 <?php if ($adminTabAllowed($tab)): ?><a data-admin-nav-link href="<?= esc(app_url('admin-dashboard', ['tab' => $tab])) ?>"<?= $activeAdminTab === $tab ? ' class="active" aria-current="page"' : '' ?>><?= esc($label) ?></a><?php endif; ?>
 <?php endforeach; ?>
 <?php if ($adminCan('manage_support')): ?><a data-admin-nav-link href="<?= esc(app_url('support')) ?>">Support inbox</a><?php endif; ?>
+<?php if (in_array((string)($user['role'] ?? ''), ['admin', 'super_admin'], true)): ?><a data-admin-nav-link href="<?= esc(app_url('', ['page' => 'content-manager'])) ?>">Page content</a><?php endif; ?>
 <?php if ($adminCan('view_audit')): ?><a data-admin-nav-link href="<?= esc(app_url('', ['page' => 'link-watchdog'])) ?>">Link Watchdog</a><?php endif; ?>
 <?php if ($adminCan('export_orders')): ?><a href="<?= esc(app_url('admin-dashboard', ['export' => 'orders'])) ?>">Export orders CSV</a><?php endif; ?>
 </details>

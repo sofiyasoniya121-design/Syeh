@@ -22,6 +22,7 @@ if (empty($_SESSION['csrf_token'])) {
 require_once __DIR__ . '/app/bootstrap.php';
 require_once __DIR__ . '/app/admin-two-factor.php';
 require_once __DIR__ . '/app/registration-captcha.php';
+require_once __DIR__ . '/app/site-content.php';
 $business = business_profile();
 
 $page = basename((string)($_GET['page'] ?? 'home'));
@@ -30,7 +31,7 @@ $allowedPages = [
     'login', 'register', 'otp', 'vendors', 'vendor-register', 'about', 'contact', 'support',
     'privacy-policy', 'terms', 'refund-policy', 'shipping-policy', 'cancellation-policy', 'return-policy', 'marketplace', 'orders', 'wishlist',
     'role-login', 'seller-dashboard', 'admin-dashboard', 'super-admin-dashboard', 'change-password',
-    'forgot-password', 'reset-password', 'invoice', 'image-credits', 'link-watchdog', 'admin-two-factor'
+    'forgot-password', 'reset-password', 'invoice', 'image-credits', 'link-watchdog', 'admin-two-factor', 'content-manager'
 ];
 if (!in_array($page, $allowedPages, true)) {
     http_response_code(404);
@@ -86,12 +87,12 @@ if ($page === 'product') {
         $canonicalUrl = 'https://alienterprise.co.in' . app_url('product', ['id' => $productId]);
     }
 }
-$noIndexPages = ['cart', 'checkout', 'account', 'login', 'register', 'otp', 'orders', 'invoice', 'wishlist', 'support', 'role-login', 'seller-dashboard', 'admin-dashboard', 'super-admin-dashboard', 'change-password', 'forgot-password', 'reset-password', 'link-watchdog', 'admin-two-factor'];
+$noIndexPages = ['cart', 'checkout', 'account', 'login', 'register', 'otp', 'orders', 'invoice', 'wishlist', 'support', 'role-login', 'seller-dashboard', 'admin-dashboard', 'super-admin-dashboard', 'change-password', 'forgot-password', 'reset-password', 'link-watchdog', 'admin-two-factor', 'content-manager'];
 $robotsDirective = in_array($page, $noIndexPages, true) ? 'noindex,nofollow' : 'index,follow';
-if (in_array($page, ['reset-password', 'admin-two-factor', 'register'], true)) {
+if (in_array($page, ['reset-password', 'admin-two-factor', 'register', 'content-manager'], true)) {
     header('Cache-Control: no-store, private');
 }
-if (in_array($page, ['reset-password', 'admin-two-factor'], true)) {
+if (in_array($page, ['reset-password', 'admin-two-factor', 'content-manager'], true)) {
     header('Referrer-Policy: no-referrer');
 }
 ?>

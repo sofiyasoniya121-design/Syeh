@@ -38,6 +38,8 @@ jobs:
         run: php tests/AdminTwoFactorTest.php
       - name: Validate registration CAPTCHA
         run: php tests/RegistrationCaptchaTest.php
+      - name: Validate site content manager paths
+        run: php tests/SiteContentManagerTest.php
       - name: Validate signup OTP delivery selection
         run: php tests/RegistrationOtpVerificationTest.php
       - name: Validate order status notifications
