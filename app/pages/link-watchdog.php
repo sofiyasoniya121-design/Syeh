@@ -91,7 +91,7 @@ foreach ($watchdogRuns as $runRow) {
     }
 }
 ?>
-<section class="panel-page admin-panel">
+<section class="panel-page admin-panel link-watchdog">
     <div class="container">
         <div class="panel-heading">
             <div><p>Operations monitoring</p><h1>Link Watchdog</h1></div>
@@ -102,7 +102,7 @@ foreach ($watchdogRuns as $runRow) {
         <div class="panel-card">
             <div class="panel-card-head">
                 <div><h2>Scan portal pages and internal links</h2><p>Full scans check registered routes and up to 250 same-site URLs per run. Static scans validate route registration and page files. Configure the hosting cron for 10-minute auto-audits.</p></div>
-                <div class="admin-quick-action">
+                <div class="watchdog-actions">
                     <form method="post"><?= csrf_field() ?><button class="button primary" name="action" value="run_full">Run Full Scan</button></form>
                     <form method="post"><?= csrf_field() ?><button class="button ghost" name="action" value="run_static">Static Scan Only</button></form>
                     <form method="post"><?= csrf_field() ?><button class="button ghost" name="action" value="run_auto">Run Auto-Audit Now</button></form>
@@ -112,9 +112,9 @@ foreach ($watchdogRuns as $runRow) {
                 </div>
             </div>
             <nav class="admin-tabs" aria-label="Link Watchdog sections">
-                <a href="<?= esc(app_url('', ['page' => 'link-watchdog', 'view' => 'results'])) ?>">Scan Results</a>
-                <a href="<?= esc(app_url('', ['page' => 'link-watchdog', 'view' => 'auto'])) ?>">Auto Audit</a>
-                <a href="<?= esc(app_url('', ['page' => 'link-watchdog', 'view' => 'registry'])) ?>">Page Registry</a>
+                <a href="<?= esc(app_url('', ['page' => 'link-watchdog', 'view' => 'results'])) ?>"<?= $watchdogView === 'results' ? ' aria-current="page"' : '' ?>>Scan Results</a>
+                <a href="<?= esc(app_url('', ['page' => 'link-watchdog', 'view' => 'auto'])) ?>"<?= $watchdogView === 'auto' ? ' aria-current="page"' : '' ?>>Auto Audit</a>
+                <a href="<?= esc(app_url('', ['page' => 'link-watchdog', 'view' => 'registry'])) ?>"<?= $watchdogView === 'registry' ? ' aria-current="page"' : '' ?>>Page Registry</a>
             </nav>
         </div>
 

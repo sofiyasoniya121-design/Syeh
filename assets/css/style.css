@@ -320,3 +320,11 @@ body>main{flex:1 0 auto}
 
 .form-card .button.ghost{color:var(--green);border-color:var(--green);background:#fff}
 .form-card .button.ghost:hover{color:#fff;background:var(--green)}
+
+.button.ghost{color:var(--ink);background:#fff;border-color:#cbd5e1}
+.hero-actions .button.ghost{color:#fff;background:transparent;border-color:rgba(255,255,255,.75)}
+.link-watchdog .watchdog-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.link-watchdog .watchdog-actions form{margin:0}
+.link-watchdog .admin-tabs{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}
+.link-watchdog .admin-tabs a{display:inline-flex;align-items:center;min-height:40px;padding:0 14px;border:1px solid var(--line);border-radius:6px;background:#fff;color:var(--ink);font-weight:700}
+.link-watchdog .admin-tabs a:hover,.link-watchdog .admin-tabs a[aria-current="page"]{background:#edf7f1;border-color:var(--green);color:#116c4e}
