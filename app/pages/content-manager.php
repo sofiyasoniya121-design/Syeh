@@ -2,7 +2,12 @@
 require_role(['admin', 'super_admin'], 'admin-login');
 $contentError = '';
 $contentSuccess = '';
-$contentPage = 'about';
+$contentPages = site_content_supported_pages();
+$contentPage = (string)($_GET['content_page'] ?? $_POST['content_page'] ?? 'about');
+if (!isset($contentPages[$contentPage])) {
+    http_response_code(400);
+    exit('Choose a supported content page.');
+}
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     require_csrf();
@@ -35,7 +40,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($type === 'text' && $body === '' && $heading === '') {
                 throw new InvalidArgumentException('Enter a heading or text for the new block.');
             }
-            $position = (int)$pdo->query('SELECT COALESCE(MAX(sort_order),0)+10 FROM site_page_content WHERE page_key=\'about\'')->fetchColumn();
+            $positionStmt = $pdo->prepare('SELECT COALESCE(MAX(sort_order),0)+10 FROM site_page_content WHERE page_key=?');
+            $positionStmt->execute([$contentPage]);
+            $position = (int)$positionStmt->fetchColumn();
             if ($position > 32767) {
                 throw new InvalidArgumentException('This page has reached its block limit. Reorder or remove an existing block first.');
             }
@@ -169,13 +176,14 @@ try {
 ?>
 <section class="page-head"><div class="container"><p class="section-label">Admin tools</p><h1>Page content</h1></div></section>
 <section class="section"><div class="container">
-    <p>Manage text and images shown on the About page. Use the position number to move blocks; hidden blocks stay saved but are not shown publicly. HTML is not accepted.</p>
+    <nav class="admin-tabs" aria-label="Pages to edit"><?php foreach ($contentPages as $pageKey => $pageLabel): ?><a href="<?= esc(app_url('', ['page' => 'content-manager', 'content_page' => $pageKey])) ?>"<?= $contentPage === $pageKey ? ' aria-current="page"' : '' ?>><?= esc($pageLabel) ?></a><?php endforeach; ?></nav>
+    <p>Manage text and images shown on <?= esc($contentPages[$contentPage]) ?>. Use the position number to move blocks; hidden blocks stay saved but are not shown publicly. HTML is not accepted.</p>
     <?php if ($contentError !== ''): ?><p class="form-error" role="alert"><?= esc($contentError) ?></p><?php endif; ?>
     <?php if ($contentSuccess !== ''): ?><p class="form-success" role="status"><?= esc($contentSuccess) ?></p><?php endif; ?>
     <?php foreach ($contentBlocks as $block): ?>
         <article class="panel-card">
             <form method="post" enctype="multipart/form-data" class="form-grid">
-                <?= csrf_field() ?><input type="hidden" name="action" value="save_content_block"><input type="hidden" name="block_id" value="<?= (int)$block['id'] ?>">
+                <?= csrf_field() ?><input type="hidden" name="action" value="save_content_block"><input type="hidden" name="content_page" value="<?= esc($contentPage) ?>"><input type="hidden" name="block_id" value="<?= (int)$block['id'] ?>">
                 <label><span>Position</span><input type="number" name="sort_order" min="0" max="32767" value="<?= (int)$block['sort_order'] ?>" required></label>
                 <label><span>Heading</span><input name="heading" maxlength="180" value="<?= esc($block['heading']) ?>"></label>
                 <?php if ($block['block_type'] === 'image'): ?>
@@ -190,7 +198,7 @@ try {
                 <button class="button primary" type="submit">Save block</button>
             </form>
             <form method="post" class="form-grid">
-                <?= csrf_field() ?><input type="hidden" name="action" value="delete_content_block"><input type="hidden" name="block_id" value="<?= (int)$block['id'] ?>">
+                <?= csrf_field() ?><input type="hidden" name="action" value="delete_content_block"><input type="hidden" name="content_page" value="<?= esc($contentPage) ?>"><input type="hidden" name="block_id" value="<?= (int)$block['id'] ?>">
                 <label><span><input type="checkbox" name="confirm_delete" value="1" required> Confirm permanent deletion</span></label>
                 <button class="button ghost" type="submit">Delete block</button>
             </form>
@@ -199,7 +207,7 @@ try {
     <article class="panel-card">
         <h2>Add a block</h2>
         <form method="post" enctype="multipart/form-data" class="form-grid">
-            <?= csrf_field() ?><input type="hidden" name="action" value="add_content_block">
+            <?= csrf_field() ?><input type="hidden" name="action" value="add_content_block"><input type="hidden" name="content_page" value="<?= esc($contentPage) ?>">
             <label><span>Block type</span><select name="block_type"><option value="text">Text</option><option value="image">Image</option></select></label>
             <label><span>Heading</span><input name="heading" maxlength="180"></label>
             <label class="full"><span>Text (for text blocks)</span><textarea name="body" rows="4" maxlength="6000"></textarea></label>

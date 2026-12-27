@@ -26,5 +26,7 @@ VALUES
   ('about','about-01','text','', 'Alien Enterprise connects customers with everyday grocery essentials from multiple sellers.',10,1),
   ('about','about-02','text','', 'Our platform helps customers discover everyday grocery essentials from multiple sellers through a convenient, transparent shopping experience.',20,1),
   ('about','about-03','text','', 'We aim to support local and regional sellers while providing clear product information, secure payments, cash on delivery and reliable customer support.',30,1),
-  ('about','about-04','text','', 'We currently accept orders for domestic delivery within India only, subject to PIN code serviceability. We do not offer international shipping.',40,1)
+  ('about','about-04','text','', 'We currently accept orders for domestic delivery within India only, subject to PIN code serviceability. We do not offer international shipping.',40,1),
+  ('contact','contact-01','text','', 'For order, delivery, payment or seller support, contact us during business hours and include your order number or registered mobile number.',10,1),
+  ('contact','contact-02','text','', 'We currently support domestic orders within India only, subject to PIN code serviceability.',20,1)
 ON DUPLICATE KEY UPDATE block_key=VALUES(block_key);

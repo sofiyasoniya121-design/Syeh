@@ -1,5 +1,13 @@
 <?php
 $business = business_profile();
+$contactBlocks = null;
+if ($pdo instanceof PDO) {
+    try {
+        $contactBlocks = site_content_blocks_for_page($pdo, 'contact');
+    } catch (Throwable $e) {
+        error_log('Contact page content could not be loaded: ' . $e->getMessage());
+    }
+}
 $contactSuccess = '';
 $contactError = '';
 $now = time();
@@ -62,8 +70,21 @@ if (($_POST['contact_submit'] ?? '') === '1') {
             <hr>
             <?php if ($contactSuccess): ?><p class="form-success" role="status"><?= esc($contactSuccess) ?></p><?php endif; ?>
             <?php if ($contactError): ?><p class="form-error" role="alert"><?= esc($contactError) ?></p><?php endif; ?>
-            <p>For order, delivery, payment or seller support, contact us during business hours and include your order number or registered mobile number.</p>
-            <p>We currently support domestic orders within India only, subject to PIN code serviceability.</p>
+            <?php if ($contactBlocks === null): ?>
+                <p>For order, delivery, payment or seller support, contact us during business hours and include your order number or registered mobile number.</p>
+                <p>We currently support domestic orders within India only, subject to PIN code serviceability.</p>
+            <?php else: ?>
+                <?php foreach ($contactBlocks as $block): ?>
+                    <?php if ((int)$block['is_visible'] !== 1) { continue; } ?>
+                    <?php if ($block['block_type'] === 'image'): ?>
+                        <?php $imagePath = site_content_image_path((string)($block['image_path'] ?? '')); ?>
+                        <?php if ($imagePath !== null && is_file($imagePath)): ?><figure><img src="<?= esc(rtrim(app_base(), '/') . $block['image_path']) ?>" alt="<?= esc($block['image_alt']) ?>" loading="lazy"></figure><?php endif; ?>
+                    <?php else: ?>
+                        <?php if ((string)$block['heading'] !== ''): ?><h2><?= esc($block['heading']) ?></h2><?php endif; ?>
+                        <?php if ((string)$block['body'] !== ''): ?><p><?= nl2br(esc($block['body'])) ?></p><?php endif; ?>
+                    <?php endif; ?>
+                <?php endforeach; ?>
+            <?php endif; ?>
             <form class="form-grid" method="post" action="<?= esc(app_url('contact')) ?>">
                 <?= csrf_field() ?>
                 <input type="hidden" name="contact_submit" value="1">

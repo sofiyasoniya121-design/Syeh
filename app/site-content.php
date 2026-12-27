@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 function site_content_supported_pages(): array
 {
-    return ['about' => 'About us'];
+    return ['about' => 'About us', 'contact' => 'Contact us'];
 }
 
 function site_content_blocks_for_page(PDO $pdo, string $pageKey): ?array

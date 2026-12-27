@@ -17,8 +17,8 @@ foreach ([
         throw new RuntimeException('Only managed site content uploads may resolve to local files.');
     }
 }
-if (!isset(site_content_supported_pages()['about'])) {
-    throw new RuntimeException('The About page should be available in the content manager.');
+if (!isset(site_content_supported_pages()['about'], site_content_supported_pages()['contact'])) {
+    throw new RuntimeException('About and Contact should be available in the content manager.');
 }
 
 fwrite(STDOUT, "Site content manager path checks passed.\n");
