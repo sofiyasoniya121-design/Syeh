@@ -30,6 +30,8 @@ jobs:
         run: php tests/SellerSettlementStatementTest.php
       - name: Validate customer cart persistence
         run: php tests/CustomerCartPersistenceTest.php
+      - name: Validate login rate limits
+        run: php tests/LoginRateLimitTest.php
       - name: Validate signup OTP delivery selection
         run: php tests/RegistrationOtpVerificationTest.php
       - name: Validate order status notifications

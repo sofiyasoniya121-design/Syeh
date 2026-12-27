@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/../login-rate-limit.php';
 $error = '';
 $success = !empty($_SESSION['password_reset_success']) ? 'Your password has been updated. Sign in with your new password.' : '';
 unset($_SESSION['password_reset_success']);
@@ -41,51 +42,94 @@ if (($_POST['login'] ?? '') === '1') {
         if (!$identity || !$password) $error = 'Email/mobile and password are required.';
         else {
             try {
-                $stmt = $pdo->prepare('SELECT * FROM users WHERE email=? OR mobile=? LIMIT 1');
-                $stmt->execute([$identity, $identity]);
-                $userRow = $stmt->fetch();
-                if ($userRow && $userRow['status'] === 'active' && password_verify($password, $userRow['password_hash'])) {
-                    $role = strtolower(trim((string)$userRow['role']));
-                    if (!in_array($role, $expectedLoginRoles, true)) {
-                        $error = 'This account uses a different sign-in page.';
-                        $loginPortalLink = match ($role) {
-                            'seller' => ['Seller login', app_url('seller-login')],
-                            'admin', 'super_admin', 'manager', 'salesman', 'developer', 'financer' => ['Admin login', app_url('admin-login')],
-                            default => ['Customer login', app_url('login')],
-                        };
-                    } elseif ((int)$userRow['signup_verified'] !== 1) {
-                        $error = 'Verify your new account with a one-time code before signing in with a password.';
-                        $loginPortalLink = ['Verify account with a one-time code', app_url('otp', ['role' => $otpRole])];
-                    } else {
-                        session_regenerate_id(true);
-                        $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
-                        $_SESSION['user_id'] = (int)$userRow['id'];
-                        $_SESSION['auth_version'] = (int)$userRow['auth_version'];
-                        $_SESSION['auth_last_activity'] = $now;
-                        $_SESSION['login_attempts'] = ['count' => 0, 'until' => 0];
-                        $destination = match ($role) {
-                            'seller' => app_url('seller-dashboard'),
-                            'admin', 'super_admin', 'manager', 'salesman', 'developer', 'financer' => app_url('admin-dashboard'),
-                            default => app_url('account'),
-                        };
-                        if ($continueToSeller && $role === 'customer') {
-                            $destination = app_url('vendor-register');
+                $ipAddress = trim((string)($_SERVER['REMOTE_ADDR'] ?? ''));
+                $rateLimitAvailable = false;
+                $encryptionKey = '';
+                try {
+                    $encryptionKey = app_encryption_key();
+                    $rateLimitAvailable = true;
+                } catch (RuntimeException) {
+                    login_rate_limit_log_fallback_once('APP_ENCRYPTION_KEY is not configured');
+                }
+                $waitSeconds = 0;
+                if ($rateLimitAvailable) {
+                    try {
+                        $waitSeconds = login_rate_limit_wait_seconds($pdo, $ipAddress, $identity, $encryptionKey);
+                        unset($_SESSION['_login_rate_limit_fallback_logged']);
+                    } catch (Throwable $e) {
+                        if (!login_rate_limit_schema_missing($e)) {
+                            throw $e;
                         }
-                        header('Location: ' . $destination);
-                        exit;
-                    }
-                } else {
-                    $_SESSION['login_attempts']['count']++;
-                    error_log('Login failed from ' . (string)($_SERVER['REMOTE_ADDR'] ?? 'unknown'));
-                    if ($_SESSION['login_attempts']['count'] >= 5) {
-                        $_SESSION['login_attempts']['until'] = $now + 900;
-                        $_SESSION['login_attempts']['count'] = 0;
-                        $error = 'Too many failed attempts. Account locked for 15 minutes.';
-                    } else {
-                        $error = 'Invalid login details. Attempts remaining: ' . (5 - $_SESSION['login_attempts']['count']);
+                        login_rate_limit_log_fallback_once('migration 016 is not applied');
+                        $rateLimitAvailable = false;
                     }
                 }
-            } catch (Throwable) { $error = 'Database is not configured yet. Please complete setup.'; }
+                if ($waitSeconds > 0) {
+                    $error = 'Too many failed attempts. Please try again in ' . max(1, (int)ceil($waitSeconds / 60)) . ' minutes.';
+                } else {
+                    $stmt = $pdo->prepare('SELECT * FROM users WHERE email=? OR mobile=? LIMIT 1');
+                    $stmt->execute([$identity, $identity]);
+                    $userRow = $stmt->fetch();
+                    if ($userRow && $userRow['status'] === 'active' && password_verify($password, $userRow['password_hash'])) {
+                        if ($rateLimitAvailable) {
+                            login_rate_limit_clear_identity($pdo, $ipAddress, $identity, $encryptionKey);
+                        }
+                        $role = strtolower(trim((string)$userRow['role']));
+                        if (!in_array($role, $expectedLoginRoles, true)) {
+                            $error = 'This account uses a different sign-in page.';
+                            $loginPortalLink = match ($role) {
+                                'seller' => ['Seller login', app_url('seller-login')],
+                                'admin', 'super_admin', 'manager', 'salesman', 'developer', 'financer' => ['Admin login', app_url('admin-login')],
+                                default => ['Customer login', app_url('login')],
+                            };
+                        } elseif ((int)$userRow['signup_verified'] !== 1) {
+                            $error = 'Verify your new account with a one-time code before signing in with a password.';
+                            $loginPortalLink = ['Verify account with a one-time code', app_url('otp', ['role' => $otpRole])];
+                        } else {
+                            session_regenerate_id(true);
+                            $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+                            $_SESSION['user_id'] = (int)$userRow['id'];
+                            $_SESSION['auth_version'] = (int)$userRow['auth_version'];
+                            $_SESSION['auth_last_activity'] = $now;
+                            $_SESSION['login_attempts'] = ['count' => 0, 'until' => 0];
+                            $destination = match ($role) {
+                                'seller' => app_url('seller-dashboard'),
+                                'admin', 'super_admin', 'manager', 'salesman', 'developer', 'financer' => app_url('admin-dashboard'),
+                                default => app_url('account'),
+                            };
+                            if ($continueToSeller && $role === 'customer') {
+                                $destination = app_url('vendor-register');
+                            }
+                            header('Location: ' . $destination);
+                            exit;
+                        }
+                    } else {
+                        $identityIpBlocked = false;
+                        if ($rateLimitAvailable) {
+                            try {
+                                $identityIpBlocked = login_rate_limit_record_failure($pdo, $ipAddress, $identity, $encryptionKey);
+                            } catch (Throwable $e) {
+                                if (!login_rate_limit_schema_missing($e)) {
+                                    throw $e;
+                                }
+                                login_rate_limit_log_fallback_once('migration 016 is not applied');
+                            }
+                        }
+                        $_SESSION['login_attempts']['count']++;
+                        error_log('Login failed from ' . $ipAddress);
+                        if ($identityIpBlocked || $_SESSION['login_attempts']['count'] >= 5) {
+                            $_SESSION['login_attempts']['until'] = $now + 900;
+                            $_SESSION['login_attempts']['count'] = 0;
+                            $error = 'Too many failed attempts. Please try again in 15 minutes.';
+                        } else {
+                            $error = 'Invalid login details. Attempts remaining: ' . (5 - $_SESSION['login_attempts']['count']);
+                        }
+                    }
+                }
+            } catch (Throwable $e) {
+                error_log('Password login processing failed: ' . get_class($e));
+                $error = 'Login is temporarily unavailable. Please try again later.';
+            }
         }
     }
 }
