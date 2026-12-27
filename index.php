@@ -44,6 +44,19 @@ try {
     $pdo = null;
     $user = null;
 }
+if ($pdo !== null && $user && (string)($user['role'] ?? '') === 'customer'
+    && (int)($_SESSION['_customer_cart_sync_retry_after'] ?? 0) <= time()) {
+    require_once __DIR__ . '/app/customer-cart.php';
+    try {
+        $_SESSION['cart'] = customer_cart_sync($pdo, (int)$user['id'], is_array($_SESSION['cart'] ?? null) ? $_SESSION['cart'] : []);
+        unset($_SESSION['cart_sync_error']);
+        unset($_SESSION['_customer_cart_sync_retry_after']);
+    } catch (Throwable $e) {
+        error_log('Customer cart synchronization failed: ' . $e->getMessage());
+        $_SESSION['cart_sync_error'] = 'Your saved cart could not be synchronized. The cart on this browser is unchanged.';
+        $_SESSION['_customer_cart_sync_retry_after'] = time() + 300;
+    }
+}
 $siteBase = rtrim(str_replace('\\', '/', dirname((string)$_SERVER['SCRIPT_NAME'])), '/');
 if ($siteBase === '.' || $siteBase === '/') {
     $siteBase = '';

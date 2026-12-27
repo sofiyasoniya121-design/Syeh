@@ -2,6 +2,7 @@
 require_once __DIR__ . '/../product-images.php';
 $cartError = '';
 $cartSuccess = (string)($_SESSION['cart_notice'] ?? '');
+$cartPersistenceNotice = (string)($_SESSION['cart_sync_error'] ?? '');
 unset($_SESSION['cart_notice']);
 $cart = $_SESSION['cart'] ?? [];
 
@@ -95,6 +96,7 @@ if ($cart) {
     <div class="container">
         <?php if ($cartError): ?><p class="form-error" role="alert"><?= esc($cartError) ?></p><?php endif; ?>
         <?php if ($cartSuccess): ?><p class="form-success" role="status"><?= esc($cartSuccess) ?></p><?php endif; ?>
+        <?php if ($cartPersistenceNotice): ?><p class="form-error" role="status"><?= esc($cartPersistenceNotice) ?></p><?php endif; ?>
         <?php if (!$cart): ?>
             <div class="empty-state"><h2>Your cart is empty</h2><p>Add groceries to begin checkout.</p><a class="button primary" href="<?= esc(app_url('shop')) ?>">Shop now</a></div>
         <?php else: ?>

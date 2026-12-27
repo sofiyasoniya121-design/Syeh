@@ -28,6 +28,8 @@ jobs:
         run: php tests/SellerSalesReportTest.php
       - name: Validate seller settlement statements
         run: php tests/SellerSettlementStatementTest.php
+      - name: Validate customer cart persistence
+        run: php tests/CustomerCartPersistenceTest.php
       - name: Validate signup OTP delivery selection
         run: php tests/RegistrationOtpVerificationTest.php
       - name: Validate order status notifications
