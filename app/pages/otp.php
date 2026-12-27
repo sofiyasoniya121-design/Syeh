@@ -70,7 +70,7 @@ if (($_POST['request_otp'] ?? '') === '1') {
                     $userQuery->execute([$normalizedMobile]);
                 } else {
                     $userQuery = null;
-                    $error = 'Enter a valid email address or 10-digit mobile number.';
+                    $error = 'Enter a valid email address or Indian mobile number (10 digits; optional +91).';
                 }
                 if ($userQuery instanceof PDOStatement) {
                     $candidate = $userQuery->fetch(PDO::FETCH_ASSOC);
