@@ -2,6 +2,7 @@
 require_once __DIR__ . '/../payments/GatewayFactory.php';
 require_once __DIR__ . '/../payments/CashfreeOrderLifecycle.php';
 require_once __DIR__ . '/../order-status-notifications.php';
+require_once __DIR__ . '/../order-delivery-preferences.php';
 
 $cashfreeGateway = GatewayFactory::make('cashfree');
 $cashfreeAvailable = $cashfreeGateway instanceof CashfreeGateway && $cashfreeGateway->isConfigured();
@@ -19,6 +20,8 @@ if ($cashfreeAvailable) {
 }
 $cashfreeCheckout = is_array($_SESSION['cashfree_checkout'] ?? null) ? $_SESSION['cashfree_checkout'] : null;
 $cashfreeNotice = '';
+$giftMessageFormValue = is_string($_POST['gift_message'] ?? null) ? $_POST['gift_message'] : '';
+$requestedDeliveryDateFormValue = is_string($_POST['requested_delivery_date'] ?? null) ? $_POST['requested_delivery_date'] : '';
 if ($cashfreeAvailable) {
     try {
         CashfreeOrderLifecycle::expireDue(db(), $cashfreeGateway);
@@ -254,9 +257,27 @@ if (($_POST['place_order'] ?? '') === '1') {
     $pincode = trim((string)($_POST['pincode'] ?? ''));
     $deliverySlot = (string)($_POST['delivery_slot'] ?? '');
     $payment = (string)($_POST['payment'] ?? '');
+    $giftMessageInput = $_POST['gift_message'] ?? '';
+    $requestedDeliveryDateInput = $_POST['requested_delivery_date'] ?? '';
+    $deliveryPreferenceError = '';
+    try {
+        if (!is_string($giftMessageInput) || !is_string($requestedDeliveryDateInput)) {
+            throw new InvalidArgumentException('Check the gift message and preferred delivery date.');
+        }
+        $deliveryPreferences = validate_order_delivery_preferences($giftMessageInput, $requestedDeliveryDateInput);
+        $giftMessage = $deliveryPreferences['gift_message'];
+        $requestedDeliveryDate = (string)($deliveryPreferences['requested_delivery_date'] ?? '');
+        $giftMessageFormValue = $giftMessage;
+        $requestedDeliveryDateFormValue = $requestedDeliveryDate;
+    } catch (InvalidArgumentException $e) {
+        $deliveryPreferenceError = $e->getMessage();
+        $deliveryPreferences = ['gift_message' => '', 'requested_delivery_date' => null];
+    }
 
     if (!$cartItems || $hasUnavailableItems) {
         $orderError = 'Your cart has no available items. Please review it and try again.';
+    } elseif ($deliveryPreferenceError !== '') {
+        $orderError = $deliveryPreferenceError;
     } elseif ($name === '' || strlen($name) > 120 || strlen($mobile) !== 10 || $address === '' || strlen($address) > 10000 || $city === '' || strlen($city) > 100 || $state === '' || strlen($state) > 100 || !preg_match('/^\d{6}$/', $pincode)) {
         $orderError = 'Please provide a name, valid 10-digit mobile number, address, city, state, and 6-digit PIN code.';
     } elseif (!array_key_exists($deliverySlot, $deliverySlots)) {
@@ -368,6 +389,23 @@ if (($_POST['place_order'] ?? '') === '1') {
                 ]);
             }
             $orderId = (int)$pdo->lastInsertId();
+            if ($deliveryPreferences['gift_message'] !== '' || $deliveryPreferences['requested_delivery_date'] !== null) {
+                try {
+                    $preferenceStmt = $pdo->prepare(
+                        'INSERT INTO order_delivery_preferences (order_id,gift_message,requested_delivery_date) VALUES (?,?,?)'
+                    );
+                    $preferenceStmt->execute([
+                        $orderId,
+                        $deliveryPreferences['gift_message'],
+                        $deliveryPreferences['requested_delivery_date'],
+                    ]);
+                } catch (PDOException $e) {
+                    if (order_delivery_preferences_table_missing($e)) {
+                        throw new InvalidArgumentException('Gift messages and preferred delivery dates are not available until migration 021 is applied.');
+                    }
+                    throw $e;
+                }
+            }
             $insertItem = $pdo->prepare('INSERT INTO order_items (order_id,product_id,vendor_id,product_name,quantity,price,subtotal) VALUES (?,?,?,?,?,?,?)');
             $updateStock = $pdo->prepare('UPDATE products SET stock = stock - ? WHERE id = ? AND stock >= ?');
             foreach ($cartItems as $item) {
@@ -521,6 +559,9 @@ if (($_POST['place_order'] ?? '') === '1') {
                         <label><span>City</span><input name="city" maxlength="100" value="<?= esc($_POST['city'] ?? $defaultAddress['city'] ?? '') ?>" required></label>
                         <label><span>State</span><input name="state" maxlength="100" value="<?= esc($_POST['state'] ?? $defaultAddress['state'] ?? '') ?>" required></label>
                         <label><span>Preferred delivery time slot</span><select name="delivery_slot" required><option value="">Select a time slot</option><?php foreach ($deliverySlots as $slotCode => $slotLabel): ?><option value="<?= esc($slotCode) ?>" <?= ($_POST['delivery_slot'] ?? '') === $slotCode ? 'selected' : '' ?>><?= esc($slotLabel) ?></option><?php endforeach; ?></select></label>
+                        <label class="full"><span>Gift message (optional, up to 500 characters)</span><textarea name="gift_message" rows="3" maxlength="500"><?= esc($giftMessageFormValue) ?></textarea></label>
+                        <label><span>Preferred delivery date (optional)</span><input name="requested_delivery_date" type="date" min="<?= esc((new DateTimeImmutable('today'))->format('Y-m-d')) ?>" max="<?= esc((new DateTimeImmutable('today'))->modify('+180 days')->format('Y-m-d')) ?>" value="<?= esc($requestedDeliveryDateFormValue) ?>"></label>
+                        <p class="form-hint full">These preferences are visible to sellers assigned to your order and are not a delivery guarantee. Standard delivery timelines still apply.</p>
                         <?php
                         $defaultAddressText = $defaultAddress ? trim(implode("\n", array_filter([
                             $defaultAddress['address_line1'],

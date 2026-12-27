@@ -15,6 +15,8 @@ $orderTransactionsError = '';
 $ordersPerPage = 20;
 $ordersPage = filter_var($_GET['p'] ?? 1, FILTER_VALIDATE_INT);
 $ordersPage = $ordersPage === false || $ordersPage < 1 ? 1 : $ordersPage;
+$orderDeliveryPreferences = [];
+$orderDeliveryPreferencesError = '';
 $totalOrderPages = 1;
 $ordersError = '';
 $orderActionMessage = '';
@@ -205,6 +207,15 @@ try {
         $itemsStmt = $pdo->prepare("SELECT oi.order_id,oi.product_name,oi.quantity,oi.price,oi.subtotal,v.shop_name,p.unit FROM order_items oi INNER JOIN orders o ON o.id=oi.order_id INNER JOIN vendors v ON v.id=oi.vendor_id LEFT JOIN products p ON p.id=oi.product_id WHERE o.user_id=? AND oi.order_id IN ($placeholders) ORDER BY oi.id");
         $itemsStmt->execute(array_merge([(int)$user['id']], $orderIds));
         foreach ($itemsStmt->fetchAll(PDO::FETCH_ASSOC) as $item) {
+        try {
+            require_once __DIR__ . '/../order-delivery-preferences.php';
+            $orderDeliveryPreferences = order_delivery_preferences_map($pdo, $orderIds);
+        } catch (Throwable $e) {
+            error_log('Customer order delivery preference lookup failed: ' . $e->getMessage());
+            $orderDeliveryPreferencesError = $e instanceof PDOException && order_delivery_preferences_table_missing($e)
+                ? 'Gift messages and preferred dates are unavailable until migration 021 is applied.'
+                : 'Gift messages and preferred dates are temporarily unavailable.';
+        }
             $orderItems[(int)$item['order_id']][] = $item;
         }
         try {
@@ -276,6 +287,7 @@ $deliverySlotLabels = [
                 <article class="order-card">
                     <div class="order-card-head">
                         <div><small>ORDER ID</small><strong><?= esc($order['order_number']) ?></strong></div>
+            <?php if ($orderDeliveryPreferencesError): ?><p class="form-error" role="status"><?= esc($orderDeliveryPreferencesError) ?></p><?php endif; ?>
                         <div><small>ORDER DATE</small><strong><?= esc(date('d M Y', strtotime((string)$order['created_at']))) ?></strong></div>
                         <div><small>TOTAL</small><strong>₹<?= number_format((float)$order['total'], 2) ?></strong></div>
                         <span class="status <?= $status === 'delivered' ? 'live' : 'pending' ?>"><?= esc(ucwords(str_replace('_', ' ', $status))) ?></span>
@@ -307,6 +319,10 @@ $deliverySlotLabels = [
                                 $canCancel = $canCancel && $shipmentStatus === 'order_placed';
                             } else {
                                 $canCancel = false;
+                        <?php $deliveryPreference = $orderDeliveryPreferences[(int)$order['id']] ?? null; ?>
+                        <?php if ($deliveryPreference && ($deliveryPreference['gift_message'] !== '' || $deliveryPreference['requested_delivery_date'] !== null)): ?>
+                            <p><?php if ($deliveryPreference['gift_message'] !== ''): ?><strong>Gift message:</strong><br><?= nl2br(esc($deliveryPreference['gift_message'])) ?><?php endif; ?><?php if ($deliveryPreference['requested_delivery_date'] !== null): ?><br><strong>Preferred delivery date:</strong> <?= esc(date('d M Y', strtotime((string)$deliveryPreference['requested_delivery_date']))) ?><?php endif; ?></p>
+                        <?php endif; ?>
                             }
                             ?>
                             <section class="shipment-card">

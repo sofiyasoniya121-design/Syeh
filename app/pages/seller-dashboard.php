@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/../parts/seller-product-xlsx.php';
 require_once __DIR__ . '/../product-images.php';
+require_once __DIR__ . '/../order-delivery-preferences.php';
 
 if (!$user || (string)($user['role'] ?? '') !== 'seller') {
     require_role(['seller'], 'seller-login');
@@ -141,6 +142,8 @@ $sellerError = '';
 $sellerSuccess = '';
 $sellerAnalytics = null;
 $sellerAnalyticsError = '';
+$sellerOrderDeliveryPreferences = [];
+$sellerOrderDeliveryPreferencesError = '';
 $newProductImage = null;
 $sellerProductImportPreview = null;
 $sellerProductImportUrl = '';
@@ -605,6 +608,16 @@ try {
     $sellerError = 'Bank details cannot be loaded because the encryption key is missing or invalid.';
 }
 if ($activeSellerTab === 'analytics') {
+if ($activeSellerTab === 'orders' && $sellerOrders) {
+    try {
+        $sellerOrderDeliveryPreferences = order_delivery_preferences_map($pdo, array_column($sellerOrders, 'order_id'));
+    } catch (Throwable $e) {
+        error_log('Seller order delivery preference lookup failed for vendor id ' . $vendorId . ': ' . $e->getMessage());
+        $sellerOrderDeliveryPreferencesError = $e instanceof PDOException && order_delivery_preferences_table_missing($e)
+            ? 'Gift messages and preferred dates are unavailable until migration 021 is applied.'
+            : 'Gift messages and preferred dates are temporarily unavailable.';
+    }
+}
     try {
         $sellerAnalyticsRange = seller_sales_report_date_range(null, null);
         $sellerAnalytics = seller_analytics_data($pdo, $vendorId, $sellerAnalyticsRange);
@@ -722,6 +735,13 @@ if ($activeSellerTab === 'analytics') {
 <?php elseif ($activeSellerTab === 'orders'): ?>
 <div class="panel-card" id="seller-orders"><div class="panel-card-head"><h2>Orders for your products</h2><p>Download an order summary for up to 366 days. Customer contact and address details are not included.</p></div>
 <form method="get" action="<?= esc(app_url('seller-dashboard')) ?>" class="form-grid">
+<?php if ($sellerOrderDeliveryPreferencesError !== ''): ?><p class="form-error" role="status"><?= esc($sellerOrderDeliveryPreferencesError) ?></p><?php endif; ?>
+<?php $sellerDeliveryNotes = array_filter($sellerOrders, static fn(array $order): bool => isset($sellerOrderDeliveryPreferences[(int)$order['order_id']])); ?>
+<?php if ($sellerDeliveryNotes): ?><h3>Customer delivery requests</h3><div class="table-wrap"><table><thead><tr><th>Order</th><th>Gift message</th><th>Preferred delivery date</th></tr></thead><tbody>
+    <?php foreach ($sellerDeliveryNotes as $deliveryOrder): $deliveryPreference = $sellerOrderDeliveryPreferences[(int)$deliveryOrder['order_id']]; ?>
+        <tr><td><?= esc($deliveryOrder['order_number']) ?></td><td><?= $deliveryPreference['gift_message'] !== '' ? nl2br(esc($deliveryPreference['gift_message'])) : '—' ?></td><td><?= $deliveryPreference['requested_delivery_date'] !== null ? esc(date('d M Y', strtotime((string)$deliveryPreference['requested_delivery_date']))) : '—' ?></td></tr>
+    <?php endforeach; ?>
+</tbody></table></div><?php endif; ?>
 <input type="hidden" name="tab" value="orders"><input type="hidden" name="export" value="sales_csv">
 <label><span>From</span><input type="date" name="from" value="<?= esc($defaultSalesReportRange['from']) ?>" required></label>
 <label><span>To</span><input type="date" name="to" value="<?= esc($defaultSalesReportRange['to']) ?>" required></label>

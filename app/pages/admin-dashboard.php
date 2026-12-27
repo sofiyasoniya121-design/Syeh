@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/../product-images.php';
 require_once __DIR__ . '/../order-status-notifications.php';
+require_once __DIR__ . '/../order-delivery-preferences.php';
 require_role(admin_panel_roles(), 'admin-login');
 $cashfreeReconciliationReady = false;
 $cashfreeReconciliationError = '';
@@ -834,6 +835,18 @@ try {
     $smsDeliveryReady = false;
     $otpSettingsError = 'Admin settings are temporarily unavailable.';
 }
+$adminOrderDeliveryPreferences = [];
+$adminOrderDeliveryPreferencesError = '';
+if ($activeAdminTab === 'orders' && $orders) {
+    try {
+        $adminOrderDeliveryPreferences = order_delivery_preferences_map($pdo, array_column($orders, 'order_id'));
+    } catch (Throwable $e) {
+        error_log('Admin order delivery preference lookup failed: ' . $e->getMessage());
+        $adminOrderDeliveryPreferencesError = $e instanceof PDOException && order_delivery_preferences_table_missing($e)
+            ? 'Gift messages and preferred dates are unavailable until migration 021 is applied.'
+            : 'Gift messages and preferred dates are temporarily unavailable.';
+    }
+}
 ?>
 <section class="panel-page admin-panel"><div class="container panel-layout">
 <details class="panel-sidebar panel-sidebar-drawer" open><summary>Admin Panel navigation</summary>
@@ -994,6 +1007,14 @@ try {
 </div><?php endif; ?>
 <?php if ($activeAdminTab === 'orders' && $adminCan('manage_orders')): ?><div class="panel-card" id="order-management"><div class="panel-card-head"><h2>Order management</h2></div>
 <?php if (!$orders): ?><p>No orders have been placed.</p><?php else: ?>
+<?php if ($adminOrderDeliveryPreferencesError !== ''): ?><p class="form-error" role="status"><?= esc($adminOrderDeliveryPreferencesError) ?></p><?php endif; ?>
+<?php $adminDeliveryNotes = array_filter($orders, static fn(array $order): bool => isset($adminOrderDeliveryPreferences[(int)$order['order_id']])); ?>
+<?php if ($adminDeliveryNotes): ?><h3>Customer delivery requests</h3><div class="table-wrap"><table><thead><tr><th>Order</th><th>Seller</th><th>Gift message</th><th>Preferred delivery date</th></tr></thead><tbody>
+    <?php foreach ($adminDeliveryNotes as $deliveryOrder): $deliveryPreference = $adminOrderDeliveryPreferences[(int)$deliveryOrder['order_id']]; ?>
+        <tr><td><?= esc($deliveryOrder['order_number']) ?></td><td><?= esc($deliveryOrder['shop_name']) ?></td><td><?= $deliveryPreference['gift_message'] !== '' ? nl2br(esc($deliveryPreference['gift_message'])) : '—' ?></td><td><?= $deliveryPreference['requested_delivery_date'] !== null ? esc(date('d M Y', strtotime((string)$deliveryPreference['requested_delivery_date']))) : '—' ?></td></tr>
+    <?php endforeach; ?>
+</tbody></table></div>
+<?php endif; ?>
 <div class="table-wrap"><table><thead><tr><th>Order</th><th>Customer</th><th>Mobile</th><th>Total</th><th>Transaction</th><th>Shipment</th><th>Update</th></tr></thead><tbody>
 <?php foreach ($orders as $order): ?>
 <?php $nextShipmentStatuses = ['order_placed' => ['dispatched'], 'dispatched' => ['shipped'], 'shipped' => ['out_for_delivery'], 'out_for_delivery' => ['delivered']][$order['shipment_status']] ?? []; ?>

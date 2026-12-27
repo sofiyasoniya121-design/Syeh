@@ -44,5 +44,7 @@ jobs:
         run: php tests/RegistrationOtpVerificationTest.php
       - name: Validate order status notifications
         run: php tests/OrderStatusNotificationTest.php
+      - name: Validate order delivery preferences
+        run: php tests/OrderDeliveryPreferencesTest.php
       - name: Validate Cashfree reconciliation
         run: php tests/CashfreeReconciliationTest.php
