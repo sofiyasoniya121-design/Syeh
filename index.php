@@ -28,7 +28,7 @@ $allowedPages = [
     'login', 'register', 'otp', 'vendors', 'vendor-register', 'about', 'contact', 'support',
     'privacy-policy', 'terms', 'refund-policy', 'shipping-policy', 'cancellation-policy', 'return-policy', 'marketplace', 'orders', 'wishlist',
     'role-login', 'seller-dashboard', 'admin-dashboard', 'super-admin-dashboard', 'change-password',
-    'forgot-password', 'reset-password', 'invoice', 'image-credits'
+    'forgot-password', 'reset-password', 'invoice', 'image-credits', 'link-watchdog'
 ];
 if (!in_array($page, $allowedPages, true)) {
     http_response_code(404);
@@ -74,7 +74,7 @@ if ($page === 'product') {
         $canonicalUrl = 'https://alienterprise.co.in' . app_url('product', ['id' => $productId]);
     }
 }
-$noIndexPages = ['cart', 'checkout', 'account', 'login', 'register', 'otp', 'orders', 'invoice', 'wishlist', 'support', 'role-login', 'seller-dashboard', 'admin-dashboard', 'super-admin-dashboard', 'change-password', 'forgot-password', 'reset-password'];
+$noIndexPages = ['cart', 'checkout', 'account', 'login', 'register', 'otp', 'orders', 'invoice', 'wishlist', 'support', 'role-login', 'seller-dashboard', 'admin-dashboard', 'super-admin-dashboard', 'change-password', 'forgot-password', 'reset-password', 'link-watchdog'];
 $robotsDirective = in_array($page, $noIndexPages, true) ? 'noindex,nofollow' : 'index,follow';
 if ($page === 'reset-password') {
     header('Cache-Control: no-store, private');

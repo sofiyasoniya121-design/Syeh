@@ -842,6 +842,7 @@ try {
 <?php if ($adminTabAllowed($tab)): ?><a data-admin-nav-link href="<?= esc(app_url('admin-dashboard', ['tab' => $tab])) ?>"<?= $activeAdminTab === $tab ? ' class="active" aria-current="page"' : '' ?>><?= esc($label) ?></a><?php endif; ?>
 <?php endforeach; ?>
 <?php if ($adminCan('manage_support')): ?><a data-admin-nav-link href="<?= esc(app_url('support')) ?>">Support inbox</a><?php endif; ?>
+<?php if ($adminCan('view_audit')): ?><a data-admin-nav-link href="<?= esc(app_url('', ['page' => 'link-watchdog'])) ?>">Link Watchdog</a><?php endif; ?>
 <?php if ($adminCan('export_orders')): ?><a href="<?= esc(app_url('admin-dashboard', ['export' => 'orders'])) ?>">Export orders CSV</a><?php endif; ?>
 </details>
 <main id="admin-content" data-active-admin-tab="<?= esc($activeAdminTab) ?>"><div class="panel-heading"><div><p>Marketplace control</p><h1><?= esc($adminTabs[$activeAdminTab][0]) ?></h1></div><div><a class="button ghost" href="<?= esc(app_url('account')) ?>">Edit profile</a><?php if ($adminCan('export_orders')): ?> <a class="button primary" href="<?= esc(app_url('admin-dashboard', ['export' => 'orders'])) ?>">Export orders CSV</a><?php endif; ?></div></div>
@@ -858,6 +859,12 @@ try {
 </div>
 <?php endif; ?>
 <?php if ($adminCan('manage_support')): ?><div class="panel-card admin-quick-action"><div class="panel-card-head"><h2>Customer support</h2><a class="button primary" href="<?= esc(app_url('support')) ?>">Open support inbox</a></div><p>Review and reply to customer and seller support tickets.</p></div><?php endif; ?>
+<?php if ($adminCan('view_audit')): ?><div class="panel-card admin-quick-action"><div class="panel-card-head"><h2>Link Watchdog</h2><div>
+<form method="post" action="<?= esc(app_url('', ['page' => 'link-watchdog'])) ?>"><?= csrf_field() ?><button class="button primary" name="action" value="run_full">Run Watchdog Now</button></form>
+<form method="post" action="<?= esc(app_url('', ['page' => 'link-watchdog'])) ?>"><?= csrf_field() ?><button class="button ghost" name="action" value="test_error_capture">Test error capture</button></form>
+<a class="button ghost" href="<?= esc(app_url('', ['page' => 'link-watchdog', 'view' => 'errors'])) ?>">Show all</a>
+<a class="button ghost" href="<?= esc(app_url('', ['page' => 'link-watchdog'])) ?>">Link Watchdog</a>
+</div></div><p>Scan registered pages and internal links; review scheduled audits and errors.</p></div><?php endif; ?>
 <?php endif; ?>
 <?php if (in_array($activeAdminTab, ['seller-applications', 'seller-bank-accounts', 'products', 'product-moderation'], true)): ?>
 <div class="admin-grid"><?php if ($activeAdminTab === 'products' && $adminCan('manage_products')): ?><div class="panel-card admin-products-panel" id="admin-products"><div class="panel-card-head"><h2>All store products</h2><span><?= number_format($adminProductCount) ?> product(s)</span></div>
