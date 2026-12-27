@@ -34,6 +34,8 @@ jobs:
         run: php tests/LoginRateLimitTest.php
       - name: Validate Link Watchdog
         run: php tests/LinkWatchdogTest.php
+      - name: Validate admin two-factor authentication
+        run: php tests/AdminTwoFactorTest.php
       - name: Validate signup OTP delivery selection
         run: php tests/RegistrationOtpVerificationTest.php
       - name: Validate order status notifications

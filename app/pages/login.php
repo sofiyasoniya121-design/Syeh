@@ -85,6 +85,9 @@ if (($_POST['login'] ?? '') === '1') {
                         } elseif ((int)$userRow['signup_verified'] !== 1) {
                             $error = 'Verify your new account with a one-time code before signing in with a password.';
                             $loginPortalLink = ['Verify account with a one-time code', app_url('otp', ['role' => $otpRole])];
+                        } elseif (in_array($role, admin_panel_roles(), true) && admin_two_factor_begin_login($pdo, $userRow)) {
+                            header('Location: ' . app_url('', ['page' => 'admin-two-factor']));
+                            exit;
                         } else {
                             session_regenerate_id(true);
                             $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
@@ -150,7 +153,7 @@ if (($_POST['login'] ?? '') === '1') {
             <p class="auth-switch"><a href="<?= esc(app_url('otp', ['role' => $otpRole])) ?>">Login with one-time code</a></p>
             <button class="button primary full" type="submit">Login</button>
         </form>
-        <p class="auth-note">Use your email or mobile number and password, or choose one-time-code sign-in.</p>
+        <?php if ($otpRole === 'admin'): ?><p class="auth-note">Administrator sign-in requires an authenticator code after the password or email/SMS verification step.</p><?php else: ?><p class="auth-note">Use your email or mobile number and password, or choose one-time-code sign-in.</p><?php endif; ?>
         <?php if ($page === 'login'): ?><p class="auth-switch">New here? <a href="<?= esc(app_url('register', $continueToSeller ? ['next' => 'seller'] : [])) ?>">Create account</a></p><?php endif; ?>
     </div>
 </section>

@@ -179,6 +179,12 @@ if (($_POST['verify_otp'] ?? '') === '1') {
                     $verifyContact->execute([(int)$userRow['id']]);
                     $pdo->commit();
 
+                    if (in_array((string)$userRow['role'], admin_panel_roles(), true)
+                        && admin_two_factor_begin_login($pdo, $userRow)) {
+                        header('Location: ' . app_url('', ['page' => 'admin-two-factor']));
+                        exit;
+                    }
+
                     session_regenerate_id(true);
                     $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
                     $_SESSION['user_id'] = (int)$userRow['id'];
@@ -217,6 +223,7 @@ $backToLogin = match ($roleScope) {
     <div class="auth-card">
         <p class="section-label">Secure sign-in</p><h1>Login with OTP</h1>
         <p>One-time codes are delivered using the method selected by the administrator. No password is required for this sign-in.</p>
+        <?php if ($roleScope === 'admin'): ?><p class="auth-note">Administrator accounts must also verify an authenticator code before the Admin Panel opens.</p><?php endif; ?>
         <?php if (!$otpSigningReady): ?><p class="form-error" role="alert">OTP signing is not configured. Contact support.</p><?php endif; ?>
         <?php if ($otpSettingsError): ?><p class="form-error" role="alert"><?= esc($otpSettingsError) ?></p><?php endif; ?>
         <?php if ($deliveryMode === 'both'): ?><p class="auth-note">The same code is sent to the email address and mobile number registered on your account.</p><?php elseif ($deliveryMode === 'sms' && !$smsDeliveryReady): ?><p class="auth-note">SMS OTP is unavailable until Textlocal API, sender, DLT template, and encryption settings are configured.</p><?php elseif ($deliveryMode === 'email' && !$emailDeliveryReady): ?><p class="auth-note">Email OTP is unavailable until the secure SMTP mailbox, sender, and encryption settings are complete.</p><?php endif; ?>

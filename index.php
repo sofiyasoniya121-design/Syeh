@@ -20,6 +20,7 @@ if (empty($_SESSION['csrf_token'])) {
     $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
 }
 require_once __DIR__ . '/app/bootstrap.php';
+require_once __DIR__ . '/app/admin-two-factor.php';
 $business = business_profile();
 
 $page = basename((string)($_GET['page'] ?? 'home'));
@@ -28,7 +29,7 @@ $allowedPages = [
     'login', 'register', 'otp', 'vendors', 'vendor-register', 'about', 'contact', 'support',
     'privacy-policy', 'terms', 'refund-policy', 'shipping-policy', 'cancellation-policy', 'return-policy', 'marketplace', 'orders', 'wishlist',
     'role-login', 'seller-dashboard', 'admin-dashboard', 'super-admin-dashboard', 'change-password',
-    'forgot-password', 'reset-password', 'invoice', 'image-credits', 'link-watchdog'
+    'forgot-password', 'reset-password', 'invoice', 'image-credits', 'link-watchdog', 'admin-two-factor'
 ];
 if (!in_array($page, $allowedPages, true)) {
     http_response_code(404);
@@ -57,6 +58,16 @@ if ($pdo !== null && $user && (string)($user['role'] ?? '') === 'customer'
         $_SESSION['_customer_cart_sync_retry_after'] = time() + 300;
     }
 }
+if ($pdo !== null && $user && in_array(strtolower((string)($user['role'] ?? '')), admin_panel_roles(), true)
+    && admin_two_factor_storage_ready($pdo)
+    && !admin_two_factor_session_verified($user)) {
+    admin_two_factor_begin_pending($user);
+    $user = null;
+    if ($page !== 'admin-two-factor') {
+        header('Location: ' . app_url('', ['page' => 'admin-two-factor']));
+        exit;
+    }
+}
 $siteBase = rtrim(str_replace('\\', '/', dirname((string)$_SERVER['SCRIPT_NAME'])), '/');
 if ($siteBase === '.' || $siteBase === '/') {
     $siteBase = '';
@@ -74,9 +85,9 @@ if ($page === 'product') {
         $canonicalUrl = 'https://alienterprise.co.in' . app_url('product', ['id' => $productId]);
     }
 }
-$noIndexPages = ['cart', 'checkout', 'account', 'login', 'register', 'otp', 'orders', 'invoice', 'wishlist', 'support', 'role-login', 'seller-dashboard', 'admin-dashboard', 'super-admin-dashboard', 'change-password', 'forgot-password', 'reset-password', 'link-watchdog'];
+$noIndexPages = ['cart', 'checkout', 'account', 'login', 'register', 'otp', 'orders', 'invoice', 'wishlist', 'support', 'role-login', 'seller-dashboard', 'admin-dashboard', 'super-admin-dashboard', 'change-password', 'forgot-password', 'reset-password', 'link-watchdog', 'admin-two-factor'];
 $robotsDirective = in_array($page, $noIndexPages, true) ? 'noindex,nofollow' : 'index,follow';
-if ($page === 'reset-password') {
+if (in_array($page, ['reset-password', 'admin-two-factor'], true)) {
     header('Cache-Control: no-store, private');
     header('Referrer-Policy: no-referrer');
 }
