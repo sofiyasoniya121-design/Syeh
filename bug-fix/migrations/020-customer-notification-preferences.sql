@@ -1,0 +1,7 @@
+CREATE TABLE IF NOT EXISTS user_notification_preferences (
+  user_id INT UNSIGNED NOT NULL PRIMARY KEY,
+  order_email_enabled TINYINT(1) NOT NULL DEFAULT 1,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  CONSTRAINT fk_user_notification_preferences_user
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

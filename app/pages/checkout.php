@@ -49,7 +49,7 @@ $cashfreeReturnId = trim((string)($_GET['cashfree_order_id'] ?? ''));
 if ($cashfreeReturnId !== '') {
     try {
         $connection = db();
-        $orderLookup = $connection->prepare("SELECT id,email,order_number,payment_expires_at FROM orders WHERE order_number=? AND payment_method='cashfree' LIMIT 1");
+        $orderLookup = $connection->prepare("SELECT id,email,order_number,payment_expires_at,user_id FROM orders WHERE order_number=? AND payment_method='cashfree' LIMIT 1");
         $orderLookup->execute([$cashfreeReturnId]);
         $cashfreeOrder = $orderLookup->fetch(PDO::FETCH_ASSOC);
         if (!$cashfreeOrder || !($cashfreeGateway instanceof CashfreeGateway) || !$cashfreeGateway->isConfigured()) {
@@ -62,7 +62,7 @@ if ($cashfreeReturnId !== '') {
                 $newlySettled = false;
                 if (CashfreeOrderLifecycle::settlePaid($connection, (int)$cashfreeOrder['id'], $providerOrder, $providerPayments, $newlySettled)) {
                     $cashfreeNotice = 'Cashfree sandbox payment verified. Your order is confirmed.';
-                    if ($newlySettled && !send_order_status_email((string)$cashfreeOrder['email'], (string)$cashfreeOrder['order_number'], 'placed')) {
+                    if ($newlySettled && !send_order_status_email((string)$cashfreeOrder['email'], (string)$cashfreeOrder['order_number'], 'placed', isset($cashfreeOrder['user_id']) ? (int)$cashfreeOrder['user_id'] : null)) {
                         $cashfreeNotice .= ' The order update email could not be sent.';
                     }
                     audit_log('cashfree_payment_verified', ['order_id' => (int)$cashfreeOrder['id']]);
@@ -432,7 +432,7 @@ if (($_POST['place_order'] ?? '') === '1') {
                 }
             }
 
-            $orderNotificationWarning = !send_order_status_email($email, $orderNumber, 'placed');
+            $orderNotificationWarning = !send_order_status_email($email, $orderNumber, 'placed', isset($user['id']) ? (int)$user['id'] : null);
             $success = true;
             $_SESSION['cart'] = [];
             unset($_SESSION['applied_coupon_code']);

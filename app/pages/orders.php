@@ -120,7 +120,7 @@ if (($_POST['action'] ?? '') === 'cancel_order') {
                 $insertShipmentEvent->execute([(int)$shipment['id'], (int)$user['id']]);
             }
             $pdo->commit();
-            $orderActionMessage = send_order_status_email((string)$order['email'], (string)$order['order_number'], 'cancelled')
+            $orderActionMessage = send_order_status_email((string)$order['email'], (string)$order['order_number'], 'cancelled', (int)$user['id'])
                 ? 'Your order has been cancelled.'
                 : 'Your order has been cancelled, but the email update could not be sent. Please check order history.';
             $orderActionSuccess = true;

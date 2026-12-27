@@ -1,8 +1,10 @@
 <?php
+require_once __DIR__ . '/../order-status-notifications.php';
 if (!$user) { header('Location: ' . app_url('login')); exit; }
 $accountSections = [
     'profile' => 'Profile',
     'addresses' => 'Addresses',
+    'notifications' => 'Notifications',
 ];
 $activeAccountSection = (string)($_GET['section'] ?? 'profile');
 if (!isset($accountSections[$activeAccountSection])) {
@@ -12,6 +14,8 @@ $updateSuccess = '';
 $updateError = '';
 $addressSuccess = '';
 $addressError = '';
+$notificationSuccess = '';
+$notificationError = '';
 if (($_POST['update_profile'] ?? '') === '1') {
     require_csrf();
     $name = trim((string)($_POST['name'] ?? ''));
@@ -57,6 +61,29 @@ if (($_POST['update_profile'] ?? '') === '1') {
         } catch (Throwable $e) {
             error_log('Profile update failed: ' . $e->getMessage());
             $updateError = 'Could not update your profile. Please try again.';
+        }
+    }
+}
+if (($_POST['notification_action'] ?? '') === 'save') {
+    require_csrf();
+    $notificationValue = $_POST['order_email_enabled'] ?? null;
+    if ($notificationValue !== null && $notificationValue !== '1') {
+        $notificationError = 'Choose a valid order email preference.';
+    } else {
+        $orderEmailsEnabled = $notificationValue === '1' ? 1 : 0;
+        try {
+            $preferenceStmt = db()->prepare(
+                'INSERT INTO user_notification_preferences (user_id,order_email_enabled) VALUES (?,?)
+                 ON DUPLICATE KEY UPDATE order_email_enabled=VALUES(order_email_enabled),updated_at=CURRENT_TIMESTAMP'
+            );
+            $preferenceStmt->execute([(int)$user['id'], $orderEmailsEnabled]);
+            $notificationSuccess = 'Notification preferences updated.';
+            audit_log('notification_preferences_updated', ['order_emails_enabled' => $orderEmailsEnabled === 1]);
+        } catch (Throwable $e) {
+            error_log('Customer notification preference update failed: ' . $e->getMessage());
+            $notificationError = $e instanceof PDOException && user_notification_preferences_table_missing($e)
+                ? 'Notification preferences are not set up yet. Ask an administrator to apply migration 020.'
+                : 'Could not update notification preferences. Please try again.';
         }
     }
 }
@@ -172,6 +199,22 @@ try {
     error_log('Customer address lookup failed: ' . $e->getMessage());
     $addressError = 'Saved addresses are temporarily unavailable.';
 }
+$orderEmailsEnabled = 1;
+if ($activeAccountSection === 'notifications') {
+    try {
+        $preferenceStmt = db()->prepare('SELECT order_email_enabled FROM user_notification_preferences WHERE user_id=?');
+        $preferenceStmt->execute([(int)$user['id']]);
+        $preference = $preferenceStmt->fetch(PDO::FETCH_ASSOC);
+        if ($preference) {
+            $orderEmailsEnabled = (int)$preference['order_email_enabled'] === 1 ? 1 : 0;
+        }
+    } catch (Throwable $e) {
+        error_log('Customer notification preference lookup failed: ' . $e->getMessage());
+        $notificationError = $e instanceof PDOException && user_notification_preferences_table_missing($e)
+            ? 'Notification preferences are not set up yet. Ask an administrator to apply migration 020.'
+            : 'Could not load notification preferences. Please try again.';
+    }
+}
 if (($_POST['logout'] ?? '') === '1') {
     require_csrf();
     session_destroy();
@@ -240,6 +283,16 @@ if (($_POST['logout'] ?? '') === '1') {
             <label><span>State</span><input name="state" maxlength="100" required></label>
             <label class="full default-address-checkbox"><input type="checkbox" name="is_default" value="1"><span>Save as default address</span></label>
             <button class="button primary" type="submit">Save address</button>
+        </form>
+    </div><?php elseif ($activeAccountSection === 'notifications'): ?><div class="form-card">
+        <h2>Notification preferences</h2>
+        <p>Choose whether to receive order-status updates by email. Account security and payment-service messages are not controlled by this setting.</p>
+        <?php if ($notificationError): ?><p class="form-error" role="alert"><?= esc($notificationError) ?></p><?php endif; ?>
+        <?php if ($notificationSuccess): ?><p class="form-success" role="status"><?= esc($notificationSuccess) ?></p><?php endif; ?>
+        <form method="post" action="<?= esc(app_url('account', ['section' => 'notifications'])) ?>" class="form-grid">
+            <?= csrf_field() ?><input type="hidden" name="notification_action" value="save">
+            <label class="full"><span><input type="checkbox" name="order_email_enabled" value="1" <?= $orderEmailsEnabled === 1 ? 'checked' : '' ?> <?= $notificationError !== '' ? 'disabled' : '' ?>> Email me when an order status changes</span></label>
+            <button class="button primary" type="submit" <?= $notificationError !== '' ? 'disabled' : '' ?>>Save preferences</button>
         </form>
     </div><?php endif; ?></div>
 </div></section>

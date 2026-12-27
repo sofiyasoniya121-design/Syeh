@@ -142,7 +142,7 @@ final class CashfreeOrderLifecycle
 
     public static function expireDue(PDO $pdo, CashfreeGateway $gateway): void
     {
-        $stmt = $pdo->query("SELECT id,order_number,email,total FROM orders WHERE payment_method='cashfree' AND payment_status='pending' AND order_status='awaiting_payment' AND payment_expires_at<=NOW() ORDER BY payment_expires_at,id LIMIT 5");
+        $stmt = $pdo->query("SELECT id,order_number,email,total,user_id FROM orders WHERE payment_method='cashfree' AND payment_status='pending' AND order_status='awaiting_payment' AND payment_expires_at<=NOW() ORDER BY payment_expires_at,id LIMIT 5");
         foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $order) {
             $providerOrder = $gateway->fetchOrder((string)$order['order_number']);
             $providerStatus = strtoupper((string)($providerOrder['order_status'] ?? ''));
@@ -150,7 +150,7 @@ final class CashfreeOrderLifecycle
                 $providerPayments = $gateway->fetchPayments((string)$order['order_number']);
                 $newlySettled = false;
                 if (self::settlePaid($pdo, (int)$order['id'], $providerOrder, $providerPayments, $newlySettled) && $newlySettled) {
-                    send_order_status_email((string)$order['email'], (string)$order['order_number'], 'placed');
+                    send_order_status_email((string)$order['email'], (string)$order['order_number'], 'placed', isset($order['user_id']) ? (int)$order['user_id'] : null);
                 }
             } elseif (in_array($providerStatus, ['EXPIRED', 'TERMINATED'], true)) {
                 self::releaseExpired($pdo, (int)$order['id']);
