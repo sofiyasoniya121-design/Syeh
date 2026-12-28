@@ -62,12 +62,14 @@ if (($_POST['request_otp'] ?? '') === '1') {
         } else {
             try {
                 $normalizedMobile = normalize_indian_mobile_number($identity);
+                $allowedRoles = $roleRoutes[$roleScope];
+                $rolePlaceholders = implode(',', array_fill(0, count($allowedRoles), '?'));
                 if (filter_var($identity, FILTER_VALIDATE_EMAIL)) {
-                    $userQuery = $pdo->prepare('SELECT id,role,status,email,mobile,signup_verified,signup_verification_channel FROM users WHERE email=? LIMIT 1');
-                    $userQuery->execute([strtolower($identity)]);
+                    $userQuery = $pdo->prepare("SELECT id,role,status,email,mobile,signup_verified,signup_verification_channel FROM users WHERE email=? AND role IN ({$rolePlaceholders})");
+                    $userQuery->execute(array_merge([strtolower($identity)], $allowedRoles));
                 } elseif ($normalizedMobile !== null) {
-                    $userQuery = $pdo->prepare('SELECT id,role,status,email,mobile,signup_verified,signup_verification_channel FROM users WHERE mobile=? LIMIT 1');
-                    $userQuery->execute([$normalizedMobile]);
+                    $userQuery = $pdo->prepare("SELECT id,role,status,email,mobile,signup_verified,signup_verification_channel FROM users WHERE mobile=? AND role IN ({$rolePlaceholders})");
+                    $userQuery->execute(array_merge([$normalizedMobile], $allowedRoles));
                 } else {
                     $userQuery = null;
                     $error = 'Enter a valid email address or Indian mobile number (10 digits; optional +91).';

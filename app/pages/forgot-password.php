@@ -27,14 +27,16 @@ if (($_POST['request_reset'] ?? '') === '1') {
         } else {
             try {
                 $pdo->beginTransaction();
-                $userQuery = $pdo->prepare("SELECT id FROM users WHERE email=? AND status='active' LIMIT 1 FOR UPDATE");
-                $userQuery->execute([$email]);
+                $allowedRoles = auth_portal_roles((string)($activePortal ?? 'customer'));
+                $rolePlaceholders = implode(',', array_fill(0, count($allowedRoles), '?'));
+                $userQuery = $pdo->prepare("SELECT id FROM users WHERE email=? AND status='active' AND role IN ({$rolePlaceholders}) LIMIT 1 FOR UPDATE");
+                $userQuery->execute(array_merge([$email], $allowedRoles));
                 $userId = $userQuery->fetchColumn();
                 if ($userId) {
                     $deleteOldTokens = $pdo->prepare('DELETE FROM password_resets WHERE user_id=? AND created_at<DATE_SUB(NOW(), INTERVAL 1 DAY)');
                     $deleteOldTokens->execute([(int)$userId]);
-                    $recentRequests = $pdo->prepare('SELECT COUNT(*) FROM password_resets WHERE email=? AND created_at>=DATE_SUB(NOW(), INTERVAL 15 MINUTE)');
-                    $recentRequests->execute([$email]);
+                    $recentRequests = $pdo->prepare('SELECT COUNT(*) FROM password_resets WHERE user_id=? AND created_at>=DATE_SUB(NOW(), INTERVAL 15 MINUTE)');
+                    $recentRequests->execute([(int)$userId]);
                     if ((int)$recentRequests->fetchColumn() >= 3) {
                         $pdo->rollBack();
                         $resetNotice = 'If an active account uses that email, a reset link will be sent. If no email arrives, contact support.';
@@ -80,7 +82,11 @@ $resetContentHtml = site_content_blocks_html(site_content_public_blocks($pdo, 'f
     <div class="auth-card">
         <p class="section-label">Account recovery</p><h1>Forgot password?</h1>
         <?php if ($resetContentHtml !== ''): ?><div class="auth-content-blocks"><?= $resetContentHtml ?></div><?php endif; ?>
-        <p>Enter the email address linked to your customer, seller, or admin account.</p>
+        <p>Enter the email address linked to your <?= esc(match ((string)($activePortal ?? 'customer')) {
+            'seller' => 'seller',
+            'admin' => 'admin',
+            default => 'customer',
+        }) ?> account.</p>
         <?php if ($resetError): ?><p class="form-error" role="alert"><?= esc($resetError) ?></p><?php endif; ?>
         <?php if ($resetNotice): ?><p class="form-success" role="status"><?= esc($resetNotice) ?></p><?php endif; ?>
         <form method="post">
@@ -89,6 +95,10 @@ $resetContentHtml = site_content_blocks_html(site_content_public_blocks($pdo, 'f
             <label><span>Email address</span><input name="email" type="email" maxlength="190" autocomplete="email" required></label>
             <button class="button primary full" type="submit" <?= $mailConfigured ? '' : 'disabled' ?>>Send reset link</button>
         </form>
-        <p class="auth-switch"><a href="<?= esc(app_url('login')) ?>">Back to login</a></p>
+        <p class="auth-switch"><a href="<?= esc(match ((string)($activePortal ?? 'customer')) {
+            'seller' => app_url('seller-login'),
+            'admin' => app_url('admin-login'),
+            default => app_url('login'),
+        }) ?>">Back to login</a></p>
     </div>
 </section>

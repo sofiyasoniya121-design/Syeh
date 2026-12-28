@@ -68,10 +68,14 @@ if (($_POST['login'] ?? '') === '1') {
                 if ($waitSeconds > 0) {
                     $error = 'Too many failed attempts. Please try again in ' . max(1, (int)ceil($waitSeconds / 60)) . ' minutes.';
                 } else {
-                    $stmt = $pdo->prepare('SELECT * FROM users WHERE email=? OR mobile=? LIMIT 1');
+                    $stmt = $pdo->prepare('SELECT * FROM users WHERE email=? OR mobile=?');
                     $stmt->execute([$loginIdentity, $loginIdentity]);
-                    $userRow = $stmt->fetch();
-                    if ($userRow && $userRow['status'] === 'active' && password_verify($password, $userRow['password_hash'])) {
+                    $userRow = auth_portal_login_candidate(
+                        $stmt->fetchAll(PDO::FETCH_ASSOC),
+                        $expectedLoginRoles,
+                        $password
+                    );
+                    if ($userRow) {
                         if ($rateLimitAvailable) {
                             login_rate_limit_clear_identity($pdo, $ipAddress, $identity, $encryptionKey);
                         }

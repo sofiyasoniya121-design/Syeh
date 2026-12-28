@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 
+require_once __DIR__ . '/portal-context.php';
+
 function business_profile(): array {
     return [
         'name' => 'Ali Enterprises',
@@ -1765,7 +1767,8 @@ function app_base(): string {
     return $dir === '.' || $dir === '' ? '/' : $dir . '/';
 }
 
-function app_url(string $page = '', array $query = []): string {
+function app_url(string $page = '', array $query = [], bool $preservePortal = true): string {
+    global $activePortal;
     $base = app_base();
     $slugs = [
         'home'=>'', 'shop'=>'shop', 'cart'=>'cart', 'checkout'=>'checkout',
@@ -1793,9 +1796,33 @@ function app_url(string $page = '', array $query = []): string {
         'forgot-password'=>'forgot-password',
         'reset-password'=>'reset-password',
     ];
-    $path = $page === '' ? $base : $base . ($slugs[$page] ?? $page);
-    if ($page === 'home' || $slugs[$page] === '') {
+    $slug = $slugs[$page] ?? $page;
+    $path = $page === '' ? $base : $base . $slug;
+    if ($page === 'home' || $slug === '') {
         $path = rtrim($base, '/') . '/';
+    }
+    if ($preservePortal) {
+        $targetPortal = (string)($activePortal ?? 'customer');
+        if (in_array($page, ['seller-login', 'seller-dashboard'], true)) {
+            $targetPortal = 'seller';
+        } elseif (in_array($page, ['admin-login', 'super-admin-login', 'admin-dashboard', 'super-admin-dashboard'], true)) {
+            $targetPortal = 'admin';
+        } elseif (in_array($page, ['login', 'register', 'vendor-register'], true)) {
+            $targetPortal = 'customer';
+        } elseif ($page === 'otp') {
+            $targetPortal = match ((string)($query['role'] ?? 'customer')) {
+                'seller' => 'seller',
+                'admin' => 'admin',
+                default => 'customer',
+            };
+        }
+        if ($targetPortal === 'customer') {
+            unset($query['portal']);
+        } else {
+            $query['portal'] = $targetPortal;
+        }
+    } else {
+        unset($query['portal']);
     }
     if ($query) $path .= (str_contains($path, '?') ? '&' : '?') . http_build_query($query);
     return $path;

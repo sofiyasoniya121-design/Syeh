@@ -2,10 +2,18 @@
 declare(strict_types=1);
 
 ob_start();
+require_once __DIR__ . '/app/portal-context.php';
 ini_set('session.cookie_httponly', '1');
 ini_set('session.cookie_secure', '1');
 ini_set('session.cookie_samesite', 'Strict');
 ini_set('session.use_strict_mode', '1');
+$activePortal = auth_portal_from_request(
+    (string)($_SERVER['REQUEST_URI'] ?? '/'),
+    (string)($_GET['page'] ?? $_POST['page'] ?? ''),
+    (string)($_GET['role'] ?? $_POST['role'] ?? ''),
+    (string)($_GET['portal'] ?? $_POST['portal'] ?? '')
+);
+session_name(auth_portal_session_name($activePortal));
 session_start();
 if (!empty($_SESSION['user_id'])) {
     $now = time();
@@ -77,14 +85,14 @@ if ($siteBase === '.' || $siteBase === '/') {
 $siteUrl = $siteBase . '/';
 $pageTitle = page_title($page);
 $pageDescription = page_description($page);
-$canonicalUrl = 'https://alienterprise.co.in' . app_url($page);
+$canonicalUrl = 'https://alienterprise.co.in' . app_url($page, [], false);
 if ($page === 'product') {
     $productSlug = trim((string)($_GET['slug'] ?? ''));
     $productId = filter_var($_GET['id'] ?? null, FILTER_VALIDATE_INT);
     if ($productSlug !== '') {
-        $canonicalUrl = 'https://alienterprise.co.in' . rtrim(app_url('product'), '/') . '/' . rawurlencode($productSlug);
+        $canonicalUrl = 'https://alienterprise.co.in' . rtrim(app_url('product', [], false), '/') . '/' . rawurlencode($productSlug);
     } elseif ($productId !== false && $productId !== null && $productId > 0) {
-        $canonicalUrl = 'https://alienterprise.co.in' . app_url('product', ['id' => $productId]);
+        $canonicalUrl = 'https://alienterprise.co.in' . app_url('product', ['id' => $productId], false);
     }
 }
 $noIndexPages = ['cart', 'checkout', 'account', 'login', 'register', 'otp', 'orders', 'invoice', 'wishlist', 'support', 'role-login', 'seller-dashboard', 'admin-dashboard', 'super-admin-dashboard', 'change-password', 'forgot-password', 'reset-password', 'link-watchdog', 'admin-two-factor', 'content-manager'];

@@ -34,7 +34,12 @@ if (($_POST['reset_password'] ?? '') === '1') {
                     $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
                 }
                 $_SESSION['password_reset_success'] = true;
-                header('Location: ' . app_url('login'));
+                $loginPage = match ((string)($activePortal ?? 'customer')) {
+                    'seller' => 'seller-login',
+                    'admin' => 'admin-login',
+                    default => 'login',
+                };
+                header('Location: ' . app_url($loginPage));
                 exit;
             }
         } catch (Throwable $e) {

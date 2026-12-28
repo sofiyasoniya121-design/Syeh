@@ -32,6 +32,8 @@ jobs:
         run: php tests/CustomerCartPersistenceTest.php
       - name: Validate login rate limits
         run: php tests/LoginRateLimitTest.php
+      - name: Validate portal session isolation
+        run: php tests/PortalSessionIsolationTest.php
       - name: Validate Link Watchdog
         run: php tests/LinkWatchdogTest.php
       - name: Validate admin two-factor authentication
