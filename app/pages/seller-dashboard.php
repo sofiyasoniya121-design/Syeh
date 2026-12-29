@@ -418,6 +418,7 @@ if (in_array($action, ['add', 'import_workbook', 'import_product_url', 'save_imp
                 : ($mrpInput === '' ? null : filter_var($mrpInput, FILTER_VALIDATE_FLOAT));
             $stock = filter_var($_POST['stock'] ?? null, FILTER_VALIDATE_INT);
             $unit = $catalogItem['unit'] ?? trim((string)($_POST['unit'] ?? ''));
+            $compliance = normalize_product_compliance_fields($_POST);
             $image = trim((string)($_POST['image'] ?? ''));
             if ($image === '' && $catalogItem) {
                 $image = (string)($catalogItem['image_url'] ?? '');
@@ -432,8 +433,25 @@ if (in_array($action, ['add', 'import_workbook', 'import_product_url', 'save_imp
                 $image = $uploadedImage;
             }
             $slug = strtolower(trim(preg_replace('/[^a-z0-9]+/i', '-', $name), '-')) . '-' . bin2hex(random_bytes(4));
-            $stmt = $pdo->prepare('INSERT INTO products (vendor_id,master_catalog_id,name,slug,category,description,price,mrp,stock,unit,image_url,status) VALUES (?,?,?,?,?,?,?,?,?,?,?,\'pending\')');
-            $stmt->execute([$vendorId, $catalogId, $name, $slug, $category, $description, $price, $mrp, $stock, $unit, $image !== '' ? $image : null]);
+            $stmt = $pdo->prepare('INSERT INTO products (vendor_id,master_catalog_id,name,slug,category,description,price,mrp,stock,unit,image_url,hsn_code,expiry_date,manufacturing_date,batch_number,country_of_origin,status) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,\'pending\')');
+            $stmt->execute([
+                $vendorId,
+                $catalogId,
+                $name,
+                $slug,
+                $category,
+                $description,
+                $price,
+                $mrp,
+                $stock,
+                $unit,
+                $image !== '' ? $image : null,
+                $compliance['hsn_code'],
+                $compliance['expiry_date'],
+                $compliance['manufacturing_date'],
+                $compliance['batch_number'],
+                $compliance['country_of_origin'],
+            ]);
             $newProductImage = null;
             $sellerSuccess = 'Product submitted for review.';
         } elseif ($action === 'delete') {
@@ -466,8 +484,10 @@ if (in_array($action, ['add', 'import_workbook', 'import_product_url', 'save_imp
                 : ($mrpInput === '' ? null : filter_var($mrpInput, FILTER_VALIDATE_FLOAT));
             $stock = filter_var($_POST['stock'] ?? null, FILTER_VALIDATE_INT);
             $unit = $catalogItem['unit'] ?? trim((string)($_POST['unit'] ?? ''));
-            $image = trim((string)($_POST['image'] ?? ''));
-            if ($image === '' && $catalogItem) {
+            $compliance = normalize_product_compliance_fields($_POST);
+            $removeImage = (string)($_POST['remove_image'] ?? '') === '1';
+            $image = $removeImage ? product_image_hidden_marker() : trim((string)($_POST['image'] ?? ''));
+            if ($image === '' && !$removeImage && $catalogItem) {
                 $image = (string)($catalogItem['image_url'] ?? '');
             }
             if ($name === '' || strlen($name) > 180 || $category === '' || strlen($category) > 80 || $unit === '' || strlen($unit) > 30 || strlen($description) > 65535 || $price === false || $price <= 0 || $price > 99999999.99 || ($mrp !== null && ($mrp === false || $mrp < $price || $mrp > 99999999.99)) || $stock === false || $stock < 0 || $stock > 4294967295) {
@@ -488,8 +508,25 @@ if (in_array($action, ['add', 'import_workbook', 'import_product_url', 'save_imp
                 $newProductImage = $uploadedImage;
                 $image = $uploadedImage;
             }
-            $stmt = $pdo->prepare("UPDATE products SET master_catalog_id=?,name=?,category=?,description=?,image_url=?,price=?,mrp=?,stock=?,unit=?,status=IF(status='rejected','pending',status) WHERE id=? AND vendor_id=? AND status<>'deleted'");
-            $stmt->execute([$catalogId, $name, $category, $description, $image !== '' ? $image : null, $price, $mrp, $stock, $unit, $productId, $vendorId]);
+            $stmt = $pdo->prepare("UPDATE products SET master_catalog_id=?,name=?,category=?,description=?,image_url=?,price=?,mrp=?,stock=?,unit=?,hsn_code=?,expiry_date=?,manufacturing_date=?,batch_number=?,country_of_origin=?,status=IF(status='rejected','pending',status) WHERE id=? AND vendor_id=? AND status<>'deleted'");
+            $stmt->execute([
+                $catalogId,
+                $name,
+                $category,
+                $description,
+                $image !== '' ? $image : null,
+                $price,
+                $mrp,
+                $stock,
+                $unit,
+                $compliance['hsn_code'],
+                $compliance['expiry_date'],
+                $compliance['manufacturing_date'],
+                $compliance['batch_number'],
+                $compliance['country_of_origin'],
+                $productId,
+                $vendorId,
+            ]);
             $newProductImage = null;
             $sellerSuccess = 'Product details updated.';
         }
@@ -607,7 +644,6 @@ try {
     error_log('Seller bank detail decryption failed for vendor id ' . $vendorId . ': ' . $e->getMessage());
     $sellerError = 'Bank details cannot be loaded because the encryption key is missing or invalid.';
 }
-if ($activeSellerTab === 'analytics') {
 if ($activeSellerTab === 'orders' && $sellerOrders) {
     try {
         $sellerOrderDeliveryPreferences = order_delivery_preferences_map($pdo, array_column($sellerOrders, 'order_id'));
@@ -618,6 +654,7 @@ if ($activeSellerTab === 'orders' && $sellerOrders) {
             : 'Gift messages and preferred dates are temporarily unavailable.';
     }
 }
+if ($activeSellerTab === 'analytics') {
     try {
         $sellerAnalyticsRange = seller_sales_report_date_range(null, null);
         $sellerAnalytics = seller_analytics_data($pdo, $vendorId, $sellerAnalyticsRange);
@@ -697,6 +734,11 @@ if ($activeSellerTab === 'orders' && $sellerOrders) {
 <label><span>Selling price (₹)</span><input name="price" type="number" min="0.01" max="99999999.99" step="0.01" value="<?= esc($sellerProductImportPreview['price'] ?? '') ?>" required></label>
 <label><span>MRP (₹, optional)</span><input name="mrp" type="number" min="0.01" max="99999999.99" step="0.01" value="<?= esc($sellerProductImportPreview['mrp'] ?? '') ?>"></label>
 <label><span>Stock</span><input name="stock" type="number" min="0" step="1" value="<?= esc($sellerProductImportPreview['stock'] ?? '0') ?>" required></label>
+<label><span>HSN code (optional)</span><input name="hsn_code" maxlength="8" pattern="[0-9]{4,8}" placeholder="e.g. 1001"></label>
+<label><span>Manufacturing date</span><input name="manufacturing_date" type="date"></label>
+<label><span>Expiry date</span><input name="expiry_date" type="date"></label>
+<label><span>Batch number</span><input name="batch_number" maxlength="50"></label>
+<label><span>Country of origin</span><input name="country_of_origin" maxlength="100"></label>
 <label class="full"><span>Primary image URL</span><input name="image_url" type="url" maxlength="2048" value="<?= esc($sellerProductImportPreview['image_url'] ?? '') ?>"></label>
 <label class="full"><span>Product description</span><textarea name="description" rows="4" maxlength="65535"><?= esc($sellerProductImportPreview['long_description'] ?? $sellerProductImportPreview['short_description'] ?? '') ?></textarea></label>
 <?php if (!empty($sellerProductImportPreview['is_fetched']) && $sellerImportImages && trim((string)$sellerImportImages[0]) !== ''): ?><div class="product-import-images full" aria-label="Image preview"><?php foreach (array_slice($sellerImportImages, 0, 8) as $sellerImportImage): ?><?php if (trim((string)$sellerImportImage) !== ''): ?><img src="<?= esc($sellerImportImage) ?>" alt="Product image preview" loading="lazy"><?php endif; ?><?php endforeach; ?></div><?php endif; ?>
@@ -716,17 +758,17 @@ if ($activeSellerTab === 'orders' && $sellerOrders) {
 <label class="catalog-picker-field"><span>Choose a master catalog item (optional)</span><select name="master_catalog_id" class="master-catalog-picker" aria-label="Choose a master catalog item"><option value="">Custom product — enter details</option><?php foreach ($masterCatalogItems as $catalogItem): ?><option value="<?= (int)$catalogItem['id'] ?>" data-name="<?= esc($catalogItem['name']) ?>" data-category="<?= esc($catalogItem['category']) ?>" data-description="<?= esc($catalogItem['description']) ?>" data-unit="<?= esc($catalogItem['unit']) ?>" data-mrp="<?= esc($catalogItem['mrp']) ?>" data-price="<?= esc($catalogItem['suggested_price']) ?>" data-image-url="<?= esc($catalogItem['image_url'] ?? '') ?>"><?= esc(($catalogItem['brand'] ? $catalogItem['brand'] . ' · ' : '') . $catalogItem['name'] . ' · ' . $catalogItem['unit'] . ' · ' . $catalogItem['category']) ?></option><?php endforeach; ?></select></label>
 <input name="name" placeholder="Product name" required><input name="category" list="seller-category-options" placeholder="Category" required><datalist id="seller-category-options"><?php foreach ($sellerCategories as $sellerCategory): ?><option value="<?= esc($sellerCategory) ?>"><?php endforeach; ?></datalist>
 <input name="price" type="number" min="0.01" max="99999999.99" step="0.01" placeholder="Selling price" required><input name="mrp" type="number" min="0.01" max="99999999.99" step="0.01" placeholder="MRP (optional)">
-<input name="unit" placeholder="Pack size" required><input name="stock" type="number" min="0" step="1" placeholder="Stock" required><input name="image" type="text" placeholder="Image URL (optional)" aria-label="Image URL (optional)">
+<input name="unit" placeholder="Pack size" required><input name="stock" type="number" min="0" step="1" placeholder="Stock" required><input name="hsn_code" maxlength="8" pattern="[0-9]{4,8}" placeholder="HSN code (optional)" aria-label="HSN code"><input name="manufacturing_date" type="date" aria-label="Manufacturing date"><input name="expiry_date" type="date" aria-label="Expiry date"><input name="batch_number" maxlength="50" placeholder="Batch number" aria-label="Batch number"><input name="country_of_origin" maxlength="100" placeholder="Country of origin" aria-label="Country of origin"><input name="image" type="text" placeholder="Image URL (optional)" aria-label="Image URL (optional)">
 <label class="product-image-upload"><span>Or upload JPEG, PNG, or WebP (max 5 MB)</span><input name="image_file" type="file" accept="image/jpeg,image/png,image/webp"></label><label class="catalog-description-field"><span>Product description</span><textarea name="description" rows="2" maxlength="65535"></textarea></label><button type="submit">Submit for review</button></form>
 <div class="table-wrap"><table><thead><tr><th>Product</th><th>Category</th><th>Price</th><th>Pack</th><th>Stock</th><th>Status</th><th>Action</th></tr></thead><tbody>
 <?php foreach ($sellerProducts as $product): ?>
 <?php $productImage = product_image_details($product); ?>
-<tr><td><img class="product-row-image" src="<?= esc($productImage['url']) ?>" alt="" loading="lazy"><strong><?= esc($product['name']) ?></strong><?php require __DIR__ . '/../parts/product-image-caption.php'; ?></td><td><?= esc($product['category']) ?></td><td>₹<?= esc($product['price']) ?></td><td><?= esc($product['unit']) ?></td><td><?= (int)$product['stock'] ?><?php if ((int)$product['stock'] < 1): ?> · Out of stock<?php elseif ((int)$product['stock'] <= 5): ?> · Low stock<?php endif; ?></td><td><?= esc(ucfirst($product['status'])) ?></td><td>
+<tr><td><?php if (empty($productImage['hidden'])): ?><img class="product-row-image" src="<?= esc($productImage['url']) ?>" alt="" loading="lazy"><?php endif; ?><strong><?= esc($product['name']) ?></strong><?php require __DIR__ . '/../parts/product-image-caption.php'; ?></td><td><?= esc($product['category']) ?></td><td>₹<?= esc($product['price']) ?></td><td><?= esc($product['unit']) ?></td><td><?= (int)$product['stock'] ?><?php if ((int)$product['stock'] < 1): ?> · Out of stock<?php elseif ((int)$product['stock'] <= 5): ?> · Low stock<?php endif; ?></td><td><?= esc(ucfirst($product['status'])) ?></td><td>
 <?php if ($product['status'] !== 'deleted'): ?>
 <form method="post" enctype="multipart/form-data" class="inline-product-edit"><?= csrf_field() ?><input type="hidden" name="action" value="edit"><input type="hidden" name="id" value="<?= (int)$product['id'] ?>">
 <label class="catalog-picker-field"><span>Master catalog item</span><select name="master_catalog_id" class="master-catalog-picker" aria-label="Master catalog item"><option value="">Custom product</option><?php foreach ($masterCatalogItems as $catalogItem): ?><option value="<?= (int)$catalogItem['id'] ?>" data-name="<?= esc($catalogItem['name']) ?>" data-category="<?= esc($catalogItem['category']) ?>" data-description="<?= esc($catalogItem['description']) ?>" data-unit="<?= esc($catalogItem['unit']) ?>" data-mrp="<?= esc($catalogItem['mrp']) ?>" data-price="<?= esc($catalogItem['suggested_price']) ?>" data-image-url="<?= esc($catalogItem['image_url'] ?? '') ?>" <?= (int)($product['master_catalog_id'] ?? 0) === (int)$catalogItem['id'] ? 'selected' : '' ?>><?= esc(($catalogItem['brand'] ? $catalogItem['brand'] . ' · ' : '') . $catalogItem['name'] . ' · ' . $catalogItem['unit'] . ' · ' . $catalogItem['category']) ?></option><?php endforeach; ?></select></label>
-<input name="name" value="<?= esc($product['name']) ?>" aria-label="Edit name" required><input name="category" value="<?= esc($product['category']) ?>" aria-label="Edit category" required><textarea name="description" aria-label="Edit description" maxlength="65535"><?= esc($product['description'] ?? '') ?></textarea><input name="image" type="text" value="<?= esc($product['image_url'] ?? '') ?>" aria-label="Edit image URL or stored image path">
-<label class="product-image-upload"><span>Replace with JPEG, PNG, or WebP (max 5 MB)</span><input name="image_file" type="file" accept="image/jpeg,image/png,image/webp" aria-label="Upload replacement image"></label><input name="price" type="number" min="0.01" max="99999999.99" step="0.01" value="<?= esc($product['price']) ?>" aria-label="Edit selling price" required><input name="mrp" type="number" min="0.01" max="99999999.99" step="0.01" value="<?= esc($product['mrp'] ?? '') ?>" aria-label="Edit MRP"><input name="stock" type="number" min="0" step="1" value="<?= (int)$product['stock'] ?>" aria-label="Edit stock" required><input name="unit" value="<?= esc($product['unit']) ?>" aria-label="Edit pack size" required><button type="submit">Save</button></form>
+<input name="name" value="<?= esc($product['name']) ?>" aria-label="Edit name" required><input name="category" value="<?= esc($product['category']) ?>" aria-label="Edit category" required><textarea name="description" aria-label="Edit description" maxlength="65535"><?= esc($product['description'] ?? '') ?></textarea><input name="hsn_code" maxlength="8" pattern="[0-9]{4,8}" value="<?= esc($product['hsn_code'] ?? '') ?>" aria-label="Edit HSN code"><input name="manufacturing_date" type="date" value="<?= esc($product['manufacturing_date'] ?? '') ?>" aria-label="Edit manufacturing date"><input name="expiry_date" type="date" value="<?= esc($product['expiry_date'] ?? '') ?>" aria-label="Edit expiry date"><input name="batch_number" maxlength="50" value="<?= esc($product['batch_number'] ?? '') ?>" aria-label="Edit batch number"><input name="country_of_origin" maxlength="100" value="<?= esc($product['country_of_origin'] ?? '') ?>" aria-label="Edit country of origin"><input name="image" type="text" value="<?= product_image_is_hidden_reference((string)($product['image_url'] ?? '')) ? '' : esc($product['image_url'] ?? '') ?>" aria-label="Edit image URL or stored image path">
+<label class="image-remove-option"><input type="checkbox" name="remove_image" value="1" <?= product_image_is_hidden_reference((string)($product['image_url'] ?? '')) ? 'checked' : '' ?>> Remove this product photo completely</label><label class="product-image-upload"><span>Or upload a replacement (JPEG, PNG, or WebP, max 5 MB)</span><input name="image_file" type="file" accept="image/jpeg,image/png,image/webp" aria-label="Upload replacement image"></label><input name="price" type="number" min="0.01" max="99999999.99" step="0.01" value="<?= esc($product['price']) ?>" aria-label="Edit selling price" required><input name="mrp" type="number" min="0.01" max="99999999.99" step="0.01" value="<?= esc($product['mrp'] ?? '') ?>" aria-label="Edit MRP"><input name="stock" type="number" min="0" step="1" value="<?= (int)$product['stock'] ?>" aria-label="Edit stock" required><input name="unit" value="<?= esc($product['unit']) ?>" aria-label="Edit pack size" required><button type="submit">Save</button></form>
 <form method="post" style="display:inline"><?= csrf_field() ?><input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="<?= (int)$product['id'] ?>"><button type="submit" data-confirm="Remove this product from your listings?">Remove</button></form>
 <?php endif; ?>
 </td></tr>
@@ -734,7 +776,6 @@ if ($activeSellerTab === 'orders' && $sellerOrders) {
 </tbody></table></div></div>
 <?php elseif ($activeSellerTab === 'orders'): ?>
 <div class="panel-card" id="seller-orders"><div class="panel-card-head"><h2>Orders for your products</h2><p>Download an order summary for up to 366 days. Customer contact and address details are not included.</p></div>
-<form method="get" action="<?= esc(app_url('seller-dashboard')) ?>" class="form-grid">
 <?php if ($sellerOrderDeliveryPreferencesError !== ''): ?><p class="form-error" role="status"><?= esc($sellerOrderDeliveryPreferencesError) ?></p><?php endif; ?>
 <?php $sellerDeliveryNotes = array_filter($sellerOrders, static fn(array $order): bool => isset($sellerOrderDeliveryPreferences[(int)$order['order_id']])); ?>
 <?php if ($sellerDeliveryNotes): ?><h3>Customer delivery requests</h3><div class="table-wrap"><table><thead><tr><th>Order</th><th>Gift message</th><th>Preferred delivery date</th></tr></thead><tbody>
@@ -742,6 +783,7 @@ if ($activeSellerTab === 'orders' && $sellerOrders) {
         <tr><td><?= esc($deliveryOrder['order_number']) ?></td><td><?= $deliveryPreference['gift_message'] !== '' ? nl2br(esc($deliveryPreference['gift_message'])) : '—' ?></td><td><?= $deliveryPreference['requested_delivery_date'] !== null ? esc(date('d M Y', strtotime((string)$deliveryPreference['requested_delivery_date']))) : '—' ?></td></tr>
     <?php endforeach; ?>
 </tbody></table></div><?php endif; ?>
+<form method="get" action="<?= esc(app_url('seller-dashboard')) ?>" class="form-grid">
 <input type="hidden" name="tab" value="orders"><input type="hidden" name="export" value="sales_csv">
 <label><span>From</span><input type="date" name="from" value="<?= esc($defaultSalesReportRange['from']) ?>" required></label>
 <label><span>To</span><input type="date" name="to" value="<?= esc($defaultSalesReportRange['to']) ?>" required></label>
@@ -751,7 +793,7 @@ if ($activeSellerTab === 'orders' && $sellerOrders) {
 <div class="table-wrap"><table><thead><tr><th>Order</th><th>Date</th><th>Items</th><th>Your subtotal</th><th>Status</th></tr></thead><tbody>
 <?php foreach ($sellerOrders as $order): ?>
 <?php $nextShipmentStatuses = ['order_placed' => ['dispatched'], 'dispatched' => ['shipped'], 'shipped' => ['out_for_delivery'], 'out_for_delivery' => ['delivered']][$order['shipment_status']] ?? []; ?>
-<tr><td><a href="<?= esc(app_url('invoice', ['order_id' => (int)$order['order_id']])) ?>"><?= esc($order['order_number']) ?></a></td><td><?= esc(date('d M Y', strtotime((string)$order['created_at']))) ?></td><td><?= (int)$order['item_count'] ?></td><td>₹<?= number_format((float)$order['vendor_subtotal'], 2) ?></td><td><?= esc(ucwords(str_replace('_', ' ', (string)$order['shipment_status']))) ?><?php if (!empty($order['tracking_id'])): ?><br><small>Tracking: <?= esc($order['tracking_id']) ?></small><?php endif; ?><?php if ($nextShipmentStatuses): ?><details><summary>Update shipment</summary><form method="post" class="form-grid"><?= csrf_field() ?><input type="hidden" name="action" value="update_shipment"><input type="hidden" name="shipment_id" value="<?= (int)$order['shipment_id'] ?>"><label><span>Next status</span><select name="shipment_status" required><?php foreach ($nextShipmentStatuses as $nextShipmentStatus): ?><option value="<?= esc($nextShipmentStatus) ?>"><?= esc(ucwords(str_replace('_', ' ', $nextShipmentStatus))) ?></option><?php endforeach; ?></select></label><label><span>Tracking ID</span><input name="tracking_id" maxlength="100" value="<?= esc($order['tracking_id'] ?? '') ?>"></label><label class="full"><span>Tracking note</span><input name="tracking_note" maxlength="1000" value="<?= esc($order['tracking_note'] ?? '') ?>"></label><button type="submit">Save status</button></form></details><?php endif; ?></td></tr>
+<tr><td><a href="<?= esc(app_url('invoice', ['order_id' => (int)$order['order_id']])) ?>"><?= esc($order['order_number']) ?></a></td><td><?= esc(date('d M Y', strtotime((string)$order['created_at']))) ?></td><td><?= (int)$order['item_count'] ?></td><td>₹<?= number_format((float)$order['vendor_subtotal'], 2) ?></td><td><?= esc(ucwords(str_replace('_', ' ', (string)$order['shipment_status']))) ?><?php if (!empty($order['tracking_id'])): ?><br><small>Tracking: <?= esc($order['tracking_id']) ?></small><?php endif; ?><?php if ($nextShipmentStatuses): ?><details><summary>Update shipment</summary><form method="post" class="form-grid"><?= csrf_field() ?><input type="hidden" name="action" value="update_shipment"><input type="hidden" name="shipment_id" value="<?= (int)$order['shipment_id'] ?>"><label><span>Next status</span><select name="shipment_status" required><?php foreach ($nextShipmentStatuses as $nextShipmentStatus): ?><option value="<?= esc($nextShipmentStatus) ?>"><?= esc(ucwords(str_replace('_', ' ', $nextShipmentStatus))) ?></option><?php endforeach; ?></select></label><label><span>Shiprocket AWB / Tracking ID</span><input name="tracking_id" maxlength="100" value="<?= esc($order['tracking_id'] ?? '') ?>" placeholder="Enter exact AWB for live scans"></label><label class="full"><span>Tracking note</span><input name="tracking_note" maxlength="1000" value="<?= esc($order['tracking_note'] ?? '') ?>"></label><button type="submit">Save status</button></form></details><?php endif; ?></td></tr>
 <?php endforeach; ?>
 </tbody></table></div>
 <?php endif; ?></div>

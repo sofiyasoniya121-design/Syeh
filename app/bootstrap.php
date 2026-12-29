@@ -545,8 +545,16 @@ function product_image_upload_path(string $imageUrl): ?string {
     return dirname(__DIR__) . '/assets/uploads/products/' . $matches[1] . '.webp';
 }
 
+function product_image_hidden_marker(): string {
+    return '__no_product_image__';
+}
+
+function product_image_is_hidden_reference(string $imageUrl): bool {
+    return $imageUrl === product_image_hidden_marker();
+}
+
 function validate_product_image_reference(string $imageUrl): void {
-    if ($imageUrl === '') {
+    if ($imageUrl === '' || product_image_is_hidden_reference($imageUrl)) {
         return;
     }
 
@@ -558,6 +566,58 @@ function validate_product_image_reference(string $imageUrl): void {
     if (!filter_var($imageUrl, FILTER_VALIDATE_URL) || !in_array(strtolower((string)parse_url($imageUrl, PHP_URL_SCHEME)), ['http', 'https'], true)) {
         throw new InvalidArgumentException('Choose a valid HTTP(S) image URL or upload a JPEG, PNG, or WebP image.');
     }
+}
+
+function normalize_optional_product_date(string $value, string $fieldLabel): ?string
+{
+    $value = trim($value);
+    if ($value === '') {
+        return null;
+    }
+    $date = DateTimeImmutable::createFromFormat('!Y-m-d', $value);
+    $errors = DateTimeImmutable::getLastErrors();
+    if (!$date
+        || ($errors !== false && ($errors['warning_count'] > 0 || $errors['error_count'] > 0))
+        || $date->format('Y-m-d') !== $value) {
+        throw new InvalidArgumentException('Enter a valid ' . $fieldLabel . ' in YYYY-MM-DD format.');
+    }
+    return $value;
+}
+
+function normalize_product_compliance_fields(array $input): array
+{
+    $hsnCode = strtoupper(trim((string)($input['hsn_code'] ?? '')));
+    $batchNumber = trim((string)($input['batch_number'] ?? ''));
+    $countryOfOrigin = trim((string)($input['country_of_origin'] ?? ''));
+    $manufacturingDate = normalize_optional_product_date(
+        (string)($input['manufacturing_date'] ?? ''),
+        'manufacturing date'
+    );
+    $expiryDate = normalize_optional_product_date(
+        (string)($input['expiry_date'] ?? ''),
+        'expiry date'
+    );
+
+    if ($hsnCode !== '' && (!preg_match('/^\d{4,8}$/', $hsnCode))) {
+        throw new InvalidArgumentException('HSN code must contain 4 to 8 digits.');
+    }
+    if (strlen($batchNumber) > 50) {
+        throw new InvalidArgumentException('Batch number must be at most 50 characters.');
+    }
+    if (strlen($countryOfOrigin) > 100) {
+        throw new InvalidArgumentException('Country of origin must be at most 100 characters.');
+    }
+    if ($manufacturingDate !== null && $expiryDate !== null && $expiryDate < $manufacturingDate) {
+        throw new InvalidArgumentException('Expiry date cannot be before the manufacturing date.');
+    }
+
+    return [
+        'hsn_code' => $hsnCode !== '' ? $hsnCode : null,
+        'manufacturing_date' => $manufacturingDate,
+        'expiry_date' => $expiryDate,
+        'batch_number' => $batchNumber !== '' ? $batchNumber : null,
+        'country_of_origin' => $countryOfOrigin !== '' ? $countryOfOrigin : null,
+    ];
 }
 
 function active_master_catalog_item(PDO $pdo, int $catalogId): array {
@@ -1219,6 +1279,7 @@ function create_seller_product_from_url_import(PDO $pdo, int $vendorId, array $i
     $stock = filter_var(trim((string)($input['stock'] ?? '')), FILTER_VALIDATE_INT);
     $imageUrl = trim((string)($input['image'] ?? $input['image_url'] ?? ''));
     $sourceUrl = trim((string)($input['product_source_url'] ?? ''));
+    $compliance = normalize_product_compliance_fields($input);
 
     if ($name === '' || strlen($name) > 180 || strlen($brand) > 100
         || ($sku !== '' && (strlen($sku) > 100 || !preg_match('/^[A-Za-z0-9._-]+$/', $sku)))
@@ -1248,7 +1309,7 @@ function create_seller_product_from_url_import(PDO $pdo, int $vendorId, array $i
 
         $slugBase = strtolower(trim((string)preg_replace('/[^a-z0-9]+/i', '-', $name), '-'));
         $slug = ($slugBase !== '' ? $slugBase : 'product') . '-' . bin2hex(random_bytes(4));
-        $insert = $pdo->prepare("INSERT INTO products (vendor_id,master_catalog_id,name,slug,sku,category,description,price,mrp,stock,unit,image_url,brand,status) VALUES (?,NULL,?,?,?,?,?,?,?,?,?,?,?, 'pending')");
+        $insert = $pdo->prepare("INSERT INTO products (vendor_id,master_catalog_id,name,slug,sku,category,description,price,mrp,stock,unit,image_url,brand,hsn_code,expiry_date,manufacturing_date,batch_number,country_of_origin,status) VALUES (?,NULL,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?, 'pending')");
         $insert->execute([
             $vendorId,
             $name,
@@ -1262,6 +1323,11 @@ function create_seller_product_from_url_import(PDO $pdo, int $vendorId, array $i
             $unit,
             $imageUrl !== '' ? $imageUrl : null,
             $brand !== '' ? $brand : null,
+            $compliance['hsn_code'],
+            $compliance['expiry_date'],
+            $compliance['manufacturing_date'],
+            $compliance['batch_number'],
+            $compliance['country_of_origin'],
         ]);
         $productId = (int)$pdo->lastInsertId();
         $pdo->commit();
@@ -1512,8 +1578,12 @@ function manage_admin_product(PDO $pdo, array $user, string $action, array $inpu
         : ($mrpInput === '' ? null : filter_var($mrpInput, FILTER_VALIDATE_FLOAT));
     $stock = filter_var(trim((string)($input['stock'] ?? '')), FILTER_VALIDATE_INT);
     $unit = $catalogItem['unit'] ?? trim((string)($input['unit'] ?? ''));
-    $imageUrl = trim((string)($input['image'] ?? $input['image_url'] ?? ''));
-    if ($imageUrl === '' && $catalogItem) {
+    $compliance = normalize_product_compliance_fields($input);
+    $removeImage = !$isCreate && (string)($input['remove_image'] ?? '') === '1';
+    $imageUrl = $removeImage
+        ? product_image_hidden_marker()
+        : trim((string)($input['image'] ?? $input['image_url'] ?? ''));
+    if ($imageUrl === '' && !$removeImage && $catalogItem) {
         $imageUrl = (string)($catalogItem['image_url'] ?? '');
     }
     $status = strtolower(trim((string)($input['status'] ?? ($isCreate ? 'approved' : ''))));
@@ -1570,12 +1640,52 @@ function manage_admin_product(PDO $pdo, array $user, string $action, array $inpu
         if ($isCreate) {
             $slugBase = strtolower(trim((string)preg_replace('/[^a-z0-9]+/i', '-', $name), '-'));
             $slug = ($slugBase !== '' ? $slugBase : 'product') . '-' . bin2hex(random_bytes(4));
-            $stmt = $pdo->prepare('INSERT INTO products (vendor_id,master_catalog_id,name,slug,sku,brand,category,description,price,mrp,stock,unit,image_url,status) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)');
-            $stmt->execute([$productVendorId, $catalogId, $name, $slug, $sku !== '' ? $sku : null, $brand !== '' ? $brand : null, $category, $description, $price, $mrp, $stock, $unit, $imageUrl !== '' ? $imageUrl : null, $status]);
+            $stmt = $pdo->prepare('INSERT INTO products (vendor_id,master_catalog_id,name,slug,sku,brand,category,description,price,mrp,stock,unit,image_url,hsn_code,expiry_date,manufacturing_date,batch_number,country_of_origin,status) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)');
+            $stmt->execute([
+                $productVendorId,
+                $catalogId,
+                $name,
+                $slug,
+                $sku !== '' ? $sku : null,
+                $brand !== '' ? $brand : null,
+                $category,
+                $description,
+                $price,
+                $mrp,
+                $stock,
+                $unit,
+                $imageUrl !== '' ? $imageUrl : null,
+                $compliance['hsn_code'],
+                $compliance['expiry_date'],
+                $compliance['manufacturing_date'],
+                $compliance['batch_number'],
+                $compliance['country_of_origin'],
+                $status,
+            ]);
             $productId = (int)$pdo->lastInsertId();
         } else {
-            $stmt = $pdo->prepare('UPDATE products SET master_catalog_id=?,name=?,sku=?,brand=?,category=?,description=?,image_url=?,price=?,mrp=?,stock=?,unit=?,status=?,deleted_at=IF(?=\'deleted\',COALESCE(deleted_at,NOW()),NULL) WHERE id=?');
-            $stmt->execute([$catalogId, $name, $sku !== '' ? $sku : null, $brand !== '' ? $brand : null, $category, $description, $imageUrl !== '' ? $imageUrl : null, $price, $mrp, $stock, $unit, $status, $status, (int)$productId]);
+            $stmt = $pdo->prepare('UPDATE products SET master_catalog_id=?,name=?,sku=?,brand=?,category=?,description=?,image_url=?,price=?,mrp=?,stock=?,unit=?,hsn_code=?,expiry_date=?,manufacturing_date=?,batch_number=?,country_of_origin=?,status=?,deleted_at=IF(?=\'deleted\',COALESCE(deleted_at,NOW()),NULL) WHERE id=?');
+            $stmt->execute([
+                $catalogId,
+                $name,
+                $sku !== '' ? $sku : null,
+                $brand !== '' ? $brand : null,
+                $category,
+                $description,
+                $imageUrl !== '' ? $imageUrl : null,
+                $price,
+                $mrp,
+                $stock,
+                $unit,
+                $compliance['hsn_code'],
+                $compliance['expiry_date'],
+                $compliance['manufacturing_date'],
+                $compliance['batch_number'],
+                $compliance['country_of_origin'],
+                $status,
+                $status,
+                (int)$productId,
+            ]);
             if ($stmt->rowCount() === 0) {
                 $exists = $pdo->prepare('SELECT id FROM products WHERE id=?');
                 $exists->execute([(int)$productId]);
