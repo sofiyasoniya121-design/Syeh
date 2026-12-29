@@ -82,17 +82,9 @@ try {
             $params[] = $maxPrice;
         }
         if ($query !== '') {
-            $searchGroups = [];
-            $searchTerms = shop_search_terms($query);
-            if ($searchTerms === []) {
-                $searchTerms = [$query];
-            }
-            foreach ($searchTerms as $searchTerm) {
-                $term = '%' . $searchTerm . '%';
-                $searchGroups[] = '(p.name LIKE ? OR p.category LIKE ? OR v.shop_name LIKE ? OR p.name SOUNDS LIKE ? OR p.category SOUNDS LIKE ? OR v.shop_name SOUNDS LIKE ?)';
-                array_push($params, $term, $term, $term, $searchTerm, $searchTerm, $searchTerm);
-            }
-            $where[] = '(' . implode(' AND ', $searchGroups) . ')';
+            $searchCondition = shop_search_condition($query);
+            $where[] = $searchCondition['sql'];
+            array_push($params, ...$searchCondition['params']);
         }
         $whereSql = implode(' AND ', $where);
 
@@ -124,8 +116,8 @@ try {
     <div class="container">
         <?php if ($shopError): ?><p class="form-error" role="alert"><?= esc($shopError) ?></p><?php endif; ?>
         <?php if ($shopContentHtml !== ''): ?><div class="auth-content-blocks"><?= $shopContentHtml ?></div><?php endif; ?>
-        <form class="shop-toolbar" method="get" action="<?= esc(app_url('shop')) ?>">
-            <label><span>Search products</span><input name="q" list="shop-search-suggestions" maxlength="120" value="<?= esc($query) ?>" placeholder="Search products or sellers"></label>
+        <form class="shop-toolbar" method="get" action="<?= esc(app_url('shop')) ?>" data-shop-filter-form>
+            <label class="shop-search-field"><span>Search products</span><div class="shop-voice-controls"><input name="q" list="shop-search-suggestions" maxlength="120" value="<?= esc($query) ?>" placeholder="Search products or scan barcode"><select data-voice-language aria-label="Voice search language"><option value="en-IN">English</option><option value="hi-IN">हिन्दी</option></select><button type="button" data-voice-search>Use voice</button><button type="button" data-camera-barcode-search>Scan barcode/QR</button><button type="button" data-stop-barcode-scan hidden>Stop camera</button></div><video data-barcode-camera playsinline muted hidden></video><small data-voice-status aria-live="polite">Voice recognition may be processed by your browser provider.</small><small data-barcode-status aria-live="polite">Camera scanning is browser-based and starts only after permission.</small></label>
             <datalist id="shop-search-suggestions"><?php foreach (array_slice($searchSuggestions, 0, 200) as $suggestion): ?><option value="<?= esc((string)$suggestion) ?>"><?php endforeach; ?></datalist>
             <label><span>Category</span><select name="category"><option value="">All categories</option><?php foreach ($categories as $availableCategory): ?><option value="<?= esc($availableCategory) ?>" <?= $category === $availableCategory ? 'selected' : '' ?>><?= esc($availableCategory) ?></option><?php endforeach; ?></select></label>
             <label><span>Seller</span><select name="seller"><option value="">All sellers</option><?php foreach ($sellers as $availableSeller): ?><option value="<?= (int)$availableSeller['id'] ?>" <?= $sellerId === (int)$availableSeller['id'] ? 'selected' : '' ?>><?= esc($availableSeller['shop_name']) ?></option><?php endforeach; ?></select></label>
@@ -133,14 +125,20 @@ try {
             <label><span>Maximum price</span><input name="max_price" type="number" min="0" step="0.01" value="<?= esc($maxPriceInput) ?>"></label>
             <label><span>Sort by</span><select name="sort"><option value="newest" <?= $sort === 'newest' ? 'selected' : '' ?>>Newest</option><option value="popular" <?= $sort === 'popular' ? 'selected' : '' ?>>Most viewed</option><option value="rating" <?= $sort === 'rating' ? 'selected' : '' ?>>Top rated</option><option value="price_low" <?= $sort === 'price_low' ? 'selected' : '' ?>>Price: low to high</option><option value="price_high" <?= $sort === 'price_high' ? 'selected' : '' ?>>Price: high to low</option><option value="name" <?= $sort === 'name' ? 'selected' : '' ?>>Name</option><option value="discount" <?= $sort === 'discount' ? 'selected' : '' ?>>Biggest discount</option></select></label>
             <button class="button primary" type="submit">Apply filters</button>
-            <a href="<?= esc(app_url('shop')) ?>">Clear filters</a>
+            <a href="<?= esc(app_url('shop')) ?>" data-shop-loading-link>Clear filters</a>
         </form>
         <?php if ($filterError): ?><p class="form-error" role="alert"><?= esc($filterError) ?></p><?php endif; ?>
         <p><?= number_format($totalProducts) ?> products found<?php if (!$filterError && $totalProducts > 0): ?> · Page <?= $pageNumber ?> of <?= $totalPages ?><?php endif; ?></p>
+        <p class="sr-only" data-shop-loading-status role="status" aria-live="polite" hidden>Loading products…</p>
+        <div class="product-grid product-grid-skeleton" data-shop-skeleton aria-hidden="true" hidden>
+            <?php for ($skeletonIndex = 0; $skeletonIndex < 8; $skeletonIndex++): ?>
+                <article class="product-skeleton-card"><span class="product-skeleton-block product-skeleton-image"></span><span class="product-skeleton-block product-skeleton-title"></span><span class="product-skeleton-block product-skeleton-price"></span></article>
+            <?php endfor; ?>
+        </div>
         <?php if (!$shopError && !$filterError && !$products): ?>
-            <div class="empty-state"><h2>No matching products</h2><p><?= $category !== '' ? 'No products are currently listed in this category.' : 'Try another name or category.' ?></p></div>
+            <div class="empty-state" data-shop-empty><h2>No matching products</h2><p><?= $category !== '' ? 'No products are currently listed in this category.' : 'Try another name or category.' ?></p></div>
         <?php elseif ($products): ?>
-            <div class="product-grid">
+            <div class="product-grid" data-shop-results>
                 <?php foreach ($products as $product) require __DIR__ . '/../parts/product-card.php'; ?>
             </div>
             <?php if ($totalPages > 1): ?>
@@ -152,11 +150,11 @@ try {
                 $endPage = min($totalPages, $pageNumber + 2);
                 ?>
                 <nav class="pagination" aria-label="Product pages">
-                    <?php if ($pageNumber > 1): ?><a href="<?= esc($pageLink($pageNumber - 1)) ?>" aria-label="Previous page">Previous</a><?php endif; ?>
-                    <?php if ($startPage > 1): ?><a href="<?= esc($pageLink(1)) ?>">1</a><span aria-hidden="true">…</span><?php endif; ?>
-                    <?php for ($page = $startPage; $page <= $endPage; $page++): ?><a class="<?= $page === $pageNumber ? 'active' : '' ?>" href="<?= esc($pageLink($page)) ?>" aria-current="<?= $page === $pageNumber ? 'page' : 'false' ?>"><?= $page ?></a><?php endfor; ?>
-                    <?php if ($endPage < $totalPages): ?><span aria-hidden="true">…</span><a href="<?= esc($pageLink($totalPages)) ?>"><?= $totalPages ?></a><?php endif; ?>
-                    <?php if ($pageNumber < $totalPages): ?><a href="<?= esc($pageLink($pageNumber + 1)) ?>" aria-label="Next page">Next</a><?php endif; ?>
+                    <?php if ($pageNumber > 1): ?><a href="<?= esc($pageLink($pageNumber - 1)) ?>" aria-label="Previous page" data-shop-loading-link>Previous</a><?php endif; ?>
+                    <?php if ($startPage > 1): ?><a href="<?= esc($pageLink(1)) ?>" data-shop-loading-link>1</a><span aria-hidden="true">…</span><?php endif; ?>
+                    <?php for ($page = $startPage; $page <= $endPage; $page++): ?><a class="<?= $page === $pageNumber ? 'active' : '' ?>" href="<?= esc($pageLink($page)) ?>" aria-current="<?= $page === $pageNumber ? 'page' : 'false' ?>" data-shop-loading-link><?= $page ?></a><?php endfor; ?>
+                    <?php if ($endPage < $totalPages): ?><span aria-hidden="true">…</span><a href="<?= esc($pageLink($totalPages)) ?>" data-shop-loading-link><?= $totalPages ?></a><?php endif; ?>
+                    <?php if ($pageNumber < $totalPages): ?><a href="<?= esc($pageLink($pageNumber + 1)) ?>" aria-label="Next page" data-shop-loading-link>Next</a><?php endif; ?>
                 </nav>
             <?php endif; ?>
         <?php endif; ?>

@@ -14,6 +14,23 @@ if (categoryDisclosure instanceof HTMLDetailsElement) {
   mobileCategories.addEventListener('change', syncCategoryDisclosure);
 }
 
+const shopSkeleton = document.querySelector('[data-shop-skeleton]');
+const shopLoadingStatus = document.querySelector('[data-shop-loading-status]');
+const showShopLoading = () => {
+  if (!(shopSkeleton instanceof HTMLElement)) return;
+  shopSkeleton.hidden = false;
+  if (shopLoadingStatus instanceof HTMLElement) shopLoadingStatus.hidden = false;
+  document.querySelector('[data-shop-results]')?.setAttribute('hidden', '');
+  document.querySelector('[data-shop-empty]')?.setAttribute('hidden', '');
+};
+document.querySelector('[data-shop-filter-form]')?.addEventListener('submit', showShopLoading);
+document.querySelectorAll('[data-shop-loading-link]').forEach((link) => {
+  link.addEventListener('click', (event) => {
+    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    showShopLoading();
+  });
+});
+
 document.querySelectorAll('.panel-sidebar-drawer').forEach((drawer) => {
   const compactPanel = window.matchMedia('(max-width: 900px)');
   drawer.open = !compactPanel.matches;
@@ -162,13 +179,195 @@ document.querySelectorAll('form').forEach((form) => {
   });
 });
 
+const successMessages = Array.from(document.querySelectorAll('.form-success'));
+if (successMessages.length > 0) {
+  const toastRegion = document.createElement('div');
+  toastRegion.className = 'toast-region';
+  toastRegion.setAttribute('role', 'region');
+  toastRegion.setAttribute('aria-label', 'Notifications');
+  document.body.append(toastRegion);
+
+  successMessages.forEach((message) => {
+    message.setAttribute('role', 'status');
+    message.classList.add('toast-notification');
+    const dismiss = document.createElement('button');
+    dismiss.type = 'button';
+    dismiss.className = 'toast-dismiss';
+    dismiss.textContent = 'Dismiss';
+    dismiss.setAttribute('aria-label', 'Dismiss notification');
+    dismiss.addEventListener('click', () => message.remove());
+    message.append(dismiss);
+    toastRegion.append(message);
+  });
+}
+
+let activeBarcodeScanStop = null;
+
 document.addEventListener('click', (event) => {
   if (!(event.target instanceof Element)) return;
+  const cannedReplyButton = event.target.closest('[data-canned-reply]');
+  if (cannedReplyButton instanceof HTMLButtonElement) {
+    const replyForm = cannedReplyButton.closest('form');
+    const replyField = replyForm instanceof HTMLFormElement
+      ? replyForm.querySelector('textarea[name="message"]')
+      : null;
+    if (replyField instanceof HTMLTextAreaElement) {
+      replyField.value = cannedReplyButton.dataset.cannedReply || '';
+      replyField.dispatchEvent(new Event('input', { bubbles: true }));
+      replyField.focus();
+    }
+    return;
+  }
+  const voiceSearchButton = event.target.closest('[data-voice-search]');
+  if (voiceSearchButton instanceof HTMLButtonElement) {
+    const voiceForm = voiceSearchButton.closest('form');
+    const searchInput = voiceForm instanceof HTMLFormElement
+      ? voiceForm.querySelector('input[name="q"]')
+      : null;
+    const languageInput = voiceForm instanceof HTMLFormElement
+      ? voiceForm.querySelector('[data-voice-language]')
+      : null;
+    const status = voiceForm?.querySelector('[data-voice-status]');
+    if (!(searchInput instanceof HTMLInputElement) || !(status instanceof HTMLElement)) return;
+
+    const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (typeof Recognition !== 'function') {
+      status.textContent = 'Voice search is not supported in this browser. You can type or scan a barcode instead.';
+      return;
+    }
+
+    const recognition = new Recognition();
+    recognition.lang = languageInput instanceof HTMLSelectElement ? languageInput.value : 'en-IN';
+    recognition.interimResults = false;
+    recognition.maxAlternatives = 1;
+    voiceSearchButton.disabled = true;
+    status.textContent = 'Listening…';
+    recognition.onresult = (resultEvent) => {
+      const transcript = resultEvent.results?.[0]?.[0]?.transcript;
+      if (typeof transcript === 'string' && transcript.trim() !== '') {
+        searchInput.value = transcript.trim().slice(0, 120);
+        status.textContent = 'Search text added. Review it, then apply filters.';
+      } else {
+        status.textContent = 'No speech was recognized. Try again or type your search.';
+      }
+    };
+    recognition.onerror = (errorEvent) => {
+      status.textContent = errorEvent.error === 'not-allowed'
+        ? 'Microphone access was denied. You can type or scan a barcode instead.'
+        : 'Voice search could not start. Try again or type your search.';
+    };
+    recognition.onend = () => {
+      voiceSearchButton.disabled = false;
+    };
+    try {
+      recognition.start();
+    } catch {
+      voiceSearchButton.disabled = false;
+      status.textContent = 'Voice search could not start. Try again or type your search.';
+    }
+    return;
+  }
+  const stopBarcodeButton = event.target.closest('[data-stop-barcode-scan]');
+  if (stopBarcodeButton instanceof HTMLButtonElement && activeBarcodeScanStop) {
+    activeBarcodeScanStop('Camera scan stopped.');
+    return;
+  }
+  const cameraSearchButton = event.target.closest('[data-camera-barcode-search]');
+  if (cameraSearchButton instanceof HTMLButtonElement) {
+    const cameraForm = cameraSearchButton.closest('form');
+    const searchInput = cameraForm instanceof HTMLFormElement
+      ? cameraForm.querySelector('input[name="q"]')
+      : null;
+    const video = cameraForm?.querySelector('[data-barcode-camera]');
+    const status = cameraForm?.querySelector('[data-barcode-status]');
+    const stopButton = cameraForm?.querySelector('[data-stop-barcode-scan]');
+    if (!(searchInput instanceof HTMLInputElement)
+      || !(video instanceof HTMLVideoElement)
+      || !(status instanceof HTMLElement)
+      || !(stopButton instanceof HTMLButtonElement)) return;
+
+    const startScan = async () => {
+      if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia || typeof window.BarcodeDetector !== 'function') {
+        status.textContent = 'Camera barcode scanning is unavailable in this browser or connection. You can type or use a keyboard scanner.';
+        return;
+      }
+
+      cameraSearchButton.disabled = true;
+      status.textContent = 'Requesting camera permission…';
+      let stream = null;
+      let stopped = false;
+      let frameId = 0;
+      const cleanup = (message) => {
+        if (stopped) return;
+        stopped = true;
+        cancelAnimationFrame(frameId);
+        if (stream) stream.getTracks().forEach((track) => track.stop());
+        video.srcObject = null;
+        video.hidden = true;
+        cameraSearchButton.disabled = false;
+        stopButton.hidden = true;
+        activeBarcodeScanStop = null;
+        if (message) status.textContent = message;
+      };
+
+      activeBarcodeScanStop = cleanup;
+      stopButton.hidden = false;
+      try {
+        const formats = await window.BarcodeDetector.getSupportedFormats();
+        const supportedFormats = ['qr_code', 'ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128']
+          .filter((format) => formats.includes(format));
+        if (supportedFormats.length === 0) {
+          cleanup('This browser does not support a compatible barcode format.');
+          return;
+        }
+        const detector = new window.BarcodeDetector({ formats: supportedFormats });
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: 'environment' } },
+          audio: false
+        });
+        video.srcObject = stream;
+        video.hidden = false;
+        await video.play();
+        status.textContent = 'Point the camera at a barcode or QR code.';
+
+        const scanFrame = async () => {
+          if (stopped) return;
+          if (video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) {
+            try {
+              const results = await detector.detect(video);
+              const scannedValue = results[0]?.rawValue;
+              if (typeof scannedValue === 'string' && scannedValue.trim() !== '') {
+                searchInput.value = scannedValue.trim().slice(0, 120);
+                cleanup('Scan added to search. Review it, then apply filters.');
+                return;
+              }
+            } catch {
+              cleanup('The camera scan failed. You can type or use a keyboard scanner.');
+              return;
+            }
+          }
+          frameId = requestAnimationFrame(() => { void scanFrame(); });
+        };
+        frameId = requestAnimationFrame(() => { void scanFrame(); });
+      } catch {
+        cleanup('Camera access or barcode detection failed. You can type or use a keyboard scanner.');
+      }
+    };
+
+    void startScan();
+    return;
+  }
   const galleryButton = event.target.closest('[data-product-image]');
   if (galleryButton) {
     const mainImage = document.querySelector('#product-main-image');
     if (mainImage instanceof HTMLImageElement) {
       mainImage.src = galleryButton.dataset.productImage || '';
+      const imageSrcset = galleryButton.dataset.productSrcset || '';
+      if (imageSrcset) {
+        mainImage.srcset = imageSrcset;
+      } else {
+        mainImage.removeAttribute('srcset');
+      }
     }
     document.querySelectorAll('.product-gallery-thumbnail').forEach((thumbnail) => thumbnail.classList.remove('active'));
     galleryButton.classList.add('active');

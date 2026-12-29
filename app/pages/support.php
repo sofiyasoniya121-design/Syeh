@@ -1,4 +1,6 @@
 <?php
+require_once dirname(__DIR__) . '/support-ticket-operations.php';
+
 $supportStaff = support_ticket_staff_can_manage($user ?? []);
 if ($supportStaff) {
     require_role(admin_panel_roles(), 'admin-login');
@@ -27,6 +29,10 @@ $supportSuccess = (string)($_SESSION['support_success'] ?? '');
 unset($_SESSION['support_success']);
 $selectedTicketId = filter_var($_GET['ticket_id'] ?? null, FILTER_VALIDATE_INT);
 $selectedTicketId = $selectedTicketId !== false && $selectedTicketId !== null && $selectedTicketId > 0 ? $selectedTicketId : null;
+$ticketFilter = (string)($_GET['status'] ?? 'open');
+if (!$supportStaff || (!isset($supportStatuses[$ticketFilter]) && $ticketFilter !== 'all')) {
+    $ticketFilter = $supportStaff ? 'open' : 'all';
+}
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     require_csrf();
@@ -53,9 +59,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
 
             $pdo->beginTransaction();
+            $orderId = support_ticket_resolve_order_link($pdo, $_POST['order_id'] ?? '', (string)($user['role'] ?? ''), (int)$user['id']);
             $ticketNumber = 'AE-' . date('ymd') . '-' . strtoupper(bin2hex(random_bytes(3)));
-            $ticketInsert = $pdo->prepare('INSERT INTO support_tickets (ticket_number,user_id,subject,category) VALUES (?,?,?,?)');
-            $ticketInsert->execute([$ticketNumber, (int)$user['id'], $subject, $category]);
+            $ticketInsert = $pdo->prepare('INSERT INTO support_tickets (ticket_number,user_id,order_id,subject,category,first_response_due_at) VALUES (?,?,?,?,?,DATE_ADD(NOW(), INTERVAL 24 HOUR))');
+            $ticketInsert->execute([$ticketNumber, (int)$user['id'], $orderId, $subject, $category]);
             $ticketId = (int)$pdo->lastInsertId();
             $messageInsert = $pdo->prepare('INSERT INTO support_ticket_messages (ticket_id,author_user_id,author_name,author_type,message) VALUES (?,?,?,?,?)');
             $messageInsert->execute([$ticketId, (int)$user['id'], (string)$user['name'], (string)$user['role'], $message]);
@@ -119,6 +126,42 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             exit;
         }
 
+        if ($action === 'assign_support_ticket' && $supportStaff) {
+            $assignedStaffId = trim((string)($_POST['assigned_staff_user_id'] ?? ''));
+            if ($assignedStaffId === '') {
+                $assignedStaffId = null;
+            } else {
+                $assignedStaffId = filter_var($assignedStaffId, FILTER_VALIDATE_INT);
+                if ($assignedStaffId === false || $assignedStaffId < 1) {
+                    throw new InvalidArgumentException('Choose an active support staff member or leave the ticket unassigned.');
+                }
+            }
+
+            $pdo->beginTransaction();
+            $ticketLock = $pdo->prepare('SELECT id FROM support_tickets WHERE id=? FOR UPDATE');
+            $ticketLock->execute([$ticketId]);
+            if (!$ticketLock->fetchColumn()) {
+                throw new RuntimeException('Support ticket was not found.');
+            }
+            if ($assignedStaffId !== null) {
+                $staffCheck = $pdo->prepare("SELECT id FROM users WHERE id=? AND role IN ('admin','super_admin','manager') AND status='active' FOR UPDATE");
+                $staffCheck->execute([$assignedStaffId]);
+                if (!$staffCheck->fetchColumn()) {
+                    throw new InvalidArgumentException('Choose an active support staff member or leave the ticket unassigned.');
+                }
+            }
+            $assignmentUpdate = $pdo->prepare('UPDATE support_tickets SET assigned_staff_user_id=? WHERE id=?');
+            $assignmentUpdate->execute([$assignedStaffId, $ticketId]);
+            $pdo->commit();
+            audit_log('support_ticket_assigned', [
+                'ticket_id' => $ticketId,
+                'assigned_staff_user_id' => $assignedStaffId,
+            ]);
+            $_SESSION['support_success'] = $assignedStaffId === null ? 'Ticket unassigned.' : 'Ticket assigned.';
+            header('Location: ' . app_url('support', ['ticket_id' => $ticketId, 'status' => $ticketFilter]));
+            exit;
+        }
+
         throw new InvalidArgumentException('This support action is not available.');
     } catch (PDOException $e) {
         if ($pdo->inTransaction()) {
@@ -143,14 +186,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
-$ticketFilter = (string)($_GET['status'] ?? 'open');
-if (!$supportStaff || (!isset($supportStatuses[$ticketFilter]) && $ticketFilter !== 'all')) {
-    $ticketFilter = $supportStaff ? 'open' : 'all';
-}
-
 try {
     if ($supportStaff) {
-        $ticketsSql = 'SELECT t.id,t.ticket_number,t.user_id,t.subject,t.category,t.status,t.created_at,t.updated_at,u.name AS requester_name,u.email AS requester_email FROM support_tickets t INNER JOIN users u ON u.id=t.user_id';
+        $supportStaffSelect = ',t.order_id,o.order_number,t.assigned_staff_user_id,t.first_response_due_at,assigned_staff.name AS assigned_staff_name,assigned_staff.status AS assigned_staff_status,(SELECT MIN(sm.created_at) FROM support_ticket_messages sm WHERE sm.ticket_id=t.id AND sm.author_type=\'support\') AS first_support_reply_at';
+        $supportStaffJoin = ' LEFT JOIN users assigned_staff ON assigned_staff.id=t.assigned_staff_user_id';
+        $ticketsSql = 'SELECT t.id,t.ticket_number,t.user_id,t.subject,t.category,t.status,t.created_at,t.updated_at,u.name AS requester_name,u.email AS requester_email' . $supportStaffSelect . ' FROM support_tickets t INNER JOIN users u ON u.id=t.user_id LEFT JOIN orders o ON o.id=t.order_id' . $supportStaffJoin;
+        $staffQuery = $pdo->query("SELECT id,name,email,role FROM users WHERE role IN ('admin','super_admin','manager') AND status='active' ORDER BY name,id");
+        $supportStaffOptions = $staffQuery->fetchAll(PDO::FETCH_ASSOC);
         if ($ticketFilter !== 'all') {
             $ticketsStmt = $pdo->prepare($ticketsSql . ' WHERE t.status=? ORDER BY t.updated_at DESC LIMIT 100');
             $ticketsStmt->execute([$ticketFilter]);
@@ -158,7 +200,13 @@ try {
             $ticketsStmt = $pdo->query($ticketsSql . ' ORDER BY FIELD(t.status,\'open\',\'waiting_customer\',\'resolved\',\'closed\'),t.updated_at DESC LIMIT 100');
         }
     } else {
-        $ticketsStmt = $pdo->prepare('SELECT id,ticket_number,user_id,subject,category,status,created_at,updated_at FROM support_tickets WHERE user_id=? ORDER BY updated_at DESC LIMIT 100');
+        $supportOrderOptions = [];
+        if (($user['role'] ?? '') === 'customer') {
+            $orderOptionsStmt = $pdo->prepare('SELECT id,order_number,created_at FROM orders WHERE user_id=? ORDER BY created_at DESC LIMIT 50');
+            $orderOptionsStmt->execute([(int)$user['id']]);
+            $supportOrderOptions = $orderOptionsStmt->fetchAll(PDO::FETCH_ASSOC);
+        }
+        $ticketsStmt = $pdo->prepare('SELECT t.id,t.ticket_number,t.user_id,t.subject,t.category,t.status,t.created_at,t.updated_at,o.order_number FROM support_tickets t LEFT JOIN orders o ON o.id=t.order_id WHERE t.user_id=? ORDER BY t.updated_at DESC LIMIT 100');
         $ticketsStmt->execute([(int)$user['id']]);
     }
     $supportTickets = $ticketsStmt->fetchAll(PDO::FETCH_ASSOC);
@@ -166,7 +214,9 @@ try {
     $selectedTicket = null;
     $ticketMessages = [];
     if ($selectedTicketId !== null) {
-        $ticketSql = 'SELECT t.id,t.ticket_number,t.user_id,t.subject,t.category,t.status,t.created_at,t.updated_at,u.name AS requester_name,u.email AS requester_email FROM support_tickets t INNER JOIN users u ON u.id=t.user_id WHERE t.id=?';
+        $supportStaffSelect = $supportStaff ? ',t.order_id,o.order_number,t.assigned_staff_user_id,t.first_response_due_at,assigned_staff.name AS assigned_staff_name,assigned_staff.status AS assigned_staff_status,(SELECT MIN(sm.created_at) FROM support_ticket_messages sm WHERE sm.ticket_id=t.id AND sm.author_type=\'support\') AS first_support_reply_at' : ',t.order_id,o.order_number';
+        $supportStaffJoin = $supportStaff ? ' LEFT JOIN users assigned_staff ON assigned_staff.id=t.assigned_staff_user_id' : '';
+        $ticketSql = 'SELECT t.id,t.ticket_number,t.user_id,t.subject,t.category,t.status,t.created_at,t.updated_at,u.name AS requester_name,u.email AS requester_email' . $supportStaffSelect . ' FROM support_tickets t INNER JOIN users u ON u.id=t.user_id LEFT JOIN orders o ON o.id=t.order_id' . $supportStaffJoin . ' WHERE t.id=?';
         $ticketStmt = $pdo->prepare($ticketSql . ($supportStaff ? '' : ' AND t.user_id=?'));
         $ticketStmt->execute($supportStaff ? [$selectedTicketId] : [$selectedTicketId, (int)$user['id']]);
         $selectedTicket = $ticketStmt->fetch(PDO::FETCH_ASSOC) ?: null;
@@ -209,6 +259,9 @@ try {
                         <?= csrf_field() ?><input type="hidden" name="action" value="create_support_ticket">
                         <label class="full"><span>Subject</span><input name="subject" maxlength="180" required></label>
                         <label class="full"><span>Topic</span><select name="category" required><?php foreach ($supportCategories as $value => $label): ?><option value="<?= esc($value) ?>"><?= esc($label) ?></option><?php endforeach; ?></select></label>
+                        <?php if (($user['role'] ?? '') === 'customer'): ?>
+                            <label class="full"><span>Related order (optional)</span><select name="order_id"><option value="">No specific order</option><?php foreach ($supportOrderOptions as $orderOption): ?><option value="<?= (int)$orderOption['id'] ?>"><?= esc($orderOption['order_number']) ?> · <?= esc(date('d M Y', strtotime((string)$orderOption['created_at']))) ?></option><?php endforeach; ?></select></label>
+                        <?php endif; ?>
                         <label class="full"><span>Message</span><textarea name="message" rows="5" maxlength="5000" required></textarea></label>
                         <button class="button primary" type="submit">Submit request</button>
                     </form>
@@ -220,7 +273,13 @@ try {
                             <article class="support-ticket-row">
                                 <div><strong><a href="<?= esc(app_url('support', ['ticket_id' => (int)$ticket['id'], 'status' => $ticketFilter])) ?>"><?= esc($ticket['ticket_number']) ?> · <?= esc($ticket['subject']) ?></a></strong>
                                     <small><?= esc($supportCategories[$ticket['category']] ?? 'Other') ?> · <?= esc($supportStatuses[$ticket['status']] ?? 'Open') ?> · Updated <?= esc(date('d M Y H:i', strtotime((string)$ticket['updated_at']))) ?></small>
-                                    <?php if ($supportStaff): ?><small><?= esc($ticket['requester_name']) ?> · <?= esc($ticket['requester_email'] ?? '') ?></small><?php endif; ?>
+                                    <?php if ($supportStaff): ?>
+                                        <small><?= esc($ticket['requester_name']) ?> · <?= esc($ticket['requester_email'] ?? '') ?></small>
+                                        <?php if (!empty($ticket['order_number'])): ?><small>Related order: <?= esc($ticket['order_number']) ?></small><?php endif; ?>
+                                        <small>Assigned: <?= esc($ticket['assigned_staff_name'] ?? 'Unassigned') ?> · First response: <?= esc(ucfirst(support_ticket_first_response_sla_state($ticket['first_response_due_at'] ?? null, $ticket['first_support_reply_at'] ?? null))) ?></small>
+                                    <?php elseif (!empty($ticket['order_number'])): ?>
+                                        <small>Related order: <?= esc($ticket['order_number']) ?></small>
+                                    <?php endif; ?>
                                 </div>
                             </article>
                         <?php endforeach; ?>
@@ -233,12 +292,19 @@ try {
                 <div class="panel-card">
                     <div class="panel-card-head"><div><h2><?= esc($selectedTicket['subject']) ?></h2><small><?= esc($selectedTicket['ticket_number']) ?> · <?= esc($supportCategories[$selectedTicket['category']] ?? 'Other') ?></small></div><span class="status <?= in_array($selectedTicket['status'], ['resolved', 'closed'], true) ? 'live' : 'pending' ?>"><?= esc($supportStatuses[$selectedTicket['status']] ?? 'Open') ?></span></div>
                     <?php if ($supportStaff): ?><p>Requester: <?= esc($selectedTicket['requester_name']) ?> · <?= esc($selectedTicket['requester_email'] ?? '') ?></p>
+                        <p>Assigned to: <?= esc($selectedTicket['assigned_staff_name'] ?? 'Unassigned') ?><?= ($selectedTicket['assigned_staff_status'] ?? 'active') !== 'active' ? ' (inactive)' : '' ?> · First response SLA: <?= esc(ucfirst(support_ticket_first_response_sla_state($selectedTicket['first_response_due_at'] ?? null, $selectedTicket['first_support_reply_at'] ?? null))) ?><?= ($selectedTicket['first_response_due_at'] ?? '') !== '' ? ' · due ' . esc(date('d M Y H:i', strtotime((string)$selectedTicket['first_response_due_at']))) : '' ?></p>
                         <form method="post" action="<?= esc(app_url('support', ['ticket_id' => $selectedTicketId, 'status' => $ticketFilter])) ?>" class="form-grid">
                             <?= csrf_field() ?><input type="hidden" name="action" value="update_support_ticket"><input type="hidden" name="ticket_id" value="<?= (int)$selectedTicketId ?>">
                             <label><span>Ticket status</span><select name="status"><?php foreach ($supportStatuses as $value => $label): ?><option value="<?= esc($value) ?>" <?= $selectedTicket['status'] === $value ? 'selected' : '' ?>><?= esc($label) ?></option><?php endforeach; ?></select></label>
                             <button type="submit">Update status</button>
                         </form>
+                        <form method="post" action="<?= esc(app_url('support', ['ticket_id' => $selectedTicketId, 'status' => $ticketFilter])) ?>" class="form-grid">
+                            <?= csrf_field() ?><input type="hidden" name="action" value="assign_support_ticket"><input type="hidden" name="ticket_id" value="<?= (int)$selectedTicketId ?>">
+                            <label><span>Assign to support staff</span><select name="assigned_staff_user_id"><option value="">Unassigned</option><?php if (!empty($selectedTicket['assigned_staff_user_id']) && ($selectedTicket['assigned_staff_status'] ?? 'active') !== 'active'): ?><option value="" selected disabled>Current assignee <?= esc($selectedTicket['assigned_staff_name'] ?? '') ?> is inactive</option><?php endif; ?><?php foreach ($supportStaffOptions as $staffOption): ?><option value="<?= (int)$staffOption['id'] ?>" <?= (int)($selectedTicket['assigned_staff_user_id'] ?? 0) === (int)$staffOption['id'] ? 'selected' : '' ?>><?= esc($staffOption['name']) ?> · <?= esc(ucfirst((string)$staffOption['role'])) ?></option><?php endforeach; ?></select></label>
+                            <button type="submit">Save assignment</button>
+                        </form>
                     <?php endif; ?>
+                    <?php if (!empty($selectedTicket['order_number'])): ?><p>Related order: <?= esc($selectedTicket['order_number']) ?></p><?php endif; ?>
                     <div class="support-messages">
                         <?php foreach ($ticketMessages as $ticketMessage): ?>
                             <article class="support-message"><div><strong><?= esc($ticketMessage['author_name']) ?></strong><small><?= esc(date('d M Y H:i', strtotime((string)$ticketMessage['created_at']))) ?></small></div><p><?= nl2br(esc($ticketMessage['message'])) ?></p></article>
@@ -247,6 +313,15 @@ try {
                     <?php if ($selectedTicket['status'] !== 'closed'): ?>
                         <form method="post" action="<?= esc(app_url('support', ['ticket_id' => $selectedTicketId, 'status' => $ticketFilter])) ?>" class="form-grid">
                             <?= csrf_field() ?><input type="hidden" name="action" value="reply_support_ticket"><input type="hidden" name="ticket_id" value="<?= (int)$selectedTicketId ?>">
+                            <?php if ($supportStaff): ?>
+                                <div class="support-canned-replies full" aria-label="Canned support replies">
+                                    <span>Quick replies · choose a draft to edit before sending</span>
+                                    <button type="button" data-canned-reply="Hello, we are reviewing your request and will update this ticket shortly. Please do not share passwords, OTPs, or full payment-card details.">English · reviewing</button>
+                                    <button type="button" data-canned-reply="नमस्ते, आपकी शिकायत की समीक्षा की जा रही है। हम जल्द ही इस टिकट पर अपडेट देंगे। कृपया पासवर्ड, OTP या पूरा कार्ड विवरण साझा न करें।">हिंदी · समीक्षा जारी</button>
+                                    <button type="button" data-canned-reply="Please share your order number and a short description of the issue here so we can investigate. Do not share passwords, OTPs, or full payment-card details.">English · need order details</button>
+                                    <button type="button" data-canned-reply="कृपया अपना ऑर्डर नंबर और समस्या का संक्षिप्त विवरण यहाँ साझा करें, ताकि हम जाँच कर सकें। पासवर्ड, OTP या पूरा कार्ड विवरण साझा न करें।">हिंदी · ऑर्डर विवरण</button>
+                                </div>
+                            <?php endif; ?>
                             <label class="full"><span><?= $supportStaff ? 'Reply to customer' : 'Your reply' ?></span><textarea name="message" rows="4" maxlength="5000" required></textarea></label>
                             <button class="button primary" type="submit">Send reply</button>
                         </form>

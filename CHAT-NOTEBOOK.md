@@ -6,7 +6,7 @@
 **Repository:** `sofiyasoniya121-design/syeh`
 **GitHub account:** `sofiyasoniya121-design`
 **Git branch:** `main`
-**Current pushed commit:** `3f7a6fd`
+**Current pushed commit:** `c6be2a0`
 **Working rule:** implementation work is phased; database changes and deployment require separate verification and explicit approval.
 
 ## Status Legend
@@ -17,6 +17,7 @@
 - `[LOCAL-ONLY]` Code exists locally and may not be committed/deployed.
 - `[MIGRATION-PENDING]` Code/migration exists, but production database rollout is not confirmed.
 - `[BLOCKED]` Requires credentials, current production data, provider setup or user decision.
+- `[USER-DIRECTED]` Explicit user instruction for the current deployment attempt.
 - `[PLANNED]` Approved roadmap item, not yet implemented.
 
 ---
@@ -94,17 +95,20 @@
 
 ## Remaining
 
-- [PLANNED] Product variants/size/pack variants.
-- [PLANNED] Barcode/QR scanner search.
-- [PLANNED] Nutrition facts and rich product attributes.
-- [PLANNED] Product SEO metadata.
-- [PLANNED] Product structured data and breadcrumb structured data.
-- [PLANNED] Product image srcset/WebP optimization and CDN.
-- [PLANNED] FEFO-based expiry inventory rules.
-- [PLANNED] SKU assortment/ranking and slow-SKU removal.
+- [LOCAL-ONLY] Seller-defined pack-size variants with separate listing, price, stock and approval; storefront options are limited to approved variants from the same seller. Migration `033` is pending.
+- [LOCAL-ONLY] Exact product search for 6–14 digit USB/Bluetooth scanner input plus browser-native camera barcode/QR scanning with explicit permission.
+- [PLANNED] Rich product attributes beyond the seller-entered nutrition facts below.
+- [LOCAL-ONLY] Product-specific SEO metadata, Product schema and breadcrumb schema.
+- [LOCAL-ONLY] Optional seller-entered nutrition facts with per-100 g/ml or per-serving basis; migration `031` is pending.
+- [DONE] Seller image uploads are converted to WebP and resized to at most 1200 px.
+- [LOCAL-ONLY] Uploaded product photos generate smaller WebP variants and responsive `srcset` candidates for product cards, product detail, wishlist and cart; CDN delivery remains planned.
+- [LOCAL-ONLY] Expired products are blocked from cart and checkout; FEFO allocation across inventory lots remains planned.
+- [LOCAL-ONLY] Slow-stock review suggestions for approved stocked products with no paid, delivered sales in 90 days; nothing is removed automatically.
+- [PLANNED] SKU assortment ranking and automated slow-SKU removal.
 - [PLANNED] Demand-driven replenishment.
-- [PLANNED] Inventory transfer and cycle count.
-- [PLANNED] Real-time inventory locking with Redis if architecture requires it.
+- [LOCAL-ONLY] Seller inventory cycle counts update stock under a row lock and retain previous/count values, actor and reason; migration `034` is pending.
+- [PLANNED] Inventory transfer between sellers, stores or warehouses.
+- [DONE] Checkout rechecks stock inside database row locks; Redis is not currently required.
 
 ---
 
@@ -120,9 +124,11 @@
 - [PUSHED] Mobile-responsive layout.
 - [PUSHED] Mobile category disclosure.
 - [PUSHED] Wishlist.
+- [LOCAL-ONLY] Share saved product names and HTTPS links through WhatsApp.
 - [PUSHED] Multiple delivery addresses.
 - [PUSHED] Cart quantity controls and stock validation.
 - [PUSHED] Persistent cart code.
+- [LOCAL-ONLY] Same-category, in-stock cart alternatives for unavailable items; customer confirmation required to add.
 - [PUSHED] Coupon support.
 - [PUSHED] COD checkout.
 - [PUSHED] Cashfree sandbox integration.
@@ -139,13 +145,12 @@
 - [MIGRATION-PENDING] Persistent cart migration `015-customer-cart-persistence.sql`.
 - [MIGRATION-PENDING] Gift/delivery-date migration `021-order-delivery-preferences.sql`.
 - [PLANNED] Hindi and regional language switch.
-- [PLANNED] Voice search.
+- [LOCAL-ONLY] Browser speech-to-text search in English or Hindi; requires a supported browser and explicit microphone permission.
 - [PLANNED] Image/barcode search.
 - [PLANNED] Trending and personalised product feed.
-- [PLANNED] Smart cart substitution suggestions.
-- [PLANNED] Wishlist share to WhatsApp.
-- [PLANNED] Skeleton loaders and toast notifications.
-- [PLANNED] Offline PWA shell and cache validation.
+- [LOCAL-ONLY] Accessible, dismissible toasts for success feedback.
+- [LOCAL-ONLY] Shop filter, clear-filter and pagination navigation show accessible skeleton placeholders, respecting reduced-motion settings.
+- [LOCAL-ONLY] Generic offline navigation shell; private and account pages are never cached.
 - [PLANNED] UPI/cards/netbanking live payment verification.
 
 ---
@@ -166,7 +171,7 @@
 - [PUSHED] GST-style invoice fields and CGST/SGST/IGST split.
 - [PUSHED] SKU/HSN display on invoice items.
 - [PUSHED] Seller GSTIN display for seller invoice.
-- [PUSHED] Live Shiprocket tracking code and migration.
+- [LOCAL-ONLY] Shiprocket webhook receiver and customer carrier scans; migration `013` and webhook configuration are not deployed.
 - [PUSHED] Order-status email notifications.
 - [PUSHED] Cashfree reconciliation code.
 
@@ -176,11 +181,12 @@
 - [MIGRATION-PENDING] Shiprocket migration `013-shiprocket-live-tracking.sql`.
 - [BLOCKED] Live Cashfree verification and webhooks.
 - [PLANNED] GST e-invoice/e-way bill integration where required.
-- [PLANNED] Buyer GSTIN field and tax invoice details.
+- [LOCAL-ONLY] Optional buyer GSTIN, business name and registered address are snapshotted into orders and shown on invoices; format only is checked, not government-verified. Migration `035` is pending.
 - [PLANNED] Seller-wise invoice aggregation for split sellers.
 - [PLANNED] PIN-code serviceability.
 - [PLANNED] Shipping fee by zone/distance.
-- [PLANNED] Dispatch label and packing slip.
+- [LOCAL-ONLY] Printable seller-scoped packing slips include only that store's order items and delivery details; they are not carrier-issued labels.
+- [PLANNED] Carrier-issued dispatch label integration.
 - [PLANNED] Courier selection and fallback.
 - [PLANNED] Live rider tracking map and dynamic ETA.
 - [PLANNED] Delivery ePOD photo/signature/OTP.
@@ -217,6 +223,8 @@
   - Customers & Marketing
   - Staff & Settings
 - [PUSHED] Role/capability checks for nested Admin leaves.
+- [PUSHED] Nested navigation covers all currently available Admin tabs.
+- [LOCAL-CODE] Support tickets can optionally link to the requester's own order; the order number appears in customer and staff views. Migration `032` is not executed.
 
 ## Pending
 
@@ -225,7 +233,6 @@
 - [MIGRATION-PENDING] Customer notification migration `020-customer-notification-preferences.sql`.
 - [MIGRATION-PENDING] Public page seed migrations `022`-`025`.
 - [MIGRATION-PENDING] CMS public-page expansion migration `029-cms-public-page-expansion.sql`.
-- [PLANNED] Admin nested menu for every marketplace module.
 - [PLANNED] Live operations map.
 - [PLANNED] Dispute resolution interface.
 - [PLANNED] Tax rates and shipping zone management.
@@ -245,14 +252,17 @@
 ## Priority 1
 
 - [PLANNED] Smart order routing to eligible seller/warehouse.
-- [PLANNED] Low-stock replenishment suggestions.
+- [LOCAL-ONLY] Low-stock replenishment suggestions based on paid, delivered 30-day sales, with a 14-day coverage estimate; stock is not changed automatically.
 - [PLANNED] Courier selection and fallback.
-- [PLANNED] Seller dispatch SLA and late-dispatch scoring.
+- [LOCAL-ONLY] Informational 24-hour dispatch due/overdue indicator for un-dispatched orders; automated late-dispatch scoring remains planned.
 - [PLANNED] Return pickup workflow.
 - [PLANNED] Scheduled seller payouts.
 - [PLANNED] Coupon eligibility rules.
-- [PLANNED] Payment reconciliation and settlement ledger.
-- [PLANNED] Support SLA, ticket assignment and canned Hindi/English replies.
+- [DONE] Cashfree payment reconciliation code.
+- [PLANNED] Unified payment settlement ledger.
+- [DONE] Coupon eligibility checks for active dates, usage limit, minimum order and seller applicability.
+- [LOCAL-ONLY] Editable Hindi/English canned support reply drafts; sending still requires staff confirmation.
+- [LOCAL-ONLY] 24-hour first-response SLA tracking and human support-staff assignment; migration `030` must be applied before this UI can run against the database.
 - [PLANNED] Geo-fenced offers.
 - [PLANNED] WhatsApp catalog/order integration.
 - [PLANNED] Push/SMS/WhatsApp notifications.
@@ -275,7 +285,8 @@
 
 # Phase 2 - Scale and Personalization
 
-- [PLANNED] Personalized feed and trending products.
+- [DONE] Global popularity feed uses product view counts on Home and the Shop popular sort.
+- [LOCAL-ONLY] Customer-only homepage recommendations use paid-order and wishlist category interest; only currently approved products and sellers are shown.
 - [PLANNED] Product bundles and subscriptions.
 - [PLANNED] Loyalty points and wallet ledger.
 - [PLANNED] Referral rewards and cashback rules.
@@ -298,6 +309,18 @@
 ---
 
 # Deployment and Database Rollout
+
+## Latest live deployment check — 2026-12-29 20:08 +05:30
+
+- [DONE] Fetched `origin`; local `main` and GitHub `origin/main` are both at `c6be2a0`, with no other remote branches found.
+- [LOCAL-ONLY] The worktree still contains uncommitted application and test changes; these are not present on GitHub `main`.
+- [LIVE-CODE] Checked `https://alienterprise.co.in/`: the live HTML references `style.css?v=20261227-1` and `app.js?v=20261227-1`; local `index.php` references `style.css?v=20261229-7` and `app.js?v=20261229-3`.
+- [BLOCKED] The repository has only a PHP-checks GitHub Actions workflow, not a deployment workflow. The open Hostinger page was still loading the QA site's Git settings; no production deployment was confirmed.
+- [BLOCKED] Hostinger hPanel confirms the active FTP hostname and production folder. The hostname does not resolve from this environment; routing the provided FTP IP while validating TLS against the official hostname also failed certificate verification. No upload was started; do not disable certificate validation or fall back to plaintext FTP, and do not copy the password into this notebook or chat.
+- [DONE] SmartFTP is installed locally. It was not opened or used; the user requested no MCP/UI interaction.
+- [USER-DIRECTED] For this deployment attempt, the user explicitly waived taking a new production backup.
+- [MIGRATION-PENDING] Schema-dependent local changes still require migrations listed below; no production migration was run.
+- [BLOCKED] No certificate-valid FTP hostname or migration scope was supplied; the safe default is no database migration and no upload until FTPS can verify the server identity.
 
 ## Completed
 
@@ -325,6 +348,12 @@
 - `027-product-barcode-field.sql`
 - `028-product-image-gallery.sql`
 - `029-cms-public-page-expansion.sql`
+- `030-support-ticket-operations.sql`
+- `031-product-nutrition-facts.sql`
+- `032-support-ticket-order-link.sql`
+- `033-product-variants.sql`
+- `034-inventory-cycle-counts.sql`
+- `035-buyer-gst-invoice-details.sql`
 
 ## Deployment conditions
 
@@ -349,17 +378,27 @@
 - `07f0625` Product image galleries.
 - `2746427` Fuzzy shop search.
 - `3f7a6fd` Related products.
+- `c6be2a0` Admin database migration controls.
 
 ## Current local-only work
 
-- GST invoice tax breakdown.
-- PWA manifest and service worker.
-- CMS support for Shop, Support and Image Credits.
-- Nested Admin sidebar.
-- Super Admin database migration page with applied/pending status and APPLY confirmation.
-- Migration 029 public CMS expansion.
-- Migration 027 barcode field.
-- Migration 028 product gallery field.
+- Stop the Admin migration batch immediately on the first unreadable or failed migration.
+- Block migration batches when existing tables/columns/indexes indicate a partial schema; require manual review first.
+- Seller low-stock replenishment estimates based on recent paid, delivered units.
+- WhatsApp wishlist share link built only from configured HTTPS site URLs.
+- PWA navigation fallback serves a generic offline page without caching authenticated responses; versioned asset URLs match cached paths.
+- Success messages are promoted to accessible, dismissible toasts; errors stay inline.
+- Approved product pages expose product-specific metadata and Product/Breadcrumb structured data.
+- Product nutrition facts are optional, range-checked and clearly marked as seller-provided; migration `031` is not applied.
+- Shop search resolves exact 6–14 digit barcode input from keyboard-style scanners and supports browser-native camera barcode/QR detection when available.
+- Shop search offers Hindi/English browser voice input, requires user microphone permission and leaves the transcript for review before search.
+- Expired products cannot be added to cart or purchased at checkout; lot-level FEFO allocation remains unimplemented.
+- Seller order inbox shows an informational 24-hour dispatch target and overdue state; it does not automatically penalize sellers.
+- Seller product page lists mature stocked SKUs with no paid, delivered 90-day sales for manual review; no stock or listing is changed automatically.
+- Cart suggests in-stock alternatives from approved open sellers without silently replacing items.
+- Support inbox drafts bilingual replies and tracks a 24-hour first-response target with explicit staff assignment; migration `030` is not applied.
+- Pre-existing worktree changes also hide placeholder product images in storefront/cart views.
+- Pre-existing Shiprocket webhook and customer live-scan display are local-only; migration `013` and webhook token configuration remain prerequisites.
 
 ## GitHub Actions
 

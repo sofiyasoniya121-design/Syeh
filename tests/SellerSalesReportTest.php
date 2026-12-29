@@ -21,6 +21,39 @@ function assertSellerReportInvalid(callable $callback, string $message): void
     throw new RuntimeException($message);
 }
 
+class SellerReplenishmentTestStatement extends PDOStatement
+{
+    public function __construct(
+        private SellerReplenishmentTestPDO $connection,
+        private array $rows
+    ) {}
+
+    public function execute(?array $params = null): bool
+    {
+        $this->connection->executedParams = $params ?? [];
+        return true;
+    }
+
+    public function fetchAll(int $mode = PDO::FETCH_DEFAULT, mixed ...$args): array
+    {
+        return $this->rows;
+    }
+}
+
+class SellerReplenishmentTestPDO extends PDO
+{
+    public string $preparedSql = '';
+    public array $executedParams = [];
+
+    public function __construct(private array $rows) {}
+
+    public function prepare(string $query, array $options = []): PDOStatement|false
+    {
+        $this->preparedSql = $query;
+        return new SellerReplenishmentTestStatement($this, $this->rows);
+    }
+}
+
 $today = new DateTimeImmutable('2026-12-26');
 assertSellerReportSame(
     ['from' => '2026-11-27', 'to' => '2026-12-26'],
@@ -84,6 +117,44 @@ assertSellerReportSame(
     ['orders' => 0, 'units' => 0, 'delivered_paid_sales' => 0.0],
     seller_analytics_totals([]),
     'Seller analytics should render zero totals when there are no orders.'
+);
+assertSellerReportSame(
+    26,
+    seller_replenishment_quantity(2, 60),
+    'Replenishment should cover 14 days at the recent 30-day average, less current stock.'
+);
+assertSellerReportSame(
+    0,
+    seller_replenishment_quantity(5, 0),
+    'Products without recent sales should not receive a positive quantity recommendation.'
+);
+assertSellerReportInvalid(
+    static fn() => seller_replenishment_quantity(-1, 0),
+    'Negative stock should be rejected when calculating replenishment.'
+);
+$replenishmentPdo = new SellerReplenishmentTestPDO([[
+    'id' => 12,
+    'name' => 'Rice',
+    'stock' => '2',
+    'unit' => 'kg',
+    'units_sold_last_30_days' => '60',
+]]);
+$replenishmentRows = seller_replenishment_suggestions($replenishmentPdo, 7);
+assertSellerReportSame([7, 7], $replenishmentPdo->executedParams, 'Replenishment queries must be scoped to the current seller.');
+assertSellerReportSame(26, $replenishmentRows[0]['suggested_restock_quantity'], 'Replenishment rows should include the calculated restock amount.');
+foreach ([
+    "o.payment_status='paid'",
+    "s.status='delivered'",
+    "p.status='approved'",
+    'p.stock<=5',
+] as $requiredReplenishmentFilter) {
+    if (!str_contains($replenishmentPdo->preparedSql, $requiredReplenishmentFilter)) {
+        throw new RuntimeException('Replenishment suggestions must exclude unqualified sales and products.');
+    }
+}
+assertSellerReportInvalid(
+    static fn() => seller_replenishment_suggestions($replenishmentPdo, 0),
+    'Replenishment queries must reject invalid seller IDs.'
 );
 
 fwrite(STDOUT, "Seller sales report checks passed.\n");

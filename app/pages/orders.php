@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/../shipping/ShiprocketTracking.php';
 require_once __DIR__ . '/../order-status-notifications.php';
 if (!$user) {
     header('Location: ' . app_url('login'));
@@ -9,14 +10,16 @@ $orders = [];
 $orderItems = [];
 $orderShipments = [];
 $shipmentEvents = [];
+$shiprocketEvents = [];
+$shiprocketEventsError = '';
 $orderReturnRequests = [];
 $orderTransactions = [];
 $orderTransactionsError = '';
+$orderDeliveryPreferences = [];
+$orderDeliveryPreferencesError = '';
 $ordersPerPage = 20;
 $ordersPage = filter_var($_GET['p'] ?? 1, FILTER_VALIDATE_INT);
 $ordersPage = $ordersPage === false || $ordersPage < 1 ? 1 : $ordersPage;
-$orderDeliveryPreferences = [];
-$orderDeliveryPreferencesError = '';
 $totalOrderPages = 1;
 $ordersError = '';
 $orderActionMessage = '';
@@ -204,9 +207,6 @@ try {
     if ($orders) {
         $orderIds = array_column($orders, 'id');
         $placeholders = implode(',', array_fill(0, count($orderIds), '?'));
-        $itemsStmt = $pdo->prepare("SELECT oi.order_id,oi.product_name,oi.quantity,oi.price,oi.subtotal,v.shop_name,p.unit FROM order_items oi INNER JOIN orders o ON o.id=oi.order_id INNER JOIN vendors v ON v.id=oi.vendor_id LEFT JOIN products p ON p.id=oi.product_id WHERE o.user_id=? AND oi.order_id IN ($placeholders) ORDER BY oi.id");
-        $itemsStmt->execute(array_merge([(int)$user['id']], $orderIds));
-        foreach ($itemsStmt->fetchAll(PDO::FETCH_ASSOC) as $item) {
         try {
             require_once __DIR__ . '/../order-delivery-preferences.php';
             $orderDeliveryPreferences = order_delivery_preferences_map($pdo, $orderIds);
@@ -216,6 +216,9 @@ try {
                 ? 'Gift messages and preferred dates are unavailable until migration 021 is applied.'
                 : 'Gift messages and preferred dates are temporarily unavailable.';
         }
+        $itemsStmt = $pdo->prepare("SELECT oi.order_id,oi.product_name,oi.quantity,oi.price,oi.subtotal,v.shop_name,p.unit FROM order_items oi INNER JOIN orders o ON o.id=oi.order_id INNER JOIN vendors v ON v.id=oi.vendor_id LEFT JOIN products p ON p.id=oi.product_id WHERE o.user_id=? AND oi.order_id IN ($placeholders) ORDER BY oi.id");
+        $itemsStmt->execute(array_merge([(int)$user['id']], $orderIds));
+        foreach ($itemsStmt->fetchAll(PDO::FETCH_ASSOC) as $item) {
             $orderItems[(int)$item['order_id']][] = $item;
         }
         try {
@@ -241,6 +244,16 @@ try {
             $eventStmt->execute($shipmentIds);
             foreach ($eventStmt->fetchAll(PDO::FETCH_ASSOC) as $event) {
                 $shipmentEvents[(int)$event['shipment_id']][] = $event;
+            }
+            try {
+                $shiprocketStmt = $pdo->prepare("SELECT shipment_id,courier_name,status_label,activity,location,event_at FROM shiprocket_tracking_events WHERE shipment_id IN ($eventPlaceholders) ORDER BY event_at,id");
+                $shiprocketStmt->execute($shipmentIds);
+                foreach ($shiprocketStmt->fetchAll(PDO::FETCH_ASSOC) as $event) {
+                    $shiprocketEvents[(int)$event['shipment_id']][] = $event;
+                }
+            } catch (Throwable $e) {
+                error_log('Customer carrier tracking lookup failed: ' . get_class($e));
+                $shiprocketEventsError = 'Live courier updates are temporarily unavailable.';
             }
             $returnPlaceholders = implode(',', array_fill(0, count($shipmentIds), '?'));
             $returnStmt = $pdo->prepare("SELECT id,shipment_id,reason,status,resolution_note,created_at FROM return_requests WHERE requested_by_user_id=? AND shipment_id IN ($returnPlaceholders) ORDER BY created_at DESC,id DESC");
@@ -274,6 +287,7 @@ $deliverySlotLabels = [
             <div class="empty-state"><h2>No orders yet</h2><p>Your placed orders will appear here.</p><a class="button primary" href="<?= esc(app_url('shop')) ?>">Start shopping</a></div>
         <?php else: ?>
             <?php if ($orderTransactionsError): ?><p class="form-error" role="alert"><?= esc($orderTransactionsError) ?></p><?php endif; ?>
+            <?php if ($orderDeliveryPreferencesError): ?><p class="form-error" role="status"><?= esc($orderDeliveryPreferencesError) ?></p><?php endif; ?>
             <?php foreach ($orders as $order): ?>
                 <?php
                 $legacyStatus = strtolower((string)$order['order_status']);
@@ -287,7 +301,6 @@ $deliverySlotLabels = [
                 <article class="order-card">
                     <div class="order-card-head">
                         <div><small>ORDER ID</small><strong><?= esc($order['order_number']) ?></strong></div>
-            <?php if ($orderDeliveryPreferencesError): ?><p class="form-error" role="status"><?= esc($orderDeliveryPreferencesError) ?></p><?php endif; ?>
                         <div><small>ORDER DATE</small><strong><?= esc(date('d M Y', strtotime((string)$order['created_at']))) ?></strong></div>
                         <div><small>TOTAL</small><strong>₹<?= number_format((float)$order['total'], 2) ?></strong></div>
                         <span class="status <?= $status === 'delivered' ? 'live' : 'pending' ?>"><?= esc(ucwords(str_replace('_', ' ', $status))) ?></span>
@@ -314,6 +327,7 @@ $deliverySlotLabels = [
                         <p>Subtotal: ₹<?= number_format((float)$order['subtotal'], 2) ?><?php if ((float)$order['discount_amount'] > 0): ?> · Coupon <?= esc($order['coupon_code'] ?? '') ?>: -₹<?= number_format((float)$order['discount_amount'], 2) ?><?php endif; ?><br>Method: <?= esc(strtoupper((string)$order['payment_method'])) ?> · Amount: ₹<?= number_format((float)$order['total'], 2) ?> · Status: <?= esc(ucfirst((string)$order['payment_status'])) ?> · Order time: <?= esc(date('d M Y H:i', strtotime((string)$order['created_at']))) ?><br>Transaction reference: <?= esc($order['payment_reference'] ?: 'Not available (COD order)') ?></p>
                         <?php foreach ($orderTransactions[(int)$order['id']] ?? [] as $transaction): ?><p>Cashfree transaction <?= esc($transaction['cf_payment_id']) ?> · <?= esc($transaction['payment_status']) ?> · <?= esc($transaction['payment_currency']) ?> <?= number_format((float)$transaction['payment_amount'], 2) ?><?php $transactionTime = $transaction['payment_completion_time'] ?: $transaction['payment_time']; ?><?php if ($transactionTime): ?> · <?= esc($transactionTime) ?><?php endif; ?></p><?php endforeach; ?>
                         <h3>Shipment tracking</h3>
+                        <?php if ($shiprocketEventsError): ?><p class="form-error" role="status"><?= esc($shiprocketEventsError) ?></p><?php endif; ?>
                         <?php $canCancel = in_array($legacyStatus, ['placed', 'confirmed'], true) && $order['payment_status'] !== 'paid' && !empty($orderCurrentShipments); ?>
                         <?php foreach ($orderCurrentShipments as $shipment): ?>
                             <?php
@@ -328,7 +342,7 @@ $deliverySlotLabels = [
                             <section class="shipment-card">
                                 <h4><?= esc($shipment['shop_name']) ?> · <?= esc(ucwords(str_replace('_', ' ', $shipmentStatus))) ?></h4>
                                 <p class="form-hint">Review the <a href="<?= esc(app_url('return-policy')) ?>">Return Policy</a> and <a href="<?= esc(app_url('refund-policy')) ?>">Refund Policy</a> before requesting a return or refund.</p>
-                                <?php if (!empty($shipment['tracking_id'])): ?><p><strong>Tracking ID:</strong> <?= esc($shipment['tracking_id']) ?></p><?php endif; ?>
+                                <?php if (!empty($shipment['tracking_id'])): ?><p><strong>AWB / Tracking ID:</strong> <?= esc($shipment['tracking_id']) ?></p><?php else: ?><p class="form-hint">The seller has not added a courier AWB yet.</p><?php endif; ?>
                                 <?php if (!empty($shipment['tracking_note'])): ?><p><?= esc($shipment['tracking_note']) ?></p><?php endif; ?>
                                 <?php if ($stageIndex !== false): ?>
                                     <div class="order-progress">
@@ -342,6 +356,17 @@ $deliverySlotLabels = [
                                         <li><strong><?= esc(ucwords(str_replace('_', ' ', (string)$event['status']))) ?></strong> · <?= esc(date('d M Y H:i', strtotime((string)$event['created_at']))) ?><?php if (!empty($event['note'])): ?><br><?= esc($event['note']) ?><?php endif; ?><?php if (!empty($event['tracking_id'])): ?><br>Tracking: <?= esc($event['tracking_id']) ?><?php endif; ?></li>
                                     <?php endforeach; ?>
                                 </ol>
+                                <?php $courierEvents = $shiprocketEvents[(int)$shipment['id']] ?? []; ?>
+                                <?php if ($courierEvents): ?>
+                                    <h5>Live courier scans<?= !empty($courierEvents[array_key_last($courierEvents)]['courier_name']) ? ' · ' . esc($courierEvents[array_key_last($courierEvents)]['courier_name']) : '' ?></h5>
+                                    <ol class="shipment-timeline">
+                                        <?php foreach ($courierEvents as $event): ?>
+                                            <li><strong><?= esc($event['status_label']) ?></strong><?php $eventTimeLabel = ShiprocketTracking::formatEventTime($event['event_at'] ?? null); ?><?php if ($eventTimeLabel !== null): ?> · <?= esc($eventTimeLabel) ?><?php endif; ?><br><?= esc($event['activity']) ?><?php if (!empty($event['location'])): ?><br><?= esc($event['location']) ?><?php endif; ?></li>
+                                        <?php endforeach; ?>
+                                    </ol>
+                                <?php elseif (!empty($shipment['tracking_id']) && !$shiprocketEventsError): ?>
+                                    <p class="form-hint">Live courier scans will appear here after Shiprocket sends an update for this AWB.</p>
+                                <?php endif; ?>
                                 <?php $returnRequest = $orderReturnRequests[(int)$shipment['id']] ?? null; ?>
                                 <?php if ($returnRequest): ?>
                                     <p class="return-status">Return request: <strong><?= esc(ucfirst($returnRequest['status'])) ?></strong><?php if (!empty($returnRequest['resolution_note'])): ?> · <?= esc($returnRequest['resolution_note']) ?><?php endif; ?></p>

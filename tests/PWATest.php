@@ -13,6 +13,7 @@ if (!is_array($manifest)
 $index = file_get_contents(dirname(__DIR__) . '/index.php');
 $appJs = file_get_contents(dirname(__DIR__) . '/assets/js/app.js');
 $sw = file_get_contents(dirname(__DIR__) . '/sw.js');
+$offlinePage = file_get_contents(dirname(__DIR__) . '/offline.html');
 if (!is_string($index) || !str_contains($index, 'manifest.webmanifest')) {
     throw new RuntimeException('The site head must link the PWA manifest.');
 }
@@ -21,6 +22,18 @@ if (!is_string($appJs) || !str_contains($appJs, "navigator.serviceWorker.registe
 }
 if (!is_string($sw) || !str_contains($sw, 'CACHE_NAME') || !str_contains($sw, 'STATIC_ASSETS')) {
     throw new RuntimeException('The service worker must define static caching.');
+}
+if (!str_contains($sw, "'/offline.html'")
+    || !str_contains($sw, "event.request.mode === 'navigate'")
+    || !str_contains($sw, "caches.match('/offline.html')")) {
+    throw new RuntimeException('Offline navigations must fall back to the cached offline page.');
+}
+if (!str_contains($sw, 'ignoreSearch: true')) {
+    throw new RuntimeException('Versioned static asset URLs must match their cached files offline.');
+}
+if (!is_string($offlinePage)
+    || !str_contains($offlinePage, "account and order pages are not stored for offline use")) {
+    throw new RuntimeException('The offline shell must explain that private pages are not cached.');
 }
 
 fwrite(STDOUT, "PWA manifest and service worker checks passed.\n");

@@ -6,3 +6,4 @@
 .support-message p{white-space:normal;line-height:1.6;margin-bottom:0}
 .support-messages{max-height:520px;overflow:auto;margin-bottom:18px}
 @media(max-width:760px){.support-layout{grid-template-columns:1fr}}
+.support-canned-replies{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.support-canned-replies>span{flex-basis:100%;font-size:13px;color:var(--muted)}.support-canned-replies button{border:1px solid var(--line);border-radius:6px;padding:8px 10px;background:#fff;color:var(--ink);font:inherit;font-size:12px;cursor:pointer}.support-canned-replies button:hover{border-color:var(--green);color:var(--green)}

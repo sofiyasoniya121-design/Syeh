@@ -2,6 +2,8 @@
 require_once __DIR__ . '/../product-images.php';
 $categories = grocery_categories();
 $products = [];
+$personalizedProducts = [];
+$personalizedCategories = [];
 $homepageBanners = [];
 $homeError = '';
 try {
@@ -13,6 +15,72 @@ try {
 } catch (Throwable $e) {
     error_log('Home page catalog lookup failed: ' . $e->getMessage());
     $homeError = 'The catalog is temporarily unavailable.';
+}
+if (($user['role'] ?? '') === 'customer') {
+    try {
+        $categoryWeights = [];
+        $purchasedCategories = $pdo->prepare(
+            "SELECT p.category,SUM(oi.quantity) AS purchased_units
+             FROM orders o
+             INNER JOIN order_items oi ON oi.order_id=o.id
+             INNER JOIN products p ON p.id=oi.product_id
+             WHERE o.user_id=? AND o.payment_status='paid'
+               AND o.order_status NOT IN ('cancelled','returned','refunded')
+             GROUP BY p.category
+             ORDER BY purchased_units DESC,p.category ASC
+             LIMIT 20"
+        );
+        $purchasedCategories->execute([(int)$user['id']]);
+        foreach ($purchasedCategories->fetchAll(PDO::FETCH_ASSOC) as $purchasedCategory) {
+            $categoryName = (string)$purchasedCategory['category'];
+            $categoryWeights[$categoryName] = ($categoryWeights[$categoryName] ?? 0) + (int)$purchasedCategory['purchased_units'];
+        }
+
+        $savedCategories = $pdo->prepare(
+            "SELECT p.category,COUNT(*) AS saved_count
+             FROM wishlist w
+             INNER JOIN products p ON p.id=w.product_id
+             INNER JOIN vendors v ON v.id=p.vendor_id
+             WHERE w.user_id=? AND p.status='approved' AND p.deleted_at IS NULL AND v.status='approved'
+             GROUP BY p.category
+             ORDER BY saved_count DESC,p.category ASC
+             LIMIT 20"
+        );
+        $savedCategories->execute([(int)$user['id']]);
+        foreach ($savedCategories->fetchAll(PDO::FETCH_ASSOC) as $savedCategory) {
+            $categoryName = (string)$savedCategory['category'];
+            $categoryWeights[$categoryName] = ($categoryWeights[$categoryName] ?? 0) + ((int)$savedCategory['saved_count'] * 2);
+        }
+
+        if ($categoryWeights) {
+            arsort($categoryWeights, SORT_NUMERIC);
+            $personalizedCategories = array_slice(array_keys($categoryWeights), 0, 3);
+            $categoryPlaceholders = implode(',', array_fill(0, count($personalizedCategories), '?'));
+            $recommendationParams = $personalizedCategories;
+            $excludePopularSql = '';
+            if ($products) {
+                $popularProductIds = array_map(static fn(array $product): int => (int)$product['id'], $products);
+                $excludePopularSql = ' AND p.id NOT IN (' . implode(',', array_fill(0, count($popularProductIds), '?')) . ')';
+                array_push($recommendationParams, ...$popularProductIds);
+            }
+            $personalizedStmt = $pdo->prepare(
+                "SELECT p.*,v.shop_name AS seller,v.store_open AS seller_open
+                 FROM products p
+                 INNER JOIN vendors v ON v.id=p.vendor_id
+                 WHERE p.category IN ($categoryPlaceholders)
+                   $excludePopularSql
+                   AND p.status='approved' AND p.deleted_at IS NULL AND v.status='approved'
+                 ORDER BY p.rating_avg DESC,p.view_count DESC,p.created_at DESC
+                 LIMIT 8"
+            );
+            $personalizedStmt->execute($recommendationParams);
+            $personalizedProducts = $personalizedStmt->fetchAll(PDO::FETCH_ASSOC);
+        }
+    } catch (Throwable $e) {
+        error_log('Personalized product recommendations failed: ' . $e->getMessage());
+        $personalizedProducts = [];
+        $personalizedCategories = [];
+    }
 }
 try {
     $bannerStmt = $pdo->query("SELECT title,image_url,link_url FROM homepage_banners WHERE is_active=1 AND (starts_at IS NULL OR starts_at<=NOW()) AND (ends_at IS NULL OR ends_at>=NOW()) ORDER BY sort_order,id DESC");
@@ -37,7 +105,7 @@ $homeContentHtml = is_array($homeContentBlocks) ? site_content_blocks_html($home
         </div>
         <div class="hero-basket">
             <div class="basket-ring"></div>
-            <img src="<?= esc($heroProductImage['url']) ?>" alt="<?= esc(!empty($heroProductImage['representative']) ? 'Grocery category representative image' : ($products[0]['name'] ?? 'Fresh grocery essentials')) ?>">
+            <?php if (empty($heroProductImage['hidden'])): ?><img src="<?= esc($heroProductImage['url']) ?>" alt="<?= esc(!empty($heroProductImage['representative']) ? 'Grocery category representative image' : ($products[0]['name'] ?? 'Fresh grocery essentials')) ?>"><?php endif; ?>
             <?php $productImage = $heroProductImage; require __DIR__ . '/../parts/product-image-caption.php'; ?>
             <div class="hero-price"><span>Shop groceries</span><strong>Daily needs</strong></div>
         </div>
@@ -115,6 +183,23 @@ $homeContentHtml = is_array($homeContentBlocks) ? site_content_blocks_html($home
         <?php endif; ?>
     </div>
 </section>
+
+<?php if ($personalizedProducts): ?>
+<section class="section personalized-products">
+    <div class="container">
+        <div class="section-heading">
+            <div><p class="section-label">Based on your orders and saved items</p><h2>Picked for you</h2></div>
+            <a href="<?= esc(app_url('shop')) ?>">Explore more →</a>
+        </div>
+        <?php if ($personalizedCategories): ?><p>Categories you shop: <?= esc(implode(', ', $personalizedCategories)) ?></p><?php endif; ?>
+        <div class="product-grid">
+            <?php foreach ($personalizedProducts as $product): ?>
+                <?php require __DIR__ . '/../parts/product-card.php'; ?>
+            <?php endforeach; ?>
+        </div>
+    </div>
+</section>
+<?php endif; ?>
 
 <section class="seller-banner">
     <div class="container seller-grid">

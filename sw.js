@@ -1,5 +1,6 @@
 const CACHE_NAME = 'alien-enterprise-static-v1';
 const STATIC_ASSETS = [
+  '/offline.html',
   '/assets/css/style.css',
   '/assets/css/form-feedback.css',
   '/assets/js/app.js',
@@ -26,10 +27,17 @@ self.addEventListener('fetch', (event) => {
     return;
   }
   const url = new URL(event.request.url);
-  if (url.origin !== self.location.origin || !STATIC_ASSETS.includes(url.pathname)) {
+  if (url.origin !== self.location.origin) {
     return;
   }
+  if (event.request.mode === 'navigate') {
+    event.respondWith(
+      fetch(event.request).catch(() => caches.match('/offline.html'))
+    );
+    return;
+  }
+  if (!STATIC_ASSETS.includes(url.pathname)) return;
   event.respondWith(
-    caches.match(event.request).then((cached) => cached || fetch(event.request))
+    caches.match(event.request, { ignoreSearch: true }).then((cached) => cached || fetch(event.request))
   );
 });

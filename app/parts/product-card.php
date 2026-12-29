@@ -2,10 +2,11 @@
 require_once __DIR__ . '/../product-images.php';
 $productUrl = rtrim(app_url('product'), '/') . '/' . rawurlencode((string)$product['slug']);
 $productImage = product_image_details($product);
+$productExpired = product_is_expired($product['expiry_date'] ?? null);
 ?>
 <article class="product-card">
     <a class="product-image" href="<?= esc($productUrl) ?>">
-        <img src="<?= esc($productImage['url']) ?>" alt="<?= esc(!empty($productImage['representative']) ? $product['category'] . ' representative image' : $product['name']) ?>" loading="lazy">
+        <?php if (empty($productImage['hidden'])): ?><img src="<?= esc($productImage['url']) ?>"<?= !empty($productImage['srcset']) ? ' srcset="' . esc($productImage['srcset']) . '" sizes="(max-width: 720px) 50vw, 320px"' : '' ?> alt="<?= esc(!empty($productImage['representative']) ? $product['category'] . ' representative image' : $product['name']) ?>" loading="lazy"><?php endif; ?>
         <?php if ((float)($product['mrp'] ?? 0) > (float)$product['price']): ?>
             <span class="discount"><?= (int)round((1 - $product['price']/$product['mrp']) * 100) ?>% off</span>
         <?php endif; ?>
@@ -14,6 +15,7 @@ $productImage = product_image_details($product);
         <?php elseif ((int)$product['stock'] <= 5): ?>
             <span class="stock-badge stock-low">Only <?= (int)$product['stock'] ?> left</span>
         <?php endif; ?>
+        <?php if ($productExpired): ?><span class="stock-badge stock-out">Expired</span><?php endif; ?>
     </a>
     <?php require __DIR__ . '/product-image-caption.php'; ?>
     <p class="product-category"><?= esc($product['category']) ?></p>
@@ -30,7 +32,7 @@ $productImage = product_image_details($product);
             <?= csrf_field() ?>
             <input type="hidden" name="action" value="add">
             <input type="hidden" name="id" value="<?= (int)$product['id'] ?>">
-            <button type="submit" aria-label="Add <?= esc($product['name']) ?> to cart" <?= (int)$product['stock'] < 1 || (array_key_exists('seller_open', $product) && !(int)$product['seller_open']) ? 'disabled' : '' ?>><?= (int)$product['stock'] < 1 ? 'Sold out' : ((array_key_exists('seller_open', $product) && !(int)$product['seller_open']) ? 'Closed' : 'Add') ?></button>
+            <button type="submit" aria-label="Add <?= esc($product['name']) ?> to cart" <?= $productExpired || (int)$product['stock'] < 1 || (array_key_exists('seller_open', $product) && !(int)$product['seller_open']) ? 'disabled' : '' ?>><?= $productExpired ? 'Expired' : ((int)$product['stock'] < 1 ? 'Sold out' : ((array_key_exists('seller_open', $product) && !(int)$product['seller_open']) ? 'Closed' : 'Add')) ?></button>
         </form>
         <form action="<?= esc(app_url('wishlist')) ?>" method="post">
             <?= csrf_field() ?>

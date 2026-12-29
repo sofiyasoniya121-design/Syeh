@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/../product-images.php';
+require_once __DIR__ . '/../wishlist-sharing.php';
 if (!$user) {
     header('Location: ' . app_url('login'));
     exit;
@@ -48,6 +49,36 @@ try {
     error_log('Wishlist lookup failed: ' . $e->getMessage());
     $wishlistError = 'Your wishlist is temporarily unavailable.';
 }
+$wishlistShareUrl = '';
+$wishlistShareError = '';
+if ($wishlistProducts) {
+    $configuredSiteUrl = rtrim(env_value('APP_URL'), '/');
+    $siteParts = parse_url($configuredSiteUrl);
+    if ($siteParts !== false
+        && ($siteParts['scheme'] ?? '') === 'https'
+        && !empty($siteParts['host'])
+        && !isset($siteParts['user'])
+        && !isset($siteParts['pass'])) {
+        $siteOrigin = 'https://' . $siteParts['host']
+            . (isset($siteParts['port']) ? ':' . (int)$siteParts['port'] : '');
+        $shareItems = [];
+        foreach ($wishlistProducts as $product) {
+            $shareItems[] = [
+                'name' => (string)$product['name'],
+                'url' => $siteOrigin . app_url('product', ['id' => (int)$product['id']], false),
+            ];
+        }
+        try {
+            $wishlistShareUrl = 'https://wa.me/?text=' . rawurlencode(wishlist_share_message($shareItems));
+        } catch (InvalidArgumentException $e) {
+            error_log('Wishlist share link could not be built: ' . $e->getMessage());
+            $wishlistShareError = 'Wishlist sharing is temporarily unavailable.';
+        }
+    } else {
+        error_log('Wishlist sharing requires APP_URL to be configured with an HTTPS host.');
+        $wishlistShareError = 'Wishlist sharing is unavailable until the secure site URL is configured.';
+    }
+}
 ?>
 <section class="page-head"><div class="container"><p class="section-label">My wishlist</p><h1>Saved products</h1></div></section>
 <section class="section"><div class="container">
@@ -57,12 +88,14 @@ try {
 <?php elseif (!$wishlistProducts): ?>
     <div class="empty-state"><h2>Your wishlist is empty</h2><p>Save products you love to view them later.</p><a class="button primary" href="<?= esc(app_url('shop')) ?>">Browse products</a></div>
 <?php else: ?>
+    <?php if ($wishlistShareError !== ''): ?><p class="form-error" role="status"><?= esc($wishlistShareError) ?></p><?php endif; ?>
+    <?php if ($wishlistShareUrl !== ''): ?><p class="wishlist-share"><a class="button primary" href="<?= esc($wishlistShareUrl) ?>" target="_blank" rel="noopener noreferrer">Share wishlist on WhatsApp</a></p><?php endif; ?>
     <div class="product-grid">
     <?php foreach ($wishlistProducts as $product): ?>
         <?php $productImage = product_image_details($product); ?>
         <article class="product-card">
             <a class="product-image" href="<?= esc(app_url('product', ['id' => (int)$product['id']])) ?>">
-                <img src="<?= esc($productImage['url']) ?>" alt="<?= esc(!empty($productImage['representative']) ? $product['category'] . ' representative image' : $product['name']) ?>" loading="lazy">
+                <?php if (empty($productImage['hidden'])): ?><img src="<?= esc($productImage['url']) ?>"<?= !empty($productImage['srcset']) ? ' srcset="' . esc($productImage['srcset']) . '" sizes="(max-width: 720px) 50vw, 320px"' : '' ?> alt="<?= esc(!empty($productImage['representative']) ? $product['category'] . ' representative image' : $product['name']) ?>" loading="lazy"><?php endif; ?>
             </a>
             <?php require __DIR__ . '/../parts/product-image-caption.php'; ?>
             <p class="product-category"><?= esc($product['category']) ?></p>

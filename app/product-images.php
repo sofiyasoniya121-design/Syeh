@@ -173,12 +173,37 @@ function representative_category_photo(array $product): ?array
     ];
 }
 
+function product_image_srcset(string $imageUrl): string
+{
+    $basePath = product_image_upload_path($imageUrl);
+    if ($basePath === null || !is_file($basePath)) {
+        return '';
+    }
+
+    $candidates = [];
+    foreach ([320, 640, 960] as $width) {
+        $variantPath = product_image_upload_variant_path($imageUrl, $width);
+        if ($variantPath !== null && is_file($variantPath)) {
+            $variantUrl = preg_replace('/\.webp\z/', '-' . $width . '.webp', $imageUrl);
+            $candidates[] = $variantUrl . ' ' . $width . 'w';
+        }
+    }
+
+    $imageInfo = @getimagesize($basePath);
+    if ($imageInfo !== false && (int)$imageInfo[0] > 0) {
+        $candidates[] = $imageUrl . ' ' . (int)$imageInfo[0] . 'w';
+    }
+
+    return implode(', ', $candidates);
+}
+
 function product_image_details(array $product): array
 {
     $imageUrl = trim((string)($product['image_url'] ?? ''));
     if (product_image_is_hidden_reference($imageUrl)) {
         return [
             'url' => '',
+            'srcset' => '',
             'attribution' => null,
             'representative' => false,
             'hidden' => true,
@@ -193,6 +218,7 @@ function product_image_details(array $product): array
         if ($isPlaceholder || in_array($imageUrl, [$licensedPhoto['image_url'], $licensedPhoto['legacy_image_url'] ?? ''], true)) {
             return [
                 'url' => $licensedPhoto['image_url'],
+                'srcset' => '',
                 'attribution' => $licensedPhoto,
                 'representative' => false,
                 'hidden' => false,
@@ -205,6 +231,7 @@ function product_image_details(array $product): array
         if ($categoryPhoto !== null) {
             return [
                 'url' => $categoryPhoto['url'],
+                'srcset' => '',
                 'attribution' => $categoryPhoto,
                 'representative' => true,
                 'hidden' => false,
@@ -212,8 +239,10 @@ function product_image_details(array $product): array
         }
     }
 
+    $url = $imageUrl !== '' ? $imageUrl : '/assets/images/product-fallback.svg';
     return [
-        'url' => $imageUrl !== '' ? $imageUrl : '/assets/images/product-fallback.svg',
+        'url' => $url,
+        'srcset' => product_image_srcset($url),
         'attribution' => null,
         'representative' => false,
         'hidden' => false,

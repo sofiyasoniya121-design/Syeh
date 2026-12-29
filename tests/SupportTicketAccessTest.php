@@ -20,5 +20,6 @@ assertSupportAccess(false, support_ticket_staff_can_manage(['role' => 'customer'
 assertSupportAccess(false, support_ticket_staff_can_manage(['role' => 'seller']), 'Sellers must not access the staff inbox.');
 assertSupportAccess('manage_support', admin_panel_action_capability('reply_support_ticket'), 'Support replies must require the support capability.');
 assertSupportAccess('manage_support', admin_panel_action_capability('update_support_ticket'), 'Support status changes must require the support capability.');
+assertSupportAccess('manage_support', admin_panel_action_capability('assign_support_ticket'), 'Support assignments must require the support capability.');
 
 fwrite(STDOUT, "Support ticket authorization checks passed.\n");

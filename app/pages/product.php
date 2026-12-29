@@ -3,18 +3,20 @@ require_once __DIR__ . '/../product-images.php';
 
 $slug = trim((string)($_GET['slug'] ?? ''));
 $id = (int)($_GET['id'] ?? 0);
-$product = null;
+$product = is_array($preloadedProduct ?? null) ? $preloadedProduct : null;
 $productError = '';
 try {
-    $pdo = db();
-    if ($slug) {
-        $stmt = $pdo->prepare("SELECT p.*,v.id AS seller_id,v.shop_name AS seller_name,v.store_open AS seller_open FROM products p INNER JOIN vendors v ON v.id=p.vendor_id WHERE p.slug=? AND p.status='approved' AND p.deleted_at IS NULL AND v.status='approved'");
-        $stmt->execute([$slug]);
-        $product = $stmt->fetch();
-    } elseif ($id) {
-        $stmt = $pdo->prepare("SELECT p.*,v.id AS seller_id,v.shop_name AS seller_name,v.store_open AS seller_open FROM products p INNER JOIN vendors v ON v.id=p.vendor_id WHERE p.id=? AND p.status='approved' AND p.deleted_at IS NULL AND v.status='approved'");
-        $stmt->execute([$id]);
-        $product = $stmt->fetch();
+    if (!($preloadedProductLookupAttempted ?? false)) {
+        $pdo = db();
+        if ($slug) {
+            $stmt = $pdo->prepare("SELECT p.*,v.id AS seller_id,v.shop_name AS seller_name,v.store_open AS seller_open FROM products p INNER JOIN vendors v ON v.id=p.vendor_id WHERE p.slug=? AND p.status='approved' AND p.deleted_at IS NULL AND v.status='approved'");
+            $stmt->execute([$slug]);
+            $product = $stmt->fetch();
+        } elseif ($id) {
+            $stmt = $pdo->prepare("SELECT p.*,v.id AS seller_id,v.shop_name AS seller_name,v.store_open AS seller_open FROM products p INNER JOIN vendors v ON v.id=p.vendor_id WHERE p.id=? AND p.status='approved' AND p.deleted_at IS NULL AND v.status='approved'");
+            $stmt->execute([$id]);
+            $product = $stmt->fetch();
+        }
     }
     if ($product) {
         try {
@@ -35,6 +37,43 @@ if ($productError) {
 if (!$product) { http_response_code(404); echo '<section class="section"><div class="container"><h1>Product not found</h1><a class="button primary" href="' . esc(app_url('shop')) . '">Back to shop</a></div></section>'; return; }
 $productImage = product_image_details($product);
 $productGallery = product_gallery_urls($product);
+$productExpired = product_is_expired($product['expiry_date'] ?? null);
+$productVariants = [];
+if (!empty($product['variant_group_key'])) {
+    try {
+        $variantStmt = $pdo->prepare(
+            "SELECT p.id,p.slug,p.variant_label,p.unit,p.price,p.stock
+             FROM products p
+             INNER JOIN vendors v ON v.id=p.vendor_id
+             WHERE p.vendor_id=? AND p.variant_group_key=?
+               AND p.status='approved' AND p.deleted_at IS NULL AND v.status='approved'
+             ORDER BY p.price ASC,p.variant_label ASC,p.id ASC"
+        );
+        $variantStmt->execute([(int)$product['vendor_id'], (string)$product['variant_group_key']]);
+        $productVariants = $variantStmt->fetchAll(PDO::FETCH_ASSOC);
+    } catch (Throwable $e) {
+        error_log('Product variant lookup failed: ' . $e->getMessage());
+    }
+}
+$nutritionDefinitions = [
+    'energy_kcal' => ['Energy', 'kcal'],
+    'protein_g' => ['Protein', 'g'],
+    'carbohydrate_g' => ['Carbohydrate', 'g'],
+    'total_sugars_g' => ['Total sugars', 'g'],
+    'total_fat_g' => ['Total fat', 'g'],
+    'saturated_fat_g' => ['Saturated fat', 'g'],
+    'sodium_mg' => ['Sodium', 'mg'],
+];
+$nutritionRows = [];
+foreach ($nutritionDefinitions as $field => [$label, $unit]) {
+    if (isset($product[$field]) && $product[$field] !== '') {
+        $nutritionRows[] = [
+            'label' => $label,
+            'value' => number_format((float)$product[$field], 2),
+            'unit' => $unit,
+        ];
+    }
+}
 $relatedProducts = [];
 try {
     $relatedStmt = $pdo->prepare(
@@ -131,7 +170,7 @@ try {
 ?>
 <section class="section product-detail">
     <div class="container detail-grid">
-        <div class="detail-image"><?php if (empty($productImage['hidden'])): ?><img id="product-main-image" src="<?= esc($productImage['url']) ?>" alt="<?= esc(!empty($productImage['representative']) ? $product['category'] . ' representative image' : $product['name']) ?>"><?php endif; ?><?php if (count($productGallery) > 1): ?><div class="product-gallery-thumbnails"><?php foreach ($productGallery as $galleryIndex => $galleryUrl): ?><button type="button" class="product-gallery-thumbnail<?= $galleryIndex === 0 ? ' active' : '' ?>" data-product-image="<?= esc($galleryUrl) ?>" aria-label="View product image <?= $galleryIndex + 1 ?>"><img src="<?= esc($galleryUrl) ?>" alt="" loading="lazy"></button><?php endforeach; ?></div><?php endif; ?><?php require __DIR__ . '/../parts/product-image-caption.php'; ?></div>
+        <div class="detail-image"><?php if (empty($productImage['hidden'])): ?><img id="product-main-image" src="<?= esc($productImage['url']) ?>"<?= !empty($productImage['srcset']) ? ' srcset="' . esc($productImage['srcset']) . '" sizes="(max-width: 900px) 100vw, 50vw"' : '' ?> alt="<?= esc(!empty($productImage['representative']) ? $product['category'] . ' representative image' : $product['name']) ?>"><?php endif; ?><?php if (count($productGallery) > 1): ?><div class="product-gallery-thumbnails"><?php foreach ($productGallery as $galleryIndex => $galleryUrl): ?><button type="button" class="product-gallery-thumbnail<?= $galleryIndex === 0 ? ' active' : '' ?>" data-product-image="<?= esc($galleryUrl) ?>" data-product-srcset="<?= esc(product_image_srcset($galleryUrl)) ?>" aria-label="View product image <?= $galleryIndex + 1 ?>"><img src="<?= esc($galleryUrl) ?>" alt="" loading="lazy"></button><?php endforeach; ?></div><?php endif; ?><?php require __DIR__ . '/../parts/product-image-caption.php'; ?></div>
         <div class="detail-copy">
             <p class="section-label"><?= esc($product['category']) ?></p>
             <h1><?= esc($product['name']) ?></h1>
@@ -142,17 +181,37 @@ try {
             <div class="detail-price"><strong>₹<?= number_format((float)$product['price'], 2) ?></strong>
                 <?php if ((float)($product['mrp'] ?? 0) > (float)$product['price']): ?><del>₹<?= number_format((float)$product['mrp'], 2) ?></del><?php endif; ?>
             </div>
+            <?php if (count($productVariants) > 1): ?>
+                <nav class="product-variants" aria-label="Available pack sizes">
+                    <strong>Available pack sizes</strong>
+                    <div><?php foreach ($productVariants as $variant): ?>
+                        <?php if ((int)$variant['id'] === (int)$product['id']): ?>
+                            <span class="product-variant-option" aria-current="page"><?= esc($variant['variant_label']) ?> · ₹<?= number_format((float)$variant['price'], 2) ?></span>
+                        <?php else: ?>
+                            <a class="product-variant-option" href="<?= esc(rtrim(app_url('product'), '/') . '/' . rawurlencode((string)$variant['slug'])) ?>"><?= esc($variant['variant_label']) ?> · ₹<?= number_format((float)$variant['price'], 2) ?></a>
+                        <?php endif; ?>
+                    <?php endforeach; ?></div>
+                </nav>
+            <?php endif; ?>
             <p><?= esc(product_description_for_display($product, $productImage) ?: 'No description available.') ?></p>
-            <?php if ((int)$product['stock'] < 1): ?><p class="form-error" role="status">Currently out of stock.</p><?php endif; ?>
+            <?php if ($productExpired): ?><p class="form-error" role="status">This product has expired and cannot be purchased.</p><?php elseif ((int)$product['stock'] < 1): ?><p class="form-error" role="status">Currently out of stock.</p><?php endif; ?>
             <form action="<?= esc(app_url('cart')) ?>" method="post" class="detail-actions">
                 <?= csrf_field() ?>
                 <input type="hidden" name="action" value="add">
                 <input type="hidden" name="id" value="<?= (int)$product['id'] ?>">
                 <input type="number" name="qty" value="1" min="1" max="<?= min(20, (int)$product['stock']) ?>" aria-label="Quantity" <?= (int)$product['stock'] < 1 ? 'disabled' : '' ?>>
-                <button class="button primary" type="submit" <?= (int)$product['stock'] < 1 || empty($product['seller_open']) ? 'disabled' : '' ?>><?= empty($product['seller_open']) ? 'Store closed' : 'Add to cart' ?></button>
+                <button class="button primary" type="submit" <?= $productExpired || (int)$product['stock'] < 1 || empty($product['seller_open']) ? 'disabled' : '' ?>><?= $productExpired ? 'Expired' : (empty($product['seller_open']) ? 'Store closed' : 'Add to cart') ?></button>
             </form>
             <div class="detail-trust">✓ Secure checkout &nbsp; · &nbsp; ✓ COD available &nbsp; · &nbsp; ✓ Seller managed delivery</div>
             <p class="form-hint">Check this product's description for any product-specific return terms before ordering. Returns are limited to wrong or damaged items where the product is marked return-eligible. <a href="<?= esc(app_url('return-policy')) ?>">Read the Return Policy</a>.</p>
+            <?php if ($nutritionRows): ?>
+                <section class="product-nutrition" aria-labelledby="product-nutrition-heading">
+                    <h2 id="product-nutrition-heading">Nutrition information</h2>
+                    <p><?php if (($product['nutrition_basis'] ?? '') === 'per_serving'): ?>Per serving<?= !empty($product['serving_size']) ? ' (' . esc($product['serving_size']) . ')' : '' ?><?php else: ?>Per 100 g/ml<?= !empty($product['serving_size']) ? ' · Suggested serving size: ' . esc($product['serving_size']) : '' ?><?php endif; ?></p>
+                    <dl><?php foreach ($nutritionRows as $nutritionRow): ?><div><dt><?= esc($nutritionRow['label']) ?></dt><dd><?= esc($nutritionRow['value']) ?> <?= esc($nutritionRow['unit']) ?></dd></div><?php endforeach; ?></dl>
+                    <small>Seller-provided information. Check the package label for the latest details.</small>
+                </section>
+            <?php endif; ?>
         </div>
     </div>
 </section>

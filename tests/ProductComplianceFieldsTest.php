@@ -62,4 +62,15 @@ assertProductComplianceSame(
     'Product galleries should be primary-first and deduplicated.'
 );
 
+assertProductComplianceSame(
+    true,
+    product_is_expired('2026-12-28', new DateTimeImmutable('2026-12-29')),
+    'Products past their expiry date must be unavailable for sale.'
+);
+assertProductComplianceSame(
+    false,
+    product_is_expired('2026-12-29', new DateTimeImmutable('2026-12-29')),
+    'A product expiring today remains valid through its expiry date.'
+);
+
 fwrite(STDOUT, "Product compliance field checks passed.\n");

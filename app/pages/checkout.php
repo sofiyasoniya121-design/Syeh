@@ -3,6 +3,7 @@ require_once __DIR__ . '/../payments/GatewayFactory.php';
 require_once __DIR__ . '/../payments/CashfreeOrderLifecycle.php';
 require_once __DIR__ . '/../order-status-notifications.php';
 require_once __DIR__ . '/../order-delivery-preferences.php';
+require_once __DIR__ . '/../buyer-gst-details.php';
 
 $cashfreeGateway = GatewayFactory::make('cashfree');
 $cashfreeAvailable = $cashfreeGateway instanceof CashfreeGateway && $cashfreeGateway->isConfigured();
@@ -22,6 +23,11 @@ $cashfreeCheckout = is_array($_SESSION['cashfree_checkout'] ?? null) ? $_SESSION
 $cashfreeNotice = '';
 $giftMessageFormValue = is_string($_POST['gift_message'] ?? null) ? $_POST['gift_message'] : '';
 $requestedDeliveryDateFormValue = is_string($_POST['requested_delivery_date'] ?? null) ? $_POST['requested_delivery_date'] : '';
+$buyerGstFormValues = [
+    'buyer_gstin' => is_string($_POST['buyer_gstin'] ?? null) ? $_POST['buyer_gstin'] : '',
+    'buyer_business_name' => is_string($_POST['buyer_business_name'] ?? null) ? $_POST['buyer_business_name'] : '',
+    'buyer_business_address' => is_string($_POST['buyer_business_address'] ?? null) ? $_POST['buyer_business_address'] : '',
+];
 if ($cashfreeAvailable) {
     try {
         CashfreeOrderLifecycle::expireDue(db(), $cashfreeGateway);
@@ -107,6 +113,7 @@ $cart = $_SESSION['cart'] ?? [];
 $subtotal = 0;
 $cartItems = [];
 $hasUnavailableItems = false;
+$hasExpiredItems = false;
 $orderError = '';
 if ($cart) {
     try {
@@ -116,7 +123,7 @@ if ($cart) {
             throw new RuntimeException('Checkout cart contains no valid product IDs.');
         }
         $placeholders = str_repeat('?,', count($productIds) - 1) . '?';
-        $stmt = $pdo->prepare("SELECT p.id,p.vendor_id,p.name,p.price,p.stock FROM products p INNER JOIN vendors v ON v.id=p.vendor_id WHERE p.id IN ($placeholders) AND p.status='approved' AND p.deleted_at IS NULL AND v.status='approved'");
+        $stmt = $pdo->prepare("SELECT p.id,p.vendor_id,p.name,p.price,p.stock,p.expiry_date FROM products p INNER JOIN vendors v ON v.id=p.vendor_id WHERE p.id IN ($placeholders) AND p.status='approved' AND p.deleted_at IS NULL AND v.status='approved'");
         $stmt->execute($productIds);
         $dbProducts = $stmt->fetchAll(PDO::FETCH_ASSOC);
         $productMap = [];
@@ -128,7 +135,11 @@ if ($cart) {
             $qty = (int)($item['qty'] ?? 1);
             if ($qty > 0 && isset($productMap[$productId])) {
                 $product = $productMap[$productId];
-                if ($product['stock'] >= $qty) {
+                $expired = product_is_expired($product['expiry_date'] ?? null);
+                if ($expired) {
+                    $hasExpiredItems = true;
+                }
+                if (!$expired && $product['stock'] >= $qty) {
                     $cartItems[] = [
                         'id' => $productId,
                         'vendor_id' => $product['vendor_id'],
@@ -166,7 +177,9 @@ $deliverySlots = [
     'evening' => 'Evening (3:00 PM - 6:00 PM)',
 ];
 if ($hasUnavailableItems) {
-    $orderError = 'Some cart items are unavailable or out of stock. Please review your cart before checking out.';
+    $orderError = $hasExpiredItems
+        ? 'Expired products cannot be purchased. Remove them or choose an available alternative from your cart.'
+        : 'Some cart items are unavailable or out of stock. Please review your cart before checking out.';
 }
 $getCoupon = static function (PDO $connection, string $code, bool $forUpdate = false): ?array {
     $sql = 'SELECT id,vendor_id,discount_type,discount_value,min_order,max_discount,usage_limit,used_count FROM coupons WHERE code=? AND is_active=1 AND (starts_on IS NULL OR starts_on<=CURRENT_DATE) AND (expires_on IS NULL OR expires_on>=CURRENT_DATE) AND (usage_limit IS NULL OR used_count<usage_limit) LIMIT 1';
@@ -257,6 +270,18 @@ if (($_POST['place_order'] ?? '') === '1') {
     $pincode = trim((string)($_POST['pincode'] ?? ''));
     $deliverySlot = (string)($_POST['delivery_slot'] ?? '');
     $payment = (string)($_POST['payment'] ?? '');
+    $buyerGstError = '';
+    try {
+        $buyerGstDetails = normalize_buyer_gst_invoice_details($_POST);
+        $buyerGstFormValues = array_map(static fn($value): string => (string)($value ?? ''), $buyerGstDetails);
+    } catch (InvalidArgumentException $e) {
+        $buyerGstError = $e->getMessage();
+        $buyerGstDetails = [
+            'buyer_gstin' => null,
+            'buyer_business_name' => null,
+            'buyer_business_address' => null,
+        ];
+    }
     $giftMessageInput = $_POST['gift_message'] ?? '';
     $requestedDeliveryDateInput = $_POST['requested_delivery_date'] ?? '';
     $deliveryPreferenceError = '';
@@ -278,6 +303,8 @@ if (($_POST['place_order'] ?? '') === '1') {
         $orderError = 'Your cart has no available items. Please review it and try again.';
     } elseif ($deliveryPreferenceError !== '') {
         $orderError = $deliveryPreferenceError;
+    } elseif ($buyerGstError !== '') {
+        $orderError = $buyerGstError;
     } elseif ($name === '' || strlen($name) > 120 || strlen($mobile) !== 10 || $address === '' || strlen($address) > 10000 || $city === '' || strlen($city) > 100 || $state === '' || strlen($state) > 100 || !preg_match('/^\d{6}$/', $pincode)) {
         $orderError = 'Please provide a name, valid 10-digit mobile number, address, city, state, and 6-digit PIN code.';
     } elseif (!array_key_exists($deliverySlot, $deliverySlots)) {
@@ -296,7 +323,7 @@ if (($_POST['place_order'] ?? '') === '1') {
             $pdo->beginTransaction();
             $checkoutIds = array_column($cartItems, 'id');
             $checkoutPlaceholders = implode(',', array_fill(0, count($checkoutIds), '?'));
-            $lockProducts = $pdo->prepare("SELECT p.id,p.vendor_id,p.name,p.price,p.stock FROM products p INNER JOIN vendors v ON v.id=p.vendor_id WHERE p.id IN ($checkoutPlaceholders) AND p.status='approved' AND p.deleted_at IS NULL AND v.status='approved' AND v.store_open=1 FOR UPDATE");
+            $lockProducts = $pdo->prepare("SELECT p.id,p.vendor_id,p.name,p.price,p.stock,p.expiry_date FROM products p INNER JOIN vendors v ON v.id=p.vendor_id WHERE p.id IN ($checkoutPlaceholders) AND p.status='approved' AND p.deleted_at IS NULL AND v.status='approved' AND v.store_open=1 FOR UPDATE");
             $lockProducts->execute($checkoutIds);
             $lockedProducts = [];
             foreach ($lockProducts->fetchAll(PDO::FETCH_ASSOC) as $product) {
@@ -306,7 +333,13 @@ if (($_POST['place_order'] ?? '') === '1') {
             $lockedSubtotal = 0;
             foreach ($cartItems as $item) {
                 $product = $lockedProducts[$item['id']] ?? null;
-                if (!$product || (int)$product['stock'] < $item['qty']) {
+                if (!$product) {
+                    throw new RuntimeException('Product availability changed during checkout.');
+                }
+                if (product_is_expired($product['expiry_date'] ?? null)) {
+                    throw new RuntimeException('A cart product expired during checkout. Remove it and review your cart again.');
+                }
+                if ((int)$product['stock'] < $item['qty']) {
                     throw new RuntimeException('Product availability changed during checkout.');
                 }
                 $item['vendor_id'] = (int)$product['vendor_id'];
@@ -340,7 +373,7 @@ if (($_POST['place_order'] ?? '') === '1') {
             $orderStatus = $payment === 'cashfree' ? 'awaiting_payment' : 'placed';
             $paymentReference = $payment === 'cashfree' ? $orderNumber : null;
             if ($payment === 'cashfree') {
-                $insertOrder = $pdo->prepare('INSERT INTO orders (user_id,order_number,customer_name,mobile,email,address,city,state,pincode,delivery_slot,coupon_id,coupon_code,discount_amount,subtotal,delivery_fee,total,payment_method,payment_reference,payment_expires_at,payment_status,order_status) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)');
+                $insertOrder = $pdo->prepare('INSERT INTO orders (user_id,order_number,customer_name,mobile,email,address,city,state,buyer_gstin,buyer_business_name,buyer_business_address,pincode,delivery_slot,coupon_id,coupon_code,discount_amount,subtotal,delivery_fee,total,payment_method,payment_reference,payment_expires_at,payment_status,order_status) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)');
                 $insertOrder->execute([
                     $user['id'] ?? null,
                     $orderNumber,
@@ -350,6 +383,9 @@ if (($_POST['place_order'] ?? '') === '1') {
                     $address,
                     $city,
                     $state,
+                    $buyerGstDetails['buyer_gstin'],
+                    $buyerGstDetails['buyer_business_name'],
+                    $buyerGstDetails['buyer_business_address'],
                     $pincode,
                     $deliverySlot,
                     $lockedCoupon['id'] ?? null,
@@ -365,7 +401,7 @@ if (($_POST['place_order'] ?? '') === '1') {
                     $orderStatus,
                 ]);
             } else {
-                $insertOrder = $pdo->prepare('INSERT INTO orders (user_id,order_number,customer_name,mobile,email,address,city,state,pincode,delivery_slot,coupon_id,coupon_code,discount_amount,subtotal,delivery_fee,total,payment_method,payment_status,order_status) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)');
+                $insertOrder = $pdo->prepare('INSERT INTO orders (user_id,order_number,customer_name,mobile,email,address,city,state,buyer_gstin,buyer_business_name,buyer_business_address,pincode,delivery_slot,coupon_id,coupon_code,discount_amount,subtotal,delivery_fee,total,payment_method,payment_status,order_status) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)');
                 $insertOrder->execute([
                     $user['id'] ?? null,
                     $orderNumber,
@@ -375,6 +411,9 @@ if (($_POST['place_order'] ?? '') === '1') {
                     $address,
                     $city,
                     $state,
+                    $buyerGstDetails['buyer_gstin'],
+                    $buyerGstDetails['buyer_business_name'],
+                    $buyerGstDetails['buyer_business_address'],
                     $pincode,
                     $deliverySlot,
                     $lockedCoupon['id'] ?? null,
@@ -484,8 +523,12 @@ if (($_POST['place_order'] ?? '') === '1') {
             if ($pdo && $pdo->inTransaction()) {
                 $pdo->rollBack();
             }
-            error_log('Checkout order placement failed: ' . $e->getMessage());
-            $orderError = 'We could not place your order. Please check your cart and try again.';
+            if ($e instanceof PDOException && buyer_gst_invoice_columns_missing($e)) {
+                $orderError = 'GST invoice details are unavailable until migration 035 is applied. Your order was not placed.';
+            } else {
+                error_log('Checkout order placement failed: ' . $e->getMessage());
+                $orderError = 'We could not place your order. Please check your cart and try again.';
+            }
         }
     }
 }
@@ -569,6 +612,13 @@ if (($_POST['place_order'] ?? '') === '1') {
                         ]))) : '';
                         ?>
                         <label class="full"><span>Full address</span><textarea name="address" rows="4" required><?= esc($_POST['address'] ?? $defaultAddressText) ?></textarea></label>
+                    </div>
+                    <h2>GST invoice details (optional)</h2>
+                    <p class="form-hint">Only enter these for a business invoice. GSTIN format is checked, but it is not verified against a government registry.</p>
+                    <div class="form-grid">
+                        <label class="full"><span>Buyer GSTIN</span><input name="buyer_gstin" maxlength="15" pattern="[0-9]{2}[A-Za-z]{5}[0-9]{4}[A-Za-z][1-9A-Za-z][Zz][0-9A-Za-z]" value="<?= esc($buyerGstFormValues['buyer_gstin']) ?>" autocomplete="off"></label>
+                        <label class="full"><span>Business name</span><input name="buyer_business_name" maxlength="180" value="<?= esc($buyerGstFormValues['buyer_business_name']) ?>" autocomplete="organization"></label>
+                        <label class="full"><span>Registered business address</span><textarea name="buyer_business_address" rows="3" maxlength="1000" autocomplete="street-address"><?= esc($buyerGstFormValues['buyer_business_address']) ?></textarea></label>
                     </div>
                     <h2>Payment method</h2>
                     <label class="payment-option"><input type="radio" name="payment" value="cod" checked><span><strong>Cash on delivery</strong><small>Pay when your order is delivered</small></span></label>

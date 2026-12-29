@@ -42,6 +42,8 @@ jobs:
         run: php tests/ShopSearchTest.php
       - name: Validate related product safeguards
         run: php tests/RelatedProductTest.php
+      - name: Validate responsive product images
+        run: php tests/ProductResponsiveImagesTest.php
       - name: Validate GST invoice tax breakdown
         run: php tests/InvoiceGstTest.php
       - name: Validate PWA manifest and service worker

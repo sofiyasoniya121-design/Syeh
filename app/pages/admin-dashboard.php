@@ -679,7 +679,7 @@ if (in_array($action, ['approve_return', 'reject_return', 'approve_payout', 'rej
             }
             $adminSuccess = 'Product rejected.';
         } else {
-            $stmt = $pdo->prepare("UPDATE products SET status='deleted',deleted_at=NOW() WHERE id=? AND status<>'deleted'");
+            $stmt = $pdo->prepare("UPDATE products SET status='deleted',deleted_at=NOW(),variant_group_key=NULL,variant_label=NULL WHERE id=? AND status<>'deleted'");
             $stmt->execute([$id]);
             if ($stmt->rowCount() !== 1) {
                 throw new RuntimeException('Product was not found or is already removed.');
@@ -1168,19 +1168,32 @@ try {
 <div class="panel-card" id="database-migrations">
     <div class="panel-card-head">
         <h2>Database migrations</h2>
-        <?php $pendingMigrationCount = count(array_filter($migrationStatuses, static fn(array $migration): bool => !(bool)$migration['applied'])); ?>
-        <p><?= (int)$pendingMigrationCount ?> pending · <?= count($migrationStatuses) - (int)$pendingMigrationCount ?> applied</p>
+        <?php
+        $pendingMigrationCount = count(array_filter(
+            $migrationStatuses,
+            static fn(array $migration): bool => !(bool)$migration['applied'] && empty($migration['incomplete'])
+        ));
+        $incompleteMigrationCount = count(array_filter(
+            $migrationStatuses,
+            static fn(array $migration): bool => !empty($migration['incomplete'])
+        ));
+        $appliedMigrationCount = count($migrationStatuses) - $pendingMigrationCount - $incompleteMigrationCount;
+        ?>
+        <p><?= (int)$pendingMigrationCount ?> pending · <?= (int)$appliedMigrationCount ?> applied · <?= (int)$incompleteMigrationCount ?> require review</p>
     </div>
     <?php if ($migrationStatusError !== ''): ?><p class="form-error" role="alert"><?= esc($migrationStatusError) ?></p><?php endif; ?>
-    <p>Apply pending schema changes only after a verified restorable database backup. One migration failure stops later migrations in this action.</p>
+    <p>Apply pending schema changes only after a verified restorable database backup. A failure or incomplete schema stops the batch; repair incomplete schemas manually before applying pending migrations.</p>
     <?php if ($migrationStatuses): ?>
     <div class="table-wrap"><table><thead><tr><th>Migration</th><th>Status</th><th>Applied at</th></tr></thead><tbody>
     <?php foreach ($migrationStatuses as $migration): ?>
-    <tr><td><code><?= esc($migration['name']) ?></code></td><td><?= $migration['applied'] ? 'Applied' : 'Pending' ?></td><td><?= !empty($migration['applied_at']) ? esc(date('d M Y H:i', strtotime((string)$migration['applied_at']))) : '—' ?></td></tr>
+    <?php $migrationStatusLabel = !empty($migration['applied']) ? 'Applied' : (!empty($migration['incomplete']) ? 'Incomplete — manual review required' : 'Pending'); ?>
+    <tr><td><code><?= esc($migration['name']) ?></code></td><td><?= esc($migrationStatusLabel) ?></td><td><?= !empty($migration['applied_at']) ? esc(date('d M Y H:i', strtotime((string)$migration['applied_at']))) : '—' ?></td></tr>
     <?php endforeach; ?>
     </tbody></table></div>
     <?php endif; ?>
-    <?php if ($pendingMigrationCount > 0): ?>
+    <?php if ($incompleteMigrationCount > 0): ?>
+    <p class="form-error" role="alert">One or more migrations have a partial schema. The batch is disabled to avoid treating an incomplete change as successful.</p>
+    <?php elseif ($pendingMigrationCount > 0): ?>
     <form method="post" class="form-grid">
         <?= csrf_field() ?>
         <input type="hidden" name="action" value="apply_pending_migrations">

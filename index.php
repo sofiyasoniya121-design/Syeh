@@ -31,6 +31,7 @@ require_once __DIR__ . '/app/bootstrap.php';
 require_once __DIR__ . '/app/admin-two-factor.php';
 require_once __DIR__ . '/app/registration-captcha.php';
 require_once __DIR__ . '/app/site-content.php';
+require_once __DIR__ . '/app/product-seo.php';
 $business = business_profile();
 
 $page = basename((string)($_GET['page'] ?? 'home'));
@@ -39,7 +40,7 @@ $allowedPages = [
     'login', 'register', 'otp', 'vendors', 'vendor-register', 'about', 'contact', 'support',
     'privacy-policy', 'terms', 'refund-policy', 'shipping-policy', 'cancellation-policy', 'return-policy', 'marketplace', 'orders', 'wishlist',
     'role-login', 'seller-dashboard', 'admin-dashboard', 'super-admin-dashboard', 'change-password',
-    'forgot-password', 'reset-password', 'invoice', 'image-credits', 'link-watchdog', 'admin-two-factor', 'content-manager'
+    'forgot-password', 'reset-password', 'invoice', 'packing-slip', 'image-credits', 'link-watchdog', 'admin-two-factor', 'content-manager'
 ];
 if (!in_array($page, $allowedPages, true)) {
     http_response_code(404);
@@ -83,6 +84,30 @@ if ($siteBase === '.' || $siteBase === '/') {
     $siteBase = '';
 }
 $siteUrl = $siteBase . '/';
+$preloadedProduct = null;
+$preloadedProductLookupAttempted = false;
+$productSeoMetadata = null;
+if ($page === 'product' && $pdo instanceof PDO) {
+    $productSlug = trim((string)($_GET['slug'] ?? ''));
+    $productId = filter_var($_GET['id'] ?? null, FILTER_VALIDATE_INT);
+    if ($productSlug !== '' || ($productId !== false && $productId !== null && $productId > 0)) {
+        try {
+            require_once __DIR__ . '/app/product-images.php';
+            $productLookup = $pdo->prepare(
+                "SELECT p.*,v.id AS seller_id,v.shop_name AS seller_name,v.store_open AS seller_open
+                 FROM products p
+                 INNER JOIN vendors v ON v.id=p.vendor_id
+                 WHERE " . ($productSlug !== '' ? 'p.slug=?' : 'p.id=?') . "
+                   AND p.status='approved' AND p.deleted_at IS NULL AND v.status='approved'"
+            );
+            $productLookup->execute([$productSlug !== '' ? $productSlug : $productId]);
+            $preloadedProduct = $productLookup->fetch(PDO::FETCH_ASSOC) ?: null;
+            $preloadedProductLookupAttempted = true;
+        } catch (Throwable $e) {
+            error_log('Product SEO metadata lookup failed: ' . $e->getMessage());
+        }
+    }
+}
 $pageTitle = page_title($page);
 $pageDescription = page_description($page);
 $canonicalUrl = 'https://alienterprise.co.in' . app_url($page, [], false);
@@ -95,9 +120,23 @@ if ($page === 'product') {
         $canonicalUrl = 'https://alienterprise.co.in' . app_url('product', ['id' => $productId], false);
     }
 }
-$noIndexPages = ['cart', 'checkout', 'account', 'login', 'register', 'otp', 'orders', 'invoice', 'wishlist', 'support', 'role-login', 'seller-dashboard', 'admin-dashboard', 'super-admin-dashboard', 'change-password', 'forgot-password', 'reset-password', 'link-watchdog', 'admin-two-factor', 'content-manager'];
+if (is_array($preloadedProduct)) {
+    try {
+        $productImageForSeo = product_image_details($preloadedProduct);
+        $productSeoMetadata = product_seo_metadata(
+            $preloadedProduct,
+            $canonicalUrl,
+            empty($productImageForSeo['hidden']) ? (string)$productImageForSeo['url'] : ''
+        );
+        $pageTitle = $productSeoMetadata['title'];
+        $pageDescription = $productSeoMetadata['description'];
+    } catch (Throwable $e) {
+        error_log('Product SEO metadata generation failed: ' . $e->getMessage());
+    }
+}
+$noIndexPages = ['cart', 'checkout', 'account', 'login', 'register', 'otp', 'orders', 'invoice', 'packing-slip', 'wishlist', 'support', 'role-login', 'seller-dashboard', 'admin-dashboard', 'super-admin-dashboard', 'change-password', 'forgot-password', 'reset-password', 'link-watchdog', 'admin-two-factor', 'content-manager'];
 $robotsDirective = in_array($page, $noIndexPages, true) ? 'noindex,nofollow' : 'index,follow';
-if (in_array($page, ['reset-password', 'admin-two-factor', 'register', 'content-manager'], true)) {
+if (in_array($page, ['reset-password', 'admin-two-factor', 'register', 'content-manager', 'invoice', 'packing-slip'], true)) {
     header('Cache-Control: no-store, private');
 }
 if (in_array($page, ['reset-password', 'admin-two-factor', 'content-manager'], true)) {
@@ -121,18 +160,18 @@ if (in_array($page, ['reset-password', 'admin-two-factor', 'content-manager'], t
     <meta property="og:description" content="<?= esc($pageDescription) ?>">
     <meta property="og:type" content="website">
     <meta property="og:url" content="<?= esc($canonicalUrl) ?>">
-    <meta property="og:image" content="https://alienterprise.co.in/assets/images/product-fallback.svg">
+    <meta property="og:image" content="<?= esc($productSeoMetadata['image'] ?? 'https://alienterprise.co.in/assets/images/product-fallback.svg') ?>">
     <meta property="og:site_name" content="Alien Enterprise">
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:title" content="<?= esc($pageTitle) ?> | Alien Enterprise">
     <meta name="twitter:description" content="<?= esc($pageDescription) ?>">
-    <meta name="twitter:image" content="https://alienterprise.co.in/assets/images/product-fallback.svg">
+    <meta name="twitter:image" content="<?= esc($productSeoMetadata['image'] ?? 'https://alienterprise.co.in/assets/images/product-fallback.svg') ?>">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="<?= esc($siteUrl) ?>assets/css/style.css?v=20261227-1">
-    <link rel="stylesheet" href="<?= esc($siteUrl) ?>assets/css/form-feedback.css?v=20261227-1">
-    <?php if ($page === 'support'): ?><link rel="stylesheet" href="<?= esc($siteUrl) ?>assets/css/support.css?v=20261226-1"><?php endif; ?>
+    <link rel="stylesheet" href="<?= esc($siteUrl) ?>assets/css/style.css?v=20261229-7">
+    <link rel="stylesheet" href="<?= esc($siteUrl) ?>assets/css/form-feedback.css?v=20261229-1">
+    <?php if ($page === 'support'): ?><link rel="stylesheet" href="<?= esc($siteUrl) ?>assets/css/support.css?v=20261229-1"><?php endif; ?>
     <script type="application/ld+json">
     {
         "@context": "https://schema.org",
@@ -159,8 +198,12 @@ if (in_array($page, ['reset-password', 'admin-two-factor', 'content-manager'], t
         "taxId": <?= json_encode($business['gstin'], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) ?>
     }
     </script>
+    <?php if ($productSeoMetadata !== null): ?>
+    <script type="application/ld+json"><?= json_encode($productSeoMetadata['product_schema'], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR) ?></script>
+    <script type="application/ld+json"><?= json_encode($productSeoMetadata['breadcrumb_schema'], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR) ?></script>
+    <?php endif; ?>
 </head>
-<body class="<?= $page === 'invoice' ? 'invoice-page' : '' ?>">
+<body class="<?= $page === 'invoice' ? 'invoice-page' : ($page === 'packing-slip' ? 'packing-slip-page' : '') ?>">
 <header class="header">
     <div class="container nav">
         <a class="brand" href="<?= esc($siteUrl) ?>?page=home" aria-label="Alien Enterprise home">
@@ -246,6 +289,6 @@ require __DIR__ . '/app/pages/' . $page . '.php';
     <a href="<?= esc($siteUrl) ?>?page=cart"><span>▢</span><small>Cart</small></a>
     <a href="<?= esc($siteUrl) ?>?<?= $user ? 'page=account' : 'page=login' ?>"><span>◎</span><small><?= $user ? 'Account' : 'Login' ?></small></a>
 </nav>
-<script src="<?= esc($siteUrl) ?>assets/js/app.js?v=20261227-1"></script>
+<script src="<?= esc($siteUrl) ?>assets/js/app.js?v=20261229-3"></script>
 </body>
 </html>

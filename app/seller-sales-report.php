@@ -107,6 +107,77 @@ function seller_analytics_totals(array $dailyRows): array
     return $totals;
 }
 
+function seller_replenishment_quantity(int $stock, int $unitsSoldLast30Days): int
+{
+    if ($stock < 0 || $unitsSoldLast30Days < 0) {
+        throw new InvalidArgumentException('Stock and sales units cannot be negative.');
+    }
+
+    $targetStock = (int)ceil(($unitsSoldLast30Days / 30) * 14);
+    return max(0, $targetStock - $stock);
+}
+
+function seller_replenishment_suggestions(PDO $pdo, int $vendorId): array
+{
+    if ($vendorId < 1) {
+        throw new InvalidArgumentException('A valid seller account is required.');
+    }
+
+    $stmt = $pdo->prepare(
+        "SELECT p.id,p.name,p.stock,p.unit,COALESCE(sales.units_sold,0) AS units_sold_last_30_days
+         FROM products p
+         LEFT JOIN (
+             SELECT oi.product_id,SUM(oi.quantity) AS units_sold
+             FROM order_items oi
+             INNER JOIN orders o ON o.id=oi.order_id
+             INNER JOIN order_shipments s ON s.order_id=o.id AND s.vendor_id=oi.vendor_id AND s.status='delivered'
+             WHERE oi.vendor_id=? AND o.payment_status='paid'
+               AND o.created_at>=DATE_SUB(CURRENT_DATE, INTERVAL 30 DAY)
+             GROUP BY oi.product_id
+         ) sales ON sales.product_id=p.id
+         WHERE p.vendor_id=? AND p.status='approved' AND p.stock<=5
+         ORDER BY p.stock ASC,p.name ASC"
+    );
+    $stmt->execute([$vendorId, $vendorId]);
+    $suggestions = $stmt->fetchAll(PDO::FETCH_ASSOC);
+    foreach ($suggestions as &$suggestion) {
+        $suggestion['suggested_restock_quantity'] = seller_replenishment_quantity(
+            (int)$suggestion['stock'],
+            (int)$suggestion['units_sold_last_30_days']
+        );
+    }
+    unset($suggestion);
+    return $suggestions;
+}
+
+function seller_slow_sku_suggestions(PDO $pdo, int $vendorId): array
+{
+    if ($vendorId < 1) {
+        throw new InvalidArgumentException('A valid seller account is required.');
+    }
+
+    $stmt = $pdo->prepare(
+        "SELECT p.id,p.name,p.stock,p.unit,p.price
+         FROM products p
+         LEFT JOIN (
+             SELECT oi.product_id,SUM(oi.quantity) AS units_sold
+             FROM order_items oi
+             INNER JOIN orders o ON o.id=oi.order_id
+             INNER JOIN order_shipments s ON s.order_id=o.id AND s.vendor_id=oi.vendor_id AND s.status='delivered'
+             WHERE oi.vendor_id=? AND o.payment_status='paid'
+               AND o.created_at>=DATE_SUB(CURRENT_DATE, INTERVAL 90 DAY)
+             GROUP BY oi.product_id
+         ) sales ON sales.product_id=p.id
+         WHERE p.vendor_id=? AND p.status='approved' AND p.stock>0
+           AND p.created_at<DATE_SUB(CURRENT_DATE, INTERVAL 90 DAY)
+           AND COALESCE(sales.units_sold,0)=0
+         ORDER BY p.stock DESC,p.name ASC
+         LIMIT 20"
+    );
+    $stmt->execute([$vendorId, $vendorId]);
+    return $stmt->fetchAll(PDO::FETCH_ASSOC);
+}
+
 function seller_sales_report_csv_header(): array
 {
     return ['Order number', 'Order date', 'Line items', 'Your subtotal (INR)', 'Payment status', 'Order status'];

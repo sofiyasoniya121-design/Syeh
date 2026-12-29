@@ -533,6 +533,41 @@ function shop_search_terms(string $query): array
     return $unique;
 }
 
+function shop_search_barcode(string $query): ?string
+{
+    $query = normalize_shop_search_query($query);
+    return preg_match('/^\d{6,14}$/', $query) ? $query : null;
+}
+
+function shop_search_condition(string $query): array
+{
+    $query = normalize_shop_search_query($query);
+    if ($query === '') {
+        return ['sql' => '', 'params' => []];
+    }
+
+    $searchGroups = [];
+    $params = [];
+    $searchTerms = shop_search_terms($query);
+    if ($searchTerms === []) {
+        $searchTerms = [$query];
+    }
+    foreach ($searchTerms as $searchTerm) {
+        $term = '%' . $searchTerm . '%';
+        $searchGroups[] = '(p.name LIKE ? OR p.category LIKE ? OR v.shop_name LIKE ? OR p.name SOUNDS LIKE ? OR p.category SOUNDS LIKE ? OR v.shop_name SOUNDS LIKE ?)';
+        array_push($params, $term, $term, $term, $searchTerm, $searchTerm, $searchTerm);
+    }
+
+    $sql = '(' . implode(' AND ', $searchGroups) . ')';
+    $barcode = shop_search_barcode($query);
+    if ($barcode !== null) {
+        $sql = '(p.barcode_number=? OR ' . $sql . ')';
+        array_unshift($params, $barcode);
+    }
+
+    return ['sql' => $sql, 'params' => $params];
+}
+
 function grocery_categories(): array {
     return [
         'Atta & Flour',
@@ -566,6 +601,15 @@ function product_image_upload_path(string $imageUrl): ?string {
     }
 
     return dirname(__DIR__) . '/assets/uploads/products/' . $matches[1] . '.webp';
+}
+
+function product_image_upload_variant_path(string $imageUrl, int $width): ?string {
+    if (!in_array($width, [320, 640, 960], true)
+        || !preg_match('#\A/assets/uploads/products/([a-f0-9]{32})\.webp\z#', $imageUrl, $matches)) {
+        return null;
+    }
+
+    return dirname(__DIR__) . '/assets/uploads/products/' . $matches[1] . '-' . $width . '.webp';
 }
 
 function product_image_hidden_marker(): string {
@@ -670,6 +714,85 @@ function normalize_product_compliance_fields(array $input): array
     ];
 }
 
+function normalize_product_nutrition_fields(array $input): array
+{
+    $basis = trim((string)($input['nutrition_basis'] ?? ''));
+    $servingSize = trim((string)($input['serving_size'] ?? ''));
+    $nutrients = [
+        'energy_kcal',
+        'protein_g',
+        'carbohydrate_g',
+        'total_sugars_g',
+        'total_fat_g',
+        'saturated_fat_g',
+        'sodium_mg',
+    ];
+    $values = [];
+    $hasNutritionValue = false;
+
+    foreach ($nutrients as $field) {
+        $rawValue = trim((string)($input[$field] ?? ''));
+        if ($rawValue === '') {
+            $values[$field] = null;
+            continue;
+        }
+        $numericValue = filter_var($rawValue, FILTER_VALIDATE_FLOAT);
+        if ($numericValue === false
+            || !is_finite((float)$numericValue)
+            || $numericValue < 0
+            || $numericValue > 999999.99
+            || !preg_match('/^\d+(?:\.\d{1,2})?$/', $rawValue)) {
+            throw new InvalidArgumentException('Nutrition values must be non-negative numbers with up to two decimal places.');
+        }
+        $values[$field] = $numericValue;
+        $hasNutritionValue = true;
+    }
+
+    if (!$hasNutritionValue) {
+        if ($basis !== '' || $servingSize !== '') {
+            throw new InvalidArgumentException('Enter at least one nutrition value when choosing a serving basis.');
+        }
+        return [
+            'nutrition_basis' => null,
+            'serving_size' => null,
+        ] + $values;
+    }
+
+    if (!in_array($basis, ['per_100g', 'per_serving'], true)) {
+        throw new InvalidArgumentException('Choose whether nutrition values are per 100 g/ml or per serving.');
+    }
+    if (strlen($servingSize) > 80 || ($basis === 'per_serving' && $servingSize === '')) {
+        throw new InvalidArgumentException('Per-serving nutrition values require a serving size of at most 80 characters.');
+    }
+
+    return [
+        'nutrition_basis' => $basis,
+        'serving_size' => $servingSize !== '' ? $servingSize : null,
+    ] + $values;
+}
+
+function normalize_product_variant_fields(array $input): array
+{
+    foreach (['variant_group_key', 'variant_label'] as $field) {
+        if (isset($input[$field]) && !is_scalar($input[$field])) {
+            throw new InvalidArgumentException('Variant details must be plain text.');
+        }
+    }
+    $groupKey = strtolower(trim((string)($input['variant_group_key'] ?? '')));
+    $variantLabel = trim((string)($input['variant_label'] ?? ''));
+    if ($groupKey === '' && $variantLabel === '') {
+        return ['variant_group_key' => null, 'variant_label' => null];
+    }
+    if ($groupKey === '' || !preg_match('/^[a-z0-9][a-z0-9._-]{2,63}$/', $groupKey)) {
+        throw new InvalidArgumentException('Use a shared variant group key of 3–64 letters, numbers, dots, underscores or hyphens.');
+    }
+    if ($variantLabel === '' || strlen($variantLabel) > 80 || preg_match('/[\x00-\x1F\x7F]/', $variantLabel)) {
+        throw new InvalidArgumentException('Enter a variant label of up to 80 characters.');
+    }
+
+    return ['variant_group_key' => $groupKey, 'variant_label' => $variantLabel];
+}
+
 function product_shelf_life_status(?string $expiryDate, ?DateTimeImmutable $today = null): array
 {
     if ($expiryDate === null || trim($expiryDate) === '') {
@@ -688,6 +811,25 @@ function product_shelf_life_status(?string $expiryDate, ?DateTimeImmutable $toda
         return ['status' => 'expiring', 'label' => $days === 0 ? 'Expires today' : 'Expires in ' . $days . ' day(s)', 'days' => $days];
     }
     return ['status' => 'ok', 'label' => 'OK', 'days' => $days];
+}
+
+function product_is_expired(?string $expiryDate, ?DateTimeImmutable $today = null): bool
+{
+    return product_shelf_life_status($expiryDate, $today)['status'] === 'expired';
+}
+
+function seller_dispatch_sla_state(string $shipmentStatus, ?string $orderCreatedAt, ?int $now = null): string
+{
+    if ($shipmentStatus !== 'order_placed') {
+        return 'not_pending';
+    }
+
+    $createdAt = $orderCreatedAt !== null ? strtotime($orderCreatedAt) : false;
+    if ($createdAt === false) {
+        return 'unknown';
+    }
+
+    return $createdAt + 86400 <= ($now ?? time()) ? 'overdue' : 'due';
 }
 
 function active_master_catalog_item(PDO $pdo, int $catalogId): array {
@@ -738,44 +880,61 @@ function process_product_image_file(string $temporaryPath): string {
         throw new InvalidArgumentException('The uploaded image could not be decoded.');
     }
 
-    $scale = min(1, 1200 / max($width, $height));
-    $outputWidth = max(1, (int)round($width * $scale));
-    $outputHeight = max(1, (int)round($height * $scale));
-    $output = imagecreatetruecolor($outputWidth, $outputHeight);
-    if ($output === false) {
-        imagedestroy($source);
-        throw new RuntimeException('The uploaded image could not be processed.');
-    }
-
-    imagealphablending($output, false);
-    imagesavealpha($output, true);
-    $transparent = imagecolorallocatealpha($output, 0, 0, 0, 127);
-    imagefilledrectangle($output, 0, 0, $outputWidth, $outputHeight, $transparent);
-    if (!imagecopyresampled($output, $source, 0, 0, 0, 0, $outputWidth, $outputHeight, $width, $height)) {
-        imagedestroy($source);
-        imagedestroy($output);
-        throw new RuntimeException('The uploaded image could not be resized.');
-    }
-
     $uploadDirectory = dirname(__DIR__) . '/assets/uploads/products';
     if (!is_dir($uploadDirectory) && !mkdir($uploadDirectory, 0755, true) && !is_dir($uploadDirectory)) {
         imagedestroy($source);
-        imagedestroy($output);
         throw new RuntimeException('Product image storage could not be created.');
     }
 
     $filename = bin2hex(random_bytes(16)) . '.webp';
-    $destination = $uploadDirectory . '/' . $filename;
-    $saved = imagewebp($output, $destination, 82);
-    imagedestroy($source);
-    imagedestroy($output);
+    $basePath = $uploadDirectory . '/' . $filename;
+    $maximumScale = min(1, 1200 / max($width, $height));
+    $outputWidth = max(1, (int)round($width * $maximumScale));
+    $generatedPaths = [];
+    $targets = [320, 640, 960, $outputWidth];
+    $targets = array_values(array_unique(array_filter($targets, static fn(int $target): bool => $target <= $outputWidth)));
+    sort($targets);
 
-    if (!$saved) {
-        if (is_file($destination)) {
-            unlink($destination);
+    try {
+        foreach ($targets as $targetWidth) {
+            $isPrimary = $targetWidth === $outputWidth;
+            $scale = $targetWidth / $width;
+            $variantWidth = max(1, (int)round($width * $scale));
+            $variantHeight = max(1, (int)round($height * $scale));
+            $output = imagecreatetruecolor($variantWidth, $variantHeight);
+            if ($output === false) {
+                throw new RuntimeException('The uploaded image could not be processed.');
+            }
+
+            imagealphablending($output, false);
+            imagesavealpha($output, true);
+            $transparent = imagecolorallocatealpha($output, 0, 0, 0, 127);
+            imagefilledrectangle($output, 0, 0, $variantWidth, $variantHeight, $transparent);
+            if (!imagecopyresampled($output, $source, 0, 0, 0, 0, $variantWidth, $variantHeight, $width, $height)) {
+                imagedestroy($output);
+                throw new RuntimeException('The uploaded image could not be resized.');
+            }
+
+            $destination = $isPrimary
+                ? $basePath
+                : $uploadDirectory . '/' . pathinfo($filename, PATHINFO_FILENAME) . '-' . $targetWidth . '.webp';
+            $generatedPaths[] = $destination;
+            $saved = imagewebp($output, $destination, 82);
+            imagedestroy($output);
+            if (!$saved) {
+                throw new RuntimeException('The uploaded image could not be saved.');
+            }
         }
-        throw new RuntimeException('The uploaded image could not be saved.');
+    } catch (Throwable $e) {
+        foreach ($generatedPaths as $generatedPath) {
+            if (is_file($generatedPath)) {
+                unlink($generatedPath);
+            }
+        }
+        imagedestroy($source);
+        throw $e;
     }
+    imagedestroy($source);
 
     return '/assets/uploads/products/' . $filename;
 }
@@ -808,8 +967,21 @@ function store_product_image_upload(?array $upload): ?string {
 
 function delete_product_image_upload(string $imageUrl): void {
     $path = product_image_upload_path($imageUrl);
-    if ($path !== null && is_file($path) && !unlink($path)) {
-        error_log('Unable to remove an unreferenced product image upload.');
+    if ($path === null) {
+        return;
+    }
+
+    $paths = [$path];
+    foreach ([320, 640, 960] as $width) {
+        $variantPath = product_image_upload_variant_path($imageUrl, $width);
+        if ($variantPath !== null) {
+            $paths[] = $variantPath;
+        }
+    }
+    foreach ($paths as $imagePath) {
+        if (is_file($imagePath) && !unlink($imagePath)) {
+            error_log('Unable to remove an unreferenced product image upload.');
+        }
     }
 }
 
@@ -1350,6 +1522,7 @@ function create_seller_product_from_url_import(PDO $pdo, int $vendorId, array $i
     $imageUrl = trim((string)($input['image'] ?? $input['image_url'] ?? ''));
     $sourceUrl = trim((string)($input['product_source_url'] ?? ''));
     $compliance = normalize_product_compliance_fields($input);
+    $nutrition = normalize_product_nutrition_fields($input);
     $imageGallery = normalize_product_image_gallery((string)($input['image_gallery_urls'] ?? ''), $imageUrl);
 
     if ($name === '' || strlen($name) > 180 || strlen($brand) > 100
@@ -1387,8 +1560,18 @@ function create_seller_product_from_url_import(PDO $pdo, int $vendorId, array $i
 
         $slugBase = strtolower(trim((string)preg_replace('/[^a-z0-9]+/i', '-', $name), '-'));
         $slug = ($slugBase !== '' ? $slugBase : 'product') . '-' . bin2hex(random_bytes(4));
-        $insert = $pdo->prepare("INSERT INTO products (vendor_id,master_catalog_id,name,slug,sku,barcode_number,category,description,price,mrp,stock,unit,image_url,image_gallery_json,brand,hsn_code,expiry_date,manufacturing_date,batch_number,country_of_origin,status) VALUES (?,NULL,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?, 'pending')");
-        $insert->execute([
+        $insertColumns = [
+            'vendor_id', 'master_catalog_id', 'name', 'slug', 'sku', 'barcode_number', 'category',
+            'description', 'price', 'mrp', 'stock', 'unit', 'image_url', 'image_gallery_json', 'brand',
+            'hsn_code', 'expiry_date', 'manufacturing_date', 'batch_number', 'country_of_origin',
+            'nutrition_basis', 'serving_size', 'energy_kcal', 'protein_g', 'carbohydrate_g',
+            'total_sugars_g', 'total_fat_g', 'saturated_fat_g', 'sodium_mg',
+        ];
+        $insert = $pdo->prepare(
+            'INSERT INTO products (' . implode(',', $insertColumns) . ",status) VALUES ("
+            . implode(',', array_fill(0, count($insertColumns), '?')) . ",'pending')"
+        );
+        $insert->execute(array_merge([
             $vendorId,
             $name,
             $slug,
@@ -1408,7 +1591,7 @@ function create_seller_product_from_url_import(PDO $pdo, int $vendorId, array $i
             $compliance['manufacturing_date'],
             $compliance['batch_number'],
             $compliance['country_of_origin'],
-        ]);
+        ], array_values($nutrition)));
         $productId = (int)$pdo->lastInsertId();
         $pdo->commit();
         return $productId;
@@ -2094,7 +2277,7 @@ function admin_panel_action_capability(string $action): ?string {
         'update_commission' => 'manage_commissions',
         'create_staff', 'update_staff_role', 'suspend_staff', 'reactivate_staff' => 'manage_staff',
         'save_otp_settings' => 'manage_otp',
-        'reply_support_ticket', 'update_support_ticket' => 'manage_support',
+        'reply_support_ticket', 'update_support_ticket', 'assign_support_ticket' => 'manage_support',
         default => null,
     };
 }
