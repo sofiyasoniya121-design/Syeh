@@ -2,11 +2,11 @@
 
 ## Session Control
 
-**Last reorganized:** 2026-12-29 23:04 +05:30
+**Last reorganized:** 2026-12-29 23:12 +05:30
 **Repository:** `sofiyasoniya121-design/syeh`
 **GitHub account:** `sofiyasoniya121-design`
 **Git branch:** `main`
-**Latest application-code commit:** `bde8d2e`
+**Latest application-code commit:** `3e260ed`
 **Working rule:** implementation work is phased; database changes and deployment require separate verification and explicit approval.
 
 ## Status Legend
@@ -96,18 +96,18 @@
 
 ## Remaining
 
-- [LOCAL-ONLY] Seller-defined pack-size variants with separate listing, price, stock and approval; storefront options are limited to approved variants from the same seller. Migration `033` is pending.
-- [LOCAL-ONLY] Exact product search for 6–14 digit USB/Bluetooth scanner input plus browser-native camera barcode/QR scanning with explicit permission.
+- [PUSHED] Seller-defined pack-size variants with separate listing, price, stock and approval; storefront options are limited to approved variants from the same seller. Migration `033` is pending.
+- [PUSHED] Exact product search for 6–14 digit USB/Bluetooth scanner input plus browser-native camera barcode/QR scanning with explicit permission.
 - [PUSHED] Seller-provided ingredients, allergen details, and storage instructions can be entered during product create/edit and reviewed in Admin moderation; product detail pages label them unverified. Migration `036` is pending.
-- [LOCAL-ONLY] Product-specific SEO metadata, Product schema and breadcrumb schema.
-- [LOCAL-ONLY] Optional seller-entered nutrition facts with per-100 g/ml or per-serving basis; migration `031` is pending.
+- [PUSHED] Product-specific SEO metadata, Product schema and breadcrumb schema.
+- [PUSHED] Optional seller-entered nutrition facts with per-100 g/ml or per-serving basis; migration `031` was reported applied in the production Admin migration batch.
 - [DONE] Seller image uploads are converted to WebP and resized to at most 1200 px.
-- [LOCAL-ONLY] Uploaded product photos generate smaller WebP variants and responsive `srcset` candidates for product cards, product detail, wishlist and cart; CDN delivery remains planned.
-- [LOCAL-ONLY] Expired products are blocked from cart and checkout; FEFO allocation across inventory lots remains planned.
-- [LOCAL-ONLY] Slow-stock review suggestions for approved stocked products with no paid, delivered sales in 90 days; nothing is removed automatically.
+- [PUSHED] Uploaded product photos generate smaller WebP variants and responsive `srcset` candidates for product cards, product detail, wishlist and cart; CDN delivery remains planned.
+- [PUSHED] Expired products are blocked from cart and checkout; FEFO allocation across inventory lots remains planned.
+- [PUSHED] Slow-stock review suggestions for approved stocked products with no paid, delivered sales in 90 days; nothing is removed automatically.
 - [PLANNED] SKU assortment ranking and automated slow-SKU removal.
 - [PLANNED] Demand-driven replenishment.
-- [LOCAL-ONLY] Seller inventory cycle counts update stock under a row lock and retain previous/count values, actor and reason; migration `034` is pending.
+- [PUSHED] Seller inventory cycle counts update stock under a row lock and retain previous/count values, actor and reason; migration `034` is pending.
 - [PLANNED] Inventory transfer between sellers, stores or warehouses.
 - [DONE] Checkout rechecks stock inside database row locks; Redis is not currently required.
 
@@ -125,11 +125,11 @@
 - [PUSHED] Mobile-responsive layout.
 - [PUSHED] Mobile category disclosure.
 - [PUSHED] Wishlist.
-- [LOCAL-ONLY] Share saved product names and HTTPS links through WhatsApp.
+- [PUSHED] Share saved product names and HTTPS links through WhatsApp.
 - [PUSHED] Multiple delivery addresses.
 - [PUSHED] Cart quantity controls and stock validation.
 - [PUSHED] Persistent cart code.
-- [LOCAL-ONLY] Same-category, in-stock cart alternatives for unavailable items; customer confirmation required to add.
+- [PUSHED] Same-category, in-stock cart alternatives for unavailable items; customer confirmation required to add.
 - [PUSHED] Coupon support.
 - [PUSHED] COD checkout.
 - [PUSHED] Cashfree sandbox integration.
@@ -146,12 +146,12 @@
 - [MIGRATION-PENDING] Persistent cart migration `015-customer-cart-persistence.sql`.
 - [MIGRATION-PENDING] Gift/delivery-date migration `021-order-delivery-preferences.sql`.
 - [PLANNED] Hindi and regional language switch.
-- [LOCAL-ONLY] Browser speech-to-text search in English or Hindi; requires a supported browser and explicit microphone permission.
+- [PUSHED] Browser speech-to-text search in English or Hindi; requires a supported browser and explicit microphone permission.
 - [PLANNED] Image/barcode search.
 - [PLANNED] Trending and personalised product feed.
-- [LOCAL-ONLY] Accessible, dismissible toasts for success feedback.
-- [LOCAL-ONLY] Shop filter, clear-filter and pagination navigation show accessible skeleton placeholders, respecting reduced-motion settings.
-- [LOCAL-ONLY] Generic offline navigation shell; private and account pages are never cached.
+- [PUSHED] Accessible, dismissible toasts for success feedback.
+- [PUSHED] Shop filter, clear-filter and pagination navigation show accessible skeleton placeholders, respecting reduced-motion settings.
+- [PUSHED] Generic offline navigation shell; private and account pages are never cached.
 - [PLANNED] UPI/cards/netbanking live payment verification.
 
 ---
@@ -172,21 +172,20 @@
 - [PUSHED] GST-style invoice fields and CGST/SGST/IGST split.
 - [PUSHED] SKU/HSN display on invoice items.
 - [PUSHED] Seller GSTIN display for seller invoice.
-- [LOCAL-ONLY] Shiprocket webhook receiver and customer carrier scans; migration `013` and webhook configuration are not deployed.
+- [PUSHED] Shiprocket webhook receiver and customer carrier scans; migration `013` was reported applied in the production Admin migration batch. Provider webhook configuration remains unverified.
 - [PUSHED] Order-status email notifications.
 - [PUSHED] Cashfree reconciliation code.
 
 ## Pending/blocked
 
 - [MIGRATION-PENDING] Cashfree transaction migration `011-cashfree-payment-transactions.sql`.
-- [MIGRATION-PENDING] Shiprocket migration `013-shiprocket-live-tracking.sql`.
 - [BLOCKED] Live Cashfree verification and webhooks.
 - [PLANNED] GST e-invoice/e-way bill integration where required.
-- [LOCAL-ONLY] Optional buyer GSTIN, business name and registered address are snapshotted into orders and shown on invoices; format only is checked, not government-verified. Migration `035` is pending.
+- [PUSHED] Optional buyer GSTIN, business name and registered address are snapshotted into orders and shown on invoices; format only is checked, not government-verified. Migration `035` is pending.
 - [PLANNED] Seller-wise invoice aggregation for split sellers.
 - [PLANNED] PIN-code serviceability.
 - [PLANNED] Shipping fee by zone/distance.
-- [LOCAL-ONLY] Printable seller-scoped packing slips include only that store's order items and delivery details; they are not carrier-issued labels.
+- [PUSHED] Printable seller-scoped packing slips include only that store's order items and delivery details; they are not carrier-issued labels.
 - [PLANNED] Carrier-issued dispatch label integration.
 - [PLANNED] Courier selection and fallback.
 - [PLANNED] Live rider tracking map and dynamic ETA.
@@ -253,17 +252,17 @@
 ## Priority 1
 
 - [PLANNED] Smart order routing to eligible seller/warehouse.
-- [LOCAL-ONLY] Low-stock replenishment suggestions based on paid, delivered 30-day sales, with a 14-day coverage estimate; stock is not changed automatically.
+- [PUSHED] Low-stock replenishment suggestions based on paid, delivered 30-day sales, with a 14-day coverage estimate; stock is not changed automatically.
 - [PLANNED] Courier selection and fallback.
-- [LOCAL-ONLY] Informational 24-hour dispatch due/overdue indicator for un-dispatched orders; automated late-dispatch scoring remains planned.
+- [PUSHED] Informational 24-hour dispatch due/overdue indicator for un-dispatched orders; automated late-dispatch scoring remains planned.
 - [PLANNED] Return pickup workflow.
 - [PLANNED] Scheduled seller payouts.
 - [PLANNED] Coupon eligibility rules.
 - [DONE] Cashfree payment reconciliation code.
 - [PLANNED] Unified payment settlement ledger.
 - [DONE] Coupon eligibility checks for active dates, usage limit, minimum order and seller applicability.
-- [LOCAL-ONLY] Editable Hindi/English canned support reply drafts; sending still requires staff confirmation.
-- [LOCAL-ONLY] 24-hour first-response SLA tracking and human support-staff assignment; migration `030` must be applied before this UI can run against the database.
+- [PUSHED] Editable Hindi/English canned support reply drafts; sending still requires staff confirmation.
+- [PUSHED] 24-hour first-response SLA tracking and human support-staff assignment; migration `030` was reported applied in the production Admin migration batch.
 - [PLANNED] Geo-fenced offers.
 - [PLANNED] WhatsApp catalog/order integration.
 - [PLANNED] Push/SMS/WhatsApp notifications.
@@ -287,7 +286,7 @@
 # Phase 2 - Scale and Personalization
 
 - [DONE] Global popularity feed uses product view counts on Home and the Shop popular sort.
-- [LOCAL-ONLY] Customer-only homepage recommendations use paid-order and wishlist category interest; only currently approved products and sellers are shown.
+- [PUSHED] Customer-only homepage recommendations use paid-order and wishlist category interest; only currently approved products and sellers are shown.
 - [PLANNED] Product bundles and subscriptions.
 - [PLANNED] Loyalty points and wallet ledger.
 - [PLANNED] Referral rewards and cashback rules.
@@ -314,8 +313,8 @@
 ## Pre-push live/FTP check — 2026-12-29 20:08 +05:30
 
 - [DONE] Fetched `origin`; local `main` and GitHub `origin/main` are both at `c6be2a0`, with no other remote branches found.
-- [LOCAL-ONLY] The worktree still contains uncommitted application and test changes; these are not present on GitHub `main`.
-- [LIVE-CODE] Checked `https://alienterprise.co.in/`: the live HTML references `style.css?v=20261227-1` and `app.js?v=20261227-1`; local `index.php` references `style.css?v=20261229-7` and `app.js?v=20261229-3`.
+- [DONE] At the time of this historical pre-push check, application/test changes were uncommitted; they were subsequently pushed in `ca732d3`.
+- [DONE] Historical live-asset check at 20:08 was superseded by the later public-route/asset verification recorded under Completed.
 - [BLOCKED] The repository has only a PHP-checks GitHub Actions workflow, not a deployment workflow. The open Hostinger page was still loading the QA site's Git settings; no production deployment was confirmed.
 - [BLOCKED] Hostinger hPanel confirms the active FTP hostname and production folder. The hostname does not resolve from this environment; routing the provided FTP IP while validating TLS against the official hostname also failed certificate verification. No upload was started; do not disable certificate validation or fall back to plaintext FTP, and do not copy the password into this notebook or chat.
 - [DONE] SmartFTP is installed locally. It was not opened or used; the user requested no MCP/UI interaction.
@@ -341,13 +340,14 @@
 
 - [PUSHED] Optional authenticator 2FA across customer, seller and administrative roles was pushed to GitHub `main` as `304125a`; no deployment or database migration was run.
 - [PUSHED] Seller-provided product attributes were pushed to GitHub `main` as `bde8d2e`; migration `036` is pending and no production migration or deployment was run.
+- [DONE] Cache invalidation for the product-attribute stylesheet is committed as `3e260ed` with CSS URL version `20261229-9` and service-worker cache `v3`; Hostinger deployment remains pending.
 
 ## Completed
 
 - [DONE] Migration 026 local restore/test and production rollout.
 - [DONE] Production database identified as `u806999427_sarukh`.
 - [DONE] GitHub `main` pushed and Actions passed.
-- [LIVE-CODE] Customer, seller and admin routes return HTTP 200.
+- [LIVE-CODE] The 2026-12-29 23:10 live check confirmed homepage, `/login`, `/seller/login` and `/admin/login` return HTTP 200. Live CSS `20261229-8` contained `.product-attributes`; live JS `20261229-4` contained authenticator QR behavior. This predates cache invalidation commit `3e260ed`; the new CSS URL/service-worker cache is not live until Hostinger deploys it.
 - [LIVE-CODE] Separate cookies confirmed.
 
 ## Pending migrations
