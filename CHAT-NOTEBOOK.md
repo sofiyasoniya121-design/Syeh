@@ -356,6 +356,7 @@
 - PWA manifest and service worker.
 - CMS support for Shop, Support and Image Credits.
 - Nested Admin sidebar.
+- Super Admin database migration page with applied/pending status and APPLY confirmation.
 - Migration 029 public CMS expansion.
 - Migration 027 barcode field.
 - Migration 028 product gallery field.

@@ -13,6 +13,7 @@ foreach ([
     'Orders & Support',
     'Customers & Marketing',
     'Staff & Settings',
+    'database-migrations',
     'admin-menu-section',
 ] as $required) {
     if (!str_contains($source, $required)) {

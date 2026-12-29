@@ -2,6 +2,7 @@
 require_once __DIR__ . '/../product-images.php';
 require_once __DIR__ . '/../order-status-notifications.php';
 require_once __DIR__ . '/../order-delivery-preferences.php';
+require_once __DIR__ . '/../admin-migrations.php';
 require_role(admin_panel_roles(), 'admin-login');
 $cashfreeReconciliationReady = false;
 $cashfreeReconciliationError = '';
@@ -60,6 +61,7 @@ $adminTabs = [
     'staff-management' => ['Staff Management', 'manage_staff'],
     'otp-settings' => ['OTP settings', 'manage_otp'],
     'audit-logs' => ['Audit logs', 'view_audit'],
+    'database-migrations' => ['Database migrations', 'manage_staff'],
 ];
 $adminMenuSections = [
     'Dashboard' => ['overview'],
@@ -67,13 +69,13 @@ $adminMenuSections = [
     'Sellers' => ['seller-applications', 'seller-bank-accounts', 'seller-payouts', 'seller-commissions'],
     'Orders & Support' => ['orders', 'payment-transactions', 'returns', 'reviews'],
     'Customers & Marketing' => ['customers', 'coupons', 'homepage-banners'],
-    'Staff & Settings' => ['staff-management', 'otp-settings', 'audit-logs'],
+    'Staff & Settings' => ['staff-management', 'otp-settings', 'database-migrations', 'audit-logs'],
 ];
 $adminTabAllowed = static function (string $tab) use ($adminTabs, $adminCan, $isTopAdmin): bool {
     if (!isset($adminTabs[$tab])) {
         return false;
     }
-    if (in_array($tab, ['staff-management', 'otp-settings'], true) && !$isTopAdmin) {
+    if (in_array($tab, ['staff-management', 'otp-settings', 'database-migrations'], true) && !$isTopAdmin) {
         return false;
     }
     $capability = $adminTabs[$tab][1];
@@ -104,7 +106,36 @@ if (($_GET['export'] ?? '') === 'orders') {
     exit;
 }
 $action = (string)($_POST['action'] ?? '');
-if ($action !== '') {
+if ($action === 'apply_pending_migrations') {
+    require_csrf();
+    if (strtolower((string)($user['role'] ?? '')) !== 'super_admin') {
+        http_response_code(403);
+        exit('Only the Super Admin can apply database migrations.');
+    }
+    if (($_POST['migration_confirmation'] ?? '') !== 'APPLY') {
+        $adminError = 'Type APPLY exactly to confirm pending database migrations.';
+    } else {
+        try {
+            $migrationResult = admin_migration_apply_pending($pdo, (int)$user['id']);
+            audit_log('database_migrations_applied', [
+                'applied' => $migrationResult['applied'],
+                'skipped' => $migrationResult['skipped'],
+                'failed' => $migrationResult['failed'],
+            ]);
+            if ($migrationResult['failed']) {
+                $failedNames = implode(', ', array_column($migrationResult['failed'], 'name'));
+                $adminError = 'Some migrations failed: ' . $failedNames . '. Review the migration details and server error log.';
+            } else {
+                $adminSuccess = count($migrationResult['applied']) . ' migration(s) applied; '
+                    . count($migrationResult['skipped']) . ' migration(s) already applied.';
+            }
+        } catch (Throwable $e) {
+            error_log('Admin migration action failed: ' . $e->getMessage());
+            $adminError = 'The migration action could not be completed.';
+        }
+    }
+}
+if ($action !== '' && $action !== 'apply_pending_migrations') {
     require_csrf();
     $requiredCapability = admin_panel_action_capability($action);
     if ($requiredCapability === null || !admin_panel_can($user, $requiredCapability)) {
@@ -855,6 +886,16 @@ if ($activeAdminTab === 'orders' && $orders) {
             : 'Gift messages and preferred dates are temporarily unavailable.';
     }
 }
+$migrationStatuses = [];
+$migrationStatusError = '';
+if ($activeAdminTab === 'database-migrations' && $isTopAdmin) {
+    try {
+        $migrationStatuses = admin_migration_statuses($pdo);
+    } catch (Throwable $e) {
+        error_log('Admin migration status load failed: ' . $e->getMessage());
+        $migrationStatusError = 'Migration status could not be loaded.';
+    }
+}
 ?>
 <section class="panel-page admin-panel"><div class="container panel-layout">
 <details class="panel-sidebar panel-sidebar-drawer" open><summary>Admin Panel navigation</summary>
@@ -1121,6 +1162,34 @@ try {
 <label><span>DLT template ID</span><input name="sms_template_id" inputmode="numeric" value="<?= esc($otpSettings['sms']['template_id']) ?>"></label>
 <label class="full"><span>SMS endpoint (Textlocal HTTPS endpoint)</span><input name="sms_endpoint" type="url" value="<?= esc($otpSettings['sms']['endpoint']) ?>"></label>
 <button class="button primary full" type="submit">Save OTP settings</button></form>
+</div>
+<?php endif; ?>
+<?php if ($activeAdminTab === 'database-migrations' && $isTopAdmin): ?>
+<div class="panel-card" id="database-migrations">
+    <div class="panel-card-head">
+        <h2>Database migrations</h2>
+        <?php $pendingMigrationCount = count(array_filter($migrationStatuses, static fn(array $migration): bool => !(bool)$migration['applied'])); ?>
+        <p><?= (int)$pendingMigrationCount ?> pending · <?= count($migrationStatuses) - (int)$pendingMigrationCount ?> applied</p>
+    </div>
+    <?php if ($migrationStatusError !== ''): ?><p class="form-error" role="alert"><?= esc($migrationStatusError) ?></p><?php endif; ?>
+    <p>Apply pending schema changes only after a verified restorable database backup. One migration failure stops later migrations in this action.</p>
+    <?php if ($migrationStatuses): ?>
+    <div class="table-wrap"><table><thead><tr><th>Migration</th><th>Status</th><th>Applied at</th></tr></thead><tbody>
+    <?php foreach ($migrationStatuses as $migration): ?>
+    <tr><td><code><?= esc($migration['name']) ?></code></td><td><?= $migration['applied'] ? 'Applied' : 'Pending' ?></td><td><?= !empty($migration['applied_at']) ? esc(date('d M Y H:i', strtotime((string)$migration['applied_at']))) : '—' ?></td></tr>
+    <?php endforeach; ?>
+    </tbody></table></div>
+    <?php endif; ?>
+    <?php if ($pendingMigrationCount > 0): ?>
+    <form method="post" class="form-grid">
+        <?= csrf_field() ?>
+        <input type="hidden" name="action" value="apply_pending_migrations">
+        <label class="full"><span>Type APPLY to confirm</span><input name="migration_confirmation" maxlength="5" pattern="APPLY" required></label>
+        <button class="button primary" type="submit" data-confirm="Apply every pending database migration now?">Apply pending migrations</button>
+    </form>
+    <?php else: ?>
+    <p class="form-success" role="status">All recognized migrations are applied.</p>
+    <?php endif; ?>
 </div>
 <?php endif; ?>
 <?php if ($activeAdminTab === 'audit-logs' && $adminCan('view_audit')): ?><div class="panel-card" id="audit-log"><div class="panel-card-head"><h2>Recent audit events</h2><p>Actions are retained in the database and application logs.</p></div>

@@ -48,6 +48,8 @@ jobs:
         run: php tests/PWATest.php
       - name: Validate nested admin menu
         run: php tests/AdminNestedMenuTest.php
+      - name: Validate admin migration runner
+        run: php tests/AdminMigrationTest.php
       - name: Validate Link Watchdog
         run: php tests/LinkWatchdogTest.php
       - name: Validate admin two-factor authentication
