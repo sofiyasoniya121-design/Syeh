@@ -6,7 +6,7 @@
 **Repository:** `sofiyasoniya121-design/syeh`
 **GitHub account:** `sofiyasoniya121-design`
 **Git branch:** `main`
-**Current pushed commit:** `c6be2a0`
+**Current pushed commit:** `ca732d3`
 **Working rule:** implementation work is phased; database changes and deployment require separate verification and explicit approval.
 
 ## Status Legend
@@ -310,7 +310,7 @@
 
 # Deployment and Database Rollout
 
-## Latest live deployment check — 2026-12-29 20:08 +05:30
+## Pre-push live/FTP check — 2026-12-29 20:08 +05:30
 
 - [DONE] Fetched `origin`; local `main` and GitHub `origin/main` are both at `c6be2a0`, with no other remote branches found.
 - [LOCAL-ONLY] The worktree still contains uncommitted application and test changes; these are not present on GitHub `main`.
@@ -321,6 +321,13 @@
 - [USER-DIRECTED] For this deployment attempt, the user explicitly waived taking a new production backup.
 - [MIGRATION-PENDING] Schema-dependent local changes still require migrations listed below; no production migration was run.
 - [BLOCKED] No certificate-valid FTP hostname or migration scope was supplied; the safe default is no database migration and no upload until FTPS can verify the server identity.
+
+## Git handoff — 2026-12-29 20:59 +05:30
+
+- [PUSHED] Application code, migration files, tests and notebook changes pushed to GitHub `main` as `ca732d3` (`Add marketplace operations and catalog features`); local `main` and `origin/main` are synchronized.
+- [DONE] `Book1.xlsx` was intentionally excluded from the application-code push.
+- [USER-DIRECTED] The user will trigger Hostinger's Git deployment manually. No Hostinger deployment or production database migration has been run from this session.
+- [MIGRATION-PENDING] Schema migrations remain unapplied; database-dependent features may need those migrations after code deployment.
 
 ## Completed
 
