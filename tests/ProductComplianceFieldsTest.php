@@ -45,4 +45,10 @@ try {
 }
 assertProductComplianceSame(true, $invalidBarcodeCaptured, 'Short barcodes should be rejected.');
 
+$today = new DateTimeImmutable('2026-12-29');
+assertProductComplianceSame('expired', product_shelf_life_status('2026-12-28', $today)['status'], 'Past expiry dates should be expired.');
+assertProductComplianceSame('expiring', product_shelf_life_status('2027-01-10', $today)['status'], 'Dates inside 30 days should be expiring.');
+assertProductComplianceSame('ok', product_shelf_life_status('2027-03-01', $today)['status'], 'Dates outside 30 days should be healthy.');
+assertProductComplianceSame('unknown', product_shelf_life_status(null, $today)['status'], 'Missing expiry date should remain unknown.');
+
 fwrite(STDOUT, "Product compliance field checks passed.\n");

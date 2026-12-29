@@ -626,6 +626,26 @@ function normalize_product_compliance_fields(array $input): array
     ];
 }
 
+function product_shelf_life_status(?string $expiryDate, ?DateTimeImmutable $today = null): array
+{
+    if ($expiryDate === null || trim($expiryDate) === '') {
+        return ['status' => 'unknown', 'label' => 'Not set', 'days' => null];
+    }
+    $today = $today ?? new DateTimeImmutable('today');
+    $expiry = DateTimeImmutable::createFromFormat('!Y-m-d', $expiryDate);
+    if (!$expiry) {
+        return ['status' => 'unknown', 'label' => 'Invalid', 'days' => null];
+    }
+    $days = (int)$today->diff($expiry)->format('%r%a');
+    if ($days < 0) {
+        return ['status' => 'expired', 'label' => 'Expired', 'days' => $days];
+    }
+    if ($days <= 30) {
+        return ['status' => 'expiring', 'label' => $days === 0 ? 'Expires today' : 'Expires in ' . $days . ' day(s)', 'days' => $days];
+    }
+    return ['status' => 'ok', 'label' => 'OK', 'days' => $days];
+}
+
 function active_master_catalog_item(PDO $pdo, int $catalogId): array {
     $stmt = $pdo->prepare('SELECT id,name,category,description,unit,suggested_price,mrp,image_url FROM master_product_catalog WHERE id=? AND is_active=1');
     $stmt->execute([$catalogId]);
