@@ -26,6 +26,10 @@ if (!is_string($sw)
     || !str_contains($sw, "'/assets/js/qrcode-generator.js'")) {
     throw new RuntimeException('The service worker must define static caching.');
 }
+if (!str_contains($index, 'style.css?v=20261229-9')
+    || !str_contains($sw, "CACHE_NAME = 'alien-enterprise-static-v3'")) {
+    throw new RuntimeException('Product detail style changes must invalidate browser and service-worker caches.');
+}
 if (!str_contains($index, 'qrcode-generator.js?v=20261229-1')
     || !str_contains($index, "header('Cache-Control: no-store, private')")
     || !str_contains($index, "header('Referrer-Policy: no-referrer')")) {
