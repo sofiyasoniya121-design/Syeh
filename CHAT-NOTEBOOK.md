@@ -6,7 +6,7 @@
 **Repository:** `sofiyasoniya121-design/syeh`
 **GitHub account:** `sofiyasoniya121-design`
 **Git branch:** `main`
-**Current pushed commit:** `ca732d3`
+**Latest application-code commit:** `867030e`
 **Working rule:** implementation work is phased; database changes and deployment require separate verification and explicit approval.
 
 ## Status Legend
@@ -333,7 +333,7 @@
 - [USER-DIRECTED] The user ran the Admin migration batch in production. The Admin screen showed 21 applied and 4 pending; `032-support-ticket-order-link.sql` failed, while `033`–`035` remained pending. The successful batch included `013`, `030` and `031`.
 - [DONE] Reproduced the reported foreign-key error on an isolated local MariaDB 12.3 instance using only minimal synthetic tables: `orders.id INT UNSIGNED` versus migration column `order_id BIGINT UNSIGNED` produced MySQL error 1005.
 - [DONE] Verified the failed ALTER left no `support_tickets.order_id` column in the local reproduction. Changing the migration column to `INT UNSIGNED` then applied successfully and created `int(10) unsigned`.
-- [PUSHED] Migration `032` now uses `INT UNSIGNED`, matching `orders.id`; the focused support-ticket test guards this type. No production database was accessed or changed by the assistant.
+- [PUSHED] Migration `032` now uses `INT UNSIGNED`, matching `orders.id`; the focused support-ticket test guards this type. Fix pushed as `867030e`. No production database was accessed or changed by the assistant.
 - [MIGRATION-PENDING] After the user deploys the Git update, retry migration `032` in the Admin UI. If the UI reports an incomplete schema, inspect the existing column/index state before retrying.
 
 ## Completed
@@ -376,7 +376,7 @@
 - `3f7a6fd` Related products.
 - `c6be2a0` Admin database migration controls.
 
-## Current local-only work
+## Features pushed to GitHub; production deployment not confirmed
 
 - Stop the Admin migration batch immediately on the first unreadable or failed migration.
 - Block migration batches when existing tables/columns/indexes indicate a partial schema; require manual review first.
@@ -385,21 +385,21 @@
 - PWA navigation fallback serves a generic offline page without caching authenticated responses; versioned asset URLs match cached paths.
 - Success messages are promoted to accessible, dismissible toasts; errors stay inline.
 - Approved product pages expose product-specific metadata and Product/Breadcrumb structured data.
-- Product nutrition facts are optional, range-checked and clearly marked as seller-provided; migration `031` is not applied.
+- Product nutrition facts are optional, range-checked and clearly marked as seller-provided; the Admin migration panel reports `031` applied.
 - Shop search resolves exact 6–14 digit barcode input from keyboard-style scanners and supports browser-native camera barcode/QR detection when available.
 - Shop search offers Hindi/English browser voice input, requires user microphone permission and leaves the transcript for review before search.
 - Expired products cannot be added to cart or purchased at checkout; lot-level FEFO allocation remains unimplemented.
 - Seller order inbox shows an informational 24-hour dispatch target and overdue state; it does not automatically penalize sellers.
 - Seller product page lists mature stocked SKUs with no paid, delivered 90-day sales for manual review; no stock or listing is changed automatically.
 - Cart suggests in-stock alternatives from approved open sellers without silently replacing items.
-- Support inbox drafts bilingual replies and tracks a 24-hour first-response target with explicit staff assignment; migration `030` is not applied.
+- Support inbox drafts bilingual replies and tracks a 24-hour first-response target with explicit staff assignment; the Admin migration panel reports `030` applied.
 - Pre-existing worktree changes also hide placeholder product images in storefront/cart views.
-- Pre-existing Shiprocket webhook and customer live-scan display are local-only; migration `013` and webhook token configuration remain prerequisites.
+- Shiprocket webhook and customer live-scan display code is pushed; migration `013` is applied, but webhook token configuration remains a prerequisite.
 
 ## GitHub Actions
 
 - Run `#39` passed for related products.
-- Latest local-only changes have full PHP lint/test suite coverage locally but require commit/push to run the corresponding GitHub workflow.
+- Migration fix `867030e` is pushed and `main` is synchronized; GitHub Actions status for this commit was not checked in this session.
 
 ---
 
