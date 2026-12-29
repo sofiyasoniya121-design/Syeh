@@ -587,6 +587,8 @@ function normalize_optional_product_date(string $value, string $fieldLabel): ?st
 function normalize_product_compliance_fields(array $input): array
 {
     $hsnCode = strtoupper(trim((string)($input['hsn_code'] ?? '')));
+    $barcodeNumber = preg_replace('/\D/', '', (string)($input['barcode_number'] ?? ''));
+    $barcodeNumber = is_string($barcodeNumber) ? $barcodeNumber : '';
     $batchNumber = trim((string)($input['batch_number'] ?? ''));
     $countryOfOrigin = trim((string)($input['country_of_origin'] ?? ''));
     $manufacturingDate = normalize_optional_product_date(
@@ -601,6 +603,9 @@ function normalize_product_compliance_fields(array $input): array
     if ($hsnCode !== '' && (!preg_match('/^\d{4,8}$/', $hsnCode))) {
         throw new InvalidArgumentException('HSN code must contain 4 to 8 digits.');
     }
+    if ($barcodeNumber !== '' && !preg_match('/^\d{6,14}$/', $barcodeNumber)) {
+        throw new InvalidArgumentException('Barcode must contain 6 to 14 digits.');
+    }
     if (strlen($batchNumber) > 50) {
         throw new InvalidArgumentException('Batch number must be at most 50 characters.');
     }
@@ -613,6 +618,7 @@ function normalize_product_compliance_fields(array $input): array
 
     return [
         'hsn_code' => $hsnCode !== '' ? $hsnCode : null,
+        'barcode_number' => $barcodeNumber !== '' ? $barcodeNumber : null,
         'manufacturing_date' => $manufacturingDate,
         'expiry_date' => $expiryDate,
         'batch_number' => $batchNumber !== '' ? $batchNumber : null,
@@ -1306,15 +1312,23 @@ function create_seller_product_from_url_import(PDO $pdo, int $vendorId, array $i
                 throw new InvalidArgumentException('This SKU is already used by another product in your store.');
             }
         }
+        if ($compliance['barcode_number'] !== null) {
+            $barcodeCheck = $pdo->prepare("SELECT id FROM products WHERE vendor_id=? AND barcode_number=? AND status<>'deleted' LIMIT 1 FOR UPDATE");
+            $barcodeCheck->execute([$vendorId, $compliance['barcode_number']]);
+            if ($barcodeCheck->fetchColumn()) {
+                throw new InvalidArgumentException('This barcode is already used by another product in your store.');
+            }
+        }
 
         $slugBase = strtolower(trim((string)preg_replace('/[^a-z0-9]+/i', '-', $name), '-'));
         $slug = ($slugBase !== '' ? $slugBase : 'product') . '-' . bin2hex(random_bytes(4));
-        $insert = $pdo->prepare("INSERT INTO products (vendor_id,master_catalog_id,name,slug,sku,category,description,price,mrp,stock,unit,image_url,brand,hsn_code,expiry_date,manufacturing_date,batch_number,country_of_origin,status) VALUES (?,NULL,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?, 'pending')");
+        $insert = $pdo->prepare("INSERT INTO products (vendor_id,master_catalog_id,name,slug,sku,barcode_number,category,description,price,mrp,stock,unit,image_url,brand,hsn_code,expiry_date,manufacturing_date,batch_number,country_of_origin,status) VALUES (?,NULL,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?, 'pending')");
         $insert->execute([
             $vendorId,
             $name,
             $slug,
             $sku !== '' ? $sku : null,
+            $compliance['barcode_number'],
             $category,
             $description,
             $price,
@@ -1636,17 +1650,25 @@ function manage_admin_product(PDO $pdo, array $user, string $action, array $inpu
                 throw new InvalidArgumentException('This SKU is already used by another product in the selected store.');
             }
         }
+        if ($compliance['barcode_number'] !== null) {
+            $barcodeCheck = $pdo->prepare("SELECT id FROM products WHERE vendor_id=? AND barcode_number=? AND status<>'deleted' AND id<>? LIMIT 1 FOR UPDATE");
+            $barcodeCheck->execute([$productVendorId, $compliance['barcode_number'], (int)$productId]);
+            if ($barcodeCheck->fetchColumn()) {
+                throw new InvalidArgumentException('This barcode is already used by another product in the selected store.');
+            }
+        }
 
         if ($isCreate) {
             $slugBase = strtolower(trim((string)preg_replace('/[^a-z0-9]+/i', '-', $name), '-'));
             $slug = ($slugBase !== '' ? $slugBase : 'product') . '-' . bin2hex(random_bytes(4));
-            $stmt = $pdo->prepare('INSERT INTO products (vendor_id,master_catalog_id,name,slug,sku,brand,category,description,price,mrp,stock,unit,image_url,hsn_code,expiry_date,manufacturing_date,batch_number,country_of_origin,status) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)');
+            $stmt = $pdo->prepare('INSERT INTO products (vendor_id,master_catalog_id,name,slug,sku,barcode_number,brand,category,description,price,mrp,stock,unit,image_url,hsn_code,expiry_date,manufacturing_date,batch_number,country_of_origin,status) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)');
             $stmt->execute([
                 $productVendorId,
                 $catalogId,
                 $name,
                 $slug,
                 $sku !== '' ? $sku : null,
+                $compliance['barcode_number'],
                 $brand !== '' ? $brand : null,
                 $category,
                 $description,
@@ -1664,11 +1686,12 @@ function manage_admin_product(PDO $pdo, array $user, string $action, array $inpu
             ]);
             $productId = (int)$pdo->lastInsertId();
         } else {
-            $stmt = $pdo->prepare('UPDATE products SET master_catalog_id=?,name=?,sku=?,brand=?,category=?,description=?,image_url=?,price=?,mrp=?,stock=?,unit=?,hsn_code=?,expiry_date=?,manufacturing_date=?,batch_number=?,country_of_origin=?,status=?,deleted_at=IF(?=\'deleted\',COALESCE(deleted_at,NOW()),NULL) WHERE id=?');
+            $stmt = $pdo->prepare('UPDATE products SET master_catalog_id=?,name=?,sku=?,barcode_number=?,brand=?,category=?,description=?,image_url=?,price=?,mrp=?,stock=?,unit=?,hsn_code=?,expiry_date=?,manufacturing_date=?,batch_number=?,country_of_origin=?,status=?,deleted_at=IF(?=\'deleted\',COALESCE(deleted_at,NOW()),NULL) WHERE id=?');
             $stmt->execute([
                 $catalogId,
                 $name,
                 $sku !== '' ? $sku : null,
+                $compliance['barcode_number'],
                 $brand !== '' ? $brand : null,
                 $category,
                 $description,

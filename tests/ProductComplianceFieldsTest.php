@@ -12,12 +12,14 @@ function assertProductComplianceSame($expected, $actual, string $message): void
 
 $fields = normalize_product_compliance_fields([
     'hsn_code' => ' 1001 ',
+    'barcode_number' => ' 8901234567890 ',
     'manufacturing_date' => '2026-01-10',
     'expiry_date' => '2027-01-10',
     'batch_number' => 'BATCH-001',
     'country_of_origin' => 'India',
 ]);
 assertProductComplianceSame('1001', $fields['hsn_code'], 'HSN code should be normalized.');
+assertProductComplianceSame('8901234567890', $fields['barcode_number'], 'Barcode should normalize to digits.');
 assertProductComplianceSame('2026-01-10', $fields['manufacturing_date'], 'Manufacturing date should remain ISO-formatted.');
 assertProductComplianceSame('2027-01-10', $fields['expiry_date'], 'Expiry date should remain ISO-formatted.');
 assertProductComplianceSame('BATCH-001', $fields['batch_number'], 'Batch number should be preserved.');
@@ -34,5 +36,13 @@ try {
     $invalidCaptured = true;
 }
 assertProductComplianceSame(true, $invalidCaptured, 'Invalid HSN, date ordering, or date format should be rejected.');
+
+$invalidBarcodeCaptured = false;
+try {
+    normalize_product_compliance_fields(['barcode_number' => '123']);
+} catch (InvalidArgumentException) {
+    $invalidBarcodeCaptured = true;
+}
+assertProductComplianceSame(true, $invalidBarcodeCaptured, 'Short barcodes should be rejected.');
 
 fwrite(STDOUT, "Product compliance field checks passed.\n");

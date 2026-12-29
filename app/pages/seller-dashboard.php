@@ -426,6 +426,13 @@ if (in_array($action, ['add', 'import_workbook', 'import_product_url', 'save_imp
             if ($name === '' || strlen($name) > 180 || $category === '' || strlen($category) > 80 || $unit === '' || strlen($unit) > 30 || strlen($description) > 65535 || $price === false || $price <= 0 || $price > 99999999.99 || ($mrp !== null && ($mrp === false || $mrp < $price || $mrp > 99999999.99)) || $stock === false || $stock < 0 || $stock > 4294967295) {
                 throw new InvalidArgumentException('Enter a product name, category, unit, positive price, and non-negative stock.');
             }
+            if ($compliance['barcode_number'] !== null) {
+                $barcodeCheck = $pdo->prepare("SELECT id FROM products WHERE vendor_id=? AND barcode_number=? AND status<>'deleted' LIMIT 1");
+                $barcodeCheck->execute([$vendorId, $compliance['barcode_number']]);
+                if ($barcodeCheck->fetchColumn()) {
+                    throw new InvalidArgumentException('This barcode is already used by another product in your store.');
+                }
+            }
             validate_product_image_reference($image);
             $uploadedImage = store_product_image_upload($_FILES['image_file'] ?? null);
             if ($uploadedImage !== null) {
@@ -433,12 +440,13 @@ if (in_array($action, ['add', 'import_workbook', 'import_product_url', 'save_imp
                 $image = $uploadedImage;
             }
             $slug = strtolower(trim(preg_replace('/[^a-z0-9]+/i', '-', $name), '-')) . '-' . bin2hex(random_bytes(4));
-            $stmt = $pdo->prepare('INSERT INTO products (vendor_id,master_catalog_id,name,slug,category,description,price,mrp,stock,unit,image_url,hsn_code,expiry_date,manufacturing_date,batch_number,country_of_origin,status) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,\'pending\')');
+            $stmt = $pdo->prepare('INSERT INTO products (vendor_id,master_catalog_id,name,slug,barcode_number,category,description,price,mrp,stock,unit,image_url,hsn_code,expiry_date,manufacturing_date,batch_number,country_of_origin,status) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,\'pending\')');
             $stmt->execute([
                 $vendorId,
                 $catalogId,
                 $name,
                 $slug,
+                $compliance['barcode_number'],
                 $category,
                 $description,
                 $price,
@@ -503,15 +511,23 @@ if (in_array($action, ['add', 'import_workbook', 'import_product_url', 'save_imp
             if (!$ownedProduct->fetchColumn()) {
                 throw new RuntimeException('Product was not found or is no longer available.');
             }
+            if ($compliance['barcode_number'] !== null) {
+                $barcodeCheck = $pdo->prepare("SELECT id FROM products WHERE vendor_id=? AND barcode_number=? AND status<>'deleted' AND id<>? LIMIT 1");
+                $barcodeCheck->execute([$vendorId, $compliance['barcode_number'], $productId]);
+                if ($barcodeCheck->fetchColumn()) {
+                    throw new InvalidArgumentException('This barcode is already used by another product in your store.');
+                }
+            }
             $uploadedImage = store_product_image_upload($_FILES['image_file'] ?? null);
             if ($uploadedImage !== null) {
                 $newProductImage = $uploadedImage;
                 $image = $uploadedImage;
             }
-            $stmt = $pdo->prepare("UPDATE products SET master_catalog_id=?,name=?,category=?,description=?,image_url=?,price=?,mrp=?,stock=?,unit=?,hsn_code=?,expiry_date=?,manufacturing_date=?,batch_number=?,country_of_origin=?,status=IF(status='rejected','pending',status) WHERE id=? AND vendor_id=? AND status<>'deleted'");
+            $stmt = $pdo->prepare("UPDATE products SET master_catalog_id=?,name=?,barcode_number=?,category=?,description=?,image_url=?,price=?,mrp=?,stock=?,unit=?,hsn_code=?,expiry_date=?,manufacturing_date=?,batch_number=?,country_of_origin=?,status=IF(status='rejected','pending',status) WHERE id=? AND vendor_id=? AND status<>'deleted'");
             $stmt->execute([
                 $catalogId,
                 $name,
+                $compliance['barcode_number'],
                 $category,
                 $description,
                 $image !== '' ? $image : null,
@@ -729,6 +745,7 @@ if ($activeSellerTab === 'analytics') {
 <label><span>Product title</span><input name="name" maxlength="180" value="<?= esc($sellerProductImportPreview['name'] ?? '') ?>" required></label>
 <label><span>Brand</span><input name="brand" maxlength="100" value="<?= esc($sellerProductImportPreview['brand'] ?? '') ?>"></label>
 <label><span>SKU (optional)</span><input name="sku" maxlength="100" pattern="[A-Za-z0-9._-]+" value="<?= esc($sellerProductImportPreview['sku'] ?? '') ?>"></label>
+<label><span>Barcode (optional)</span><input name="barcode_number" maxlength="14" pattern="[0-9]{6,14}" placeholder="6–14 digits"></label>
 <label><span>Category</span><input name="category" maxlength="80" value="<?= esc($sellerProductImportPreview['category'] ?? '') ?>" required></label>
 <label><span>Pack size / unit</span><input name="unit" maxlength="30" value="<?= esc($sellerProductImportPreview['unit'] ?? '') ?>" placeholder="e.g. 1 kg, 500 ml" required></label>
 <label><span>Selling price (₹)</span><input name="price" type="number" min="0.01" max="99999999.99" step="0.01" value="<?= esc($sellerProductImportPreview['price'] ?? '') ?>" required></label>
@@ -758,7 +775,7 @@ if ($activeSellerTab === 'analytics') {
 <label class="catalog-picker-field"><span>Choose a master catalog item (optional)</span><select name="master_catalog_id" class="master-catalog-picker" aria-label="Choose a master catalog item"><option value="">Custom product — enter details</option><?php foreach ($masterCatalogItems as $catalogItem): ?><option value="<?= (int)$catalogItem['id'] ?>" data-name="<?= esc($catalogItem['name']) ?>" data-category="<?= esc($catalogItem['category']) ?>" data-description="<?= esc($catalogItem['description']) ?>" data-unit="<?= esc($catalogItem['unit']) ?>" data-mrp="<?= esc($catalogItem['mrp']) ?>" data-price="<?= esc($catalogItem['suggested_price']) ?>" data-image-url="<?= esc($catalogItem['image_url'] ?? '') ?>"><?= esc(($catalogItem['brand'] ? $catalogItem['brand'] . ' · ' : '') . $catalogItem['name'] . ' · ' . $catalogItem['unit'] . ' · ' . $catalogItem['category']) ?></option><?php endforeach; ?></select></label>
 <input name="name" placeholder="Product name" required><input name="category" list="seller-category-options" placeholder="Category" required><datalist id="seller-category-options"><?php foreach ($sellerCategories as $sellerCategory): ?><option value="<?= esc($sellerCategory) ?>"><?php endforeach; ?></datalist>
 <input name="price" type="number" min="0.01" max="99999999.99" step="0.01" placeholder="Selling price" required><input name="mrp" type="number" min="0.01" max="99999999.99" step="0.01" placeholder="MRP (optional)">
-<input name="unit" placeholder="Pack size" required><input name="stock" type="number" min="0" step="1" placeholder="Stock" required><input name="hsn_code" maxlength="8" pattern="[0-9]{4,8}" placeholder="HSN code (optional)" aria-label="HSN code"><input name="manufacturing_date" type="date" aria-label="Manufacturing date"><input name="expiry_date" type="date" aria-label="Expiry date"><input name="batch_number" maxlength="50" placeholder="Batch number" aria-label="Batch number"><input name="country_of_origin" maxlength="100" placeholder="Country of origin" aria-label="Country of origin"><input name="image" type="text" placeholder="Image URL (optional)" aria-label="Image URL (optional)">
+<input name="unit" placeholder="Pack size" required><input name="stock" type="number" min="0" step="1" placeholder="Stock" required><input name="barcode_number" maxlength="14" pattern="[0-9]{6,14}" placeholder="Barcode (optional)" aria-label="Barcode"><input name="hsn_code" maxlength="8" pattern="[0-9]{4,8}" placeholder="HSN code (optional)" aria-label="HSN code"><input name="manufacturing_date" type="date" aria-label="Manufacturing date"><input name="expiry_date" type="date" aria-label="Expiry date"><input name="batch_number" maxlength="50" placeholder="Batch number" aria-label="Batch number"><input name="country_of_origin" maxlength="100" placeholder="Country of origin" aria-label="Country of origin"><input name="image" type="text" placeholder="Image URL (optional)" aria-label="Image URL (optional)">
 <label class="product-image-upload"><span>Or upload JPEG, PNG, or WebP (max 5 MB)</span><input name="image_file" type="file" accept="image/jpeg,image/png,image/webp"></label><label class="catalog-description-field"><span>Product description</span><textarea name="description" rows="2" maxlength="65535"></textarea></label><button type="submit">Submit for review</button></form>
 <div class="table-wrap"><table><thead><tr><th>Product</th><th>Category</th><th>Price</th><th>Pack</th><th>Stock</th><th>Status</th><th>Action</th></tr></thead><tbody>
 <?php foreach ($sellerProducts as $product): ?>
@@ -767,7 +784,7 @@ if ($activeSellerTab === 'analytics') {
 <?php if ($product['status'] !== 'deleted'): ?>
 <form method="post" enctype="multipart/form-data" class="inline-product-edit"><?= csrf_field() ?><input type="hidden" name="action" value="edit"><input type="hidden" name="id" value="<?= (int)$product['id'] ?>">
 <label class="catalog-picker-field"><span>Master catalog item</span><select name="master_catalog_id" class="master-catalog-picker" aria-label="Master catalog item"><option value="">Custom product</option><?php foreach ($masterCatalogItems as $catalogItem): ?><option value="<?= (int)$catalogItem['id'] ?>" data-name="<?= esc($catalogItem['name']) ?>" data-category="<?= esc($catalogItem['category']) ?>" data-description="<?= esc($catalogItem['description']) ?>" data-unit="<?= esc($catalogItem['unit']) ?>" data-mrp="<?= esc($catalogItem['mrp']) ?>" data-price="<?= esc($catalogItem['suggested_price']) ?>" data-image-url="<?= esc($catalogItem['image_url'] ?? '') ?>" <?= (int)($product['master_catalog_id'] ?? 0) === (int)$catalogItem['id'] ? 'selected' : '' ?>><?= esc(($catalogItem['brand'] ? $catalogItem['brand'] . ' · ' : '') . $catalogItem['name'] . ' · ' . $catalogItem['unit'] . ' · ' . $catalogItem['category']) ?></option><?php endforeach; ?></select></label>
-<input name="name" value="<?= esc($product['name']) ?>" aria-label="Edit name" required><input name="category" value="<?= esc($product['category']) ?>" aria-label="Edit category" required><textarea name="description" aria-label="Edit description" maxlength="65535"><?= esc($product['description'] ?? '') ?></textarea><input name="hsn_code" maxlength="8" pattern="[0-9]{4,8}" value="<?= esc($product['hsn_code'] ?? '') ?>" aria-label="Edit HSN code"><input name="manufacturing_date" type="date" value="<?= esc($product['manufacturing_date'] ?? '') ?>" aria-label="Edit manufacturing date"><input name="expiry_date" type="date" value="<?= esc($product['expiry_date'] ?? '') ?>" aria-label="Edit expiry date"><input name="batch_number" maxlength="50" value="<?= esc($product['batch_number'] ?? '') ?>" aria-label="Edit batch number"><input name="country_of_origin" maxlength="100" value="<?= esc($product['country_of_origin'] ?? '') ?>" aria-label="Edit country of origin"><input name="image" type="text" value="<?= product_image_is_hidden_reference((string)($product['image_url'] ?? '')) ? '' : esc($product['image_url'] ?? '') ?>" aria-label="Edit image URL or stored image path">
+<input name="name" value="<?= esc($product['name']) ?>" aria-label="Edit name" required><input name="category" value="<?= esc($product['category']) ?>" aria-label="Edit category" required><textarea name="description" aria-label="Edit description" maxlength="65535"><?= esc($product['description'] ?? '') ?></textarea><input name="barcode_number" maxlength="14" pattern="[0-9]{6,14}" value="<?= esc($product['barcode_number'] ?? '') ?>" aria-label="Edit barcode"><input name="hsn_code" maxlength="8" pattern="[0-9]{4,8}" value="<?= esc($product['hsn_code'] ?? '') ?>" aria-label="Edit HSN code"><input name="manufacturing_date" type="date" value="<?= esc($product['manufacturing_date'] ?? '') ?>" aria-label="Edit manufacturing date"><input name="expiry_date" type="date" value="<?= esc($product['expiry_date'] ?? '') ?>" aria-label="Edit expiry date"><input name="batch_number" maxlength="50" value="<?= esc($product['batch_number'] ?? '') ?>" aria-label="Edit batch number"><input name="country_of_origin" maxlength="100" value="<?= esc($product['country_of_origin'] ?? '') ?>" aria-label="Edit country of origin"><input name="image" type="text" value="<?= product_image_is_hidden_reference((string)($product['image_url'] ?? '')) ? '' : esc($product['image_url'] ?? '') ?>" aria-label="Edit image URL or stored image path">
 <label class="image-remove-option"><input type="checkbox" name="remove_image" value="1" <?= product_image_is_hidden_reference((string)($product['image_url'] ?? '')) ? 'checked' : '' ?>> Remove this product photo completely</label><label class="product-image-upload"><span>Or upload a replacement (JPEG, PNG, or WebP, max 5 MB)</span><input name="image_file" type="file" accept="image/jpeg,image/png,image/webp" aria-label="Upload replacement image"></label><input name="price" type="number" min="0.01" max="99999999.99" step="0.01" value="<?= esc($product['price']) ?>" aria-label="Edit selling price" required><input name="mrp" type="number" min="0.01" max="99999999.99" step="0.01" value="<?= esc($product['mrp'] ?? '') ?>" aria-label="Edit MRP"><input name="stock" type="number" min="0" step="1" value="<?= (int)$product['stock'] ?>" aria-label="Edit stock" required><input name="unit" value="<?= esc($product['unit']) ?>" aria-label="Edit pack size" required><button type="submit">Save</button></form>
 <form method="post" style="display:inline"><?= csrf_field() ?><input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="<?= (int)$product['id'] ?>"><button type="submit" data-confirm="Remove this product from your listings?">Remove</button></form>
 <?php endif; ?>
