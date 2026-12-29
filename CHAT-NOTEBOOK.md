@@ -2,7 +2,7 @@
 
 ## Session Control
 
-**Last reorganized:** 2026-12-29 23:15 +05:30
+**Last reorganized:** 2026-12-29 23:17 +05:30
 **Repository:** `sofiyasoniya121-design/syeh`
 **GitHub account:** `sofiyasoniya121-design`
 **Git branch:** `main`
@@ -340,14 +340,14 @@
 
 - [PUSHED] Optional authenticator 2FA across customer, seller and administrative roles was pushed to GitHub `main` as `304125a`; no deployment or database migration was run.
 - [PUSHED] Seller-provided product attributes were pushed to GitHub `main` as `bde8d2e`; migration `036` is pending and no production migration or deployment was run.
-- [PUSHED] Cache invalidation for the product-attribute stylesheet was pushed as `3e260ed` with CSS URL version `20261229-9` and service-worker cache `v3`; Hostinger deployment remains pending.
+- [PUSHED] Cache invalidation for the product-attribute stylesheet was pushed as `3e260ed` with CSS URL version `20261229-9` and service-worker cache `v3`.
 
 ## Completed
 
 - [DONE] Migration 026 local restore/test and production rollout.
 - [DONE] Production database identified as `u806999427_sarukh`.
 - [DONE] GitHub `main` pushed and Actions passed.
-- [LIVE-CODE] The 2026-12-29 23:10 live check confirmed homepage, `/login`, `/seller/login` and `/admin/login` return HTTP 200. Live CSS `20261229-8` contained `.product-attributes`; live JS `20261229-4` contained authenticator QR behavior. This predates cache invalidation commit `3e260ed`; the new CSS URL/service-worker cache is not live until Hostinger deploys it.
+- [LIVE-CODE] 2026-12-29 23:17 live check: homepage, `/login`, `/seller/login`, and `/admin/login` return HTTP 200. Live HTML references CSS `20261229-9`; that asset contains `.product-attributes`; `/sw.js` serves cache `alien-enterprise-static-v3`; JS `20261229-4` contains authenticator QR behavior. These public checks confirm the latest cache-busting assets are live, not authenticated dashboard behavior or production migration `036`.
 - [LIVE-CODE] Separate cookies confirmed.
 
 ## Pending migrations
