@@ -2,7 +2,7 @@
 
 ## Session Control
 
-**Last reorganized:** 2026-12-29 23:17 +05:30
+**Last reorganized:** 2026-12-29 23:22 +05:30
 **Repository:** `sofiyasoniya121-design/syeh`
 **GitHub account:** `sofiyasoniya121-design`
 **Git branch:** `main`
@@ -11,6 +11,7 @@
 
 ## Status Legend
 
+- ✅ Marks completed work at its stated status; prefix every `[DONE]`, `[PUSHED]`, or `[LIVE-CODE]` item with a green check. Do not mark pending, blocked, or planned work.
 - `[DONE]` Code and local validation completed.
 - `[PUSHED]` Code is committed and present on GitHub `main`.
 - `[LIVE-CODE]` Live website serves the code, confirmed through live route or asset checks.
@@ -26,28 +27,28 @@
 
 ## Completed
 
-- [PUSHED] Separate customer, seller and admin login portals.
-- [PUSHED] Separate portal session cookies:
+- ✅ [PUSHED] Separate customer, seller and admin login portals.
+- ✅ [PUSHED] Separate portal session cookies:
   - Customer: server-configured session name
   - Seller: `AE_SELLER_SESSION`
   - Admin: `AE_ADMIN_SESSION`
-- [PUSHED] Role-scoped login candidate selection.
-- [PUSHED] Portal-scoped OTP and password recovery.
-- [PUSHED] Password reset and auth-version session revocation.
-- [PUSHED] 30-minute inactivity session timeout.
-- [PUSHED] Password strength enforcement.
-- [PUSHED] Persistent login rate-limit code.
-- [PUSHED] Admin TOTP 2FA and recovery codes.
-- [PUSHED] Registration CAPTCHA.
-- [PUSHED] Optional authenticator 2FA for customer, seller, and all administrative/staff roles; Account → Security can enable it with a locally generated QR code or disable it after code verification. No new migration is needed; it reuses migration `018`.
-- [PUSHED] CSRF protection on critical forms.
-- [PUSHED] Secure cookies: Secure, HttpOnly and SameSite=Strict.
-- [PUSHED] Persistent audit trail and audit log view.
-- [PUSHED] Indian mobile normalization for login, OTP and profile.
-- [PUSHED] Account deletion UI with password and DELETE confirmation.
-- [PUSHED] Account deletion personal-data cleanup and auth-version revocation.
-- [DONE] Login email/mobile uniqueness by portal is applied to production database `u806999427_sarukh`.
-- [PUSHED] Role-scoped migration file `026-role-scoped-login-identities.sql`.
+- ✅ [PUSHED] Role-scoped login candidate selection.
+- ✅ [PUSHED] Portal-scoped OTP and password recovery.
+- ✅ [PUSHED] Password reset and auth-version session revocation.
+- ✅ [PUSHED] 30-minute inactivity session timeout.
+- ✅ [PUSHED] Password strength enforcement.
+- ✅ [PUSHED] Persistent login rate-limit code.
+- ✅ [PUSHED] Admin TOTP 2FA and recovery codes.
+- ✅ [PUSHED] Registration CAPTCHA.
+- ✅ [PUSHED] Optional authenticator 2FA for customer, seller, and all administrative/staff roles; Account → Security can enable it with a locally generated QR code or disable it after code verification. No new migration is needed; it reuses migration `018`.
+- ✅ [PUSHED] CSRF protection on critical forms.
+- ✅ [PUSHED] Secure cookies: Secure, HttpOnly and SameSite=Strict.
+- ✅ [PUSHED] Persistent audit trail and audit log view.
+- ✅ [PUSHED] Indian mobile normalization for login, OTP and profile.
+- ✅ [PUSHED] Account deletion UI with password and DELETE confirmation.
+- ✅ [PUSHED] Account deletion personal-data cleanup and auth-version revocation.
+- ✅ [DONE] Login email/mobile uniqueness by portal is applied to production database `u806999427_sarukh`.
+- ✅ [PUSHED] Role-scoped migration file `026-role-scoped-login-identities.sql`.
 
 ## Admin identity request
 
@@ -59,7 +60,7 @@
 ## Pending
 
 - [MIGRATION-PENDING] Login-attempt migration `016-login-attempt-limits.sql`.
-- [DONE] Two-factor storage migration `018-admin-two-factor.sql` is applied in production (Admin migration panel last showed 21 applied and only `032`–`035` pending).
+- ✅ [DONE] Two-factor storage migration `018-admin-two-factor.sql` is applied in production (Admin migration panel last showed 21 applied and only `032`–`035` pending).
 - [PLANNED] Real SMS provider activation.
 - [PLANNED] Real email provider verification.
 - [PLANNED] Customer account deletion runtime verification.
@@ -71,23 +72,23 @@
 
 ## Completed
 
-- [PUSHED] Database-backed products and approved/seller status handling.
-- [PUSHED] 22 grocery categories.
-- [PUSHED] Master catalog management.
-- [PUSHED] Seller product create/edit and image upload.
-- [PUSHED] Product URL import.
-- [PUSHED] Seller Excel `.xlsx` import.
-- [PUSHED] MRP validation.
-- [PUSHED] SKU uniqueness by seller.
-- [PUSHED] HSN, manufacturing date, expiry date, batch number and country-of-origin fields.
-- [PUSHED] Shelf-life status: expired, expiring, healthy and unknown.
-- [PUSHED] Barcode field and barcode duplicate protection.
-- [PUSHED] Product image gallery JSON, thumbnails and gallery switching.
-- [PUSHED] Multiple image URLs with primary-image fallback.
-- [PUSHED] Related products by category, excluding current product.
-- [PUSHED] Low-stock status.
-- [PUSHED] Product and image validation.
-- [PUSHED] Master-catalog and seller listing approval workflow.
+- ✅ [PUSHED] Database-backed products and approved/seller status handling.
+- ✅ [PUSHED] 22 grocery categories.
+- ✅ [PUSHED] Master catalog management.
+- ✅ [PUSHED] Seller product create/edit and image upload.
+- ✅ [PUSHED] Product URL import.
+- ✅ [PUSHED] Seller Excel `.xlsx` import.
+- ✅ [PUSHED] MRP validation.
+- ✅ [PUSHED] SKU uniqueness by seller.
+- ✅ [PUSHED] HSN, manufacturing date, expiry date, batch number and country-of-origin fields.
+- ✅ [PUSHED] Shelf-life status: expired, expiring, healthy and unknown.
+- ✅ [PUSHED] Barcode field and barcode duplicate protection.
+- ✅ [PUSHED] Product image gallery JSON, thumbnails and gallery switching.
+- ✅ [PUSHED] Multiple image URLs with primary-image fallback.
+- ✅ [PUSHED] Related products by category, excluding current product.
+- ✅ [PUSHED] Low-stock status.
+- ✅ [PUSHED] Product and image validation.
+- ✅ [PUSHED] Master-catalog and seller listing approval workflow.
 
 ## Pending database rollout
 
@@ -96,20 +97,20 @@
 
 ## Remaining
 
-- [PUSHED] Seller-defined pack-size variants with separate listing, price, stock and approval; storefront options are limited to approved variants from the same seller. Migration `033` is pending.
-- [PUSHED] Exact product search for 6–14 digit USB/Bluetooth scanner input plus browser-native camera barcode/QR scanning with explicit permission.
-- [PUSHED] Seller-provided ingredients, allergen details, and storage instructions can be entered during product create/edit and reviewed in Admin moderation; product detail pages label them unverified. Migration `036` is pending.
-- [PUSHED] Product-specific SEO metadata, Product schema and breadcrumb schema.
-- [PUSHED] Optional seller-entered nutrition facts with per-100 g/ml or per-serving basis; migration `031` was reported applied in the production Admin migration batch.
-- [DONE] Seller image uploads are converted to WebP and resized to at most 1200 px.
-- [PUSHED] Uploaded product photos generate smaller WebP variants and responsive `srcset` candidates for product cards, product detail, wishlist and cart; CDN delivery remains planned.
-- [PUSHED] Expired products are blocked from cart and checkout; FEFO allocation across inventory lots remains planned.
-- [PUSHED] Slow-stock review suggestions for approved stocked products with no paid, delivered sales in 90 days; nothing is removed automatically.
+- ✅ [PUSHED] Seller-defined pack-size variants with separate listing, price, stock and approval; storefront options are limited to approved variants from the same seller. Migration `033` is pending.
+- ✅ [PUSHED] Exact product search for 6–14 digit USB/Bluetooth scanner input plus browser-native camera barcode/QR scanning with explicit permission.
+- ✅ [PUSHED] Seller-provided ingredients, allergen details, and storage instructions can be entered during product create/edit and reviewed in Admin moderation; product detail pages label them unverified. Migration `036` is pending.
+- ✅ [PUSHED] Product-specific SEO metadata, Product schema and breadcrumb schema.
+- ✅ [PUSHED] Optional seller-entered nutrition facts with per-100 g/ml or per-serving basis; migration `031` was reported applied in the production Admin migration batch.
+- ✅ [DONE] Seller image uploads are converted to WebP and resized to at most 1200 px.
+- ✅ [PUSHED] Uploaded product photos generate smaller WebP variants and responsive `srcset` candidates for product cards, product detail, wishlist and cart; CDN delivery remains planned.
+- ✅ [PUSHED] Expired products are blocked from cart and checkout; FEFO allocation across inventory lots remains planned.
+- ✅ [PUSHED] Slow-stock review suggestions for approved stocked products with no paid, delivered sales in 90 days; nothing is removed automatically.
 - [PLANNED] SKU assortment ranking and automated slow-SKU removal.
 - [PLANNED] Demand-driven replenishment.
-- [PUSHED] Seller inventory cycle counts update stock under a row lock and retain previous/count values, actor and reason; migration `034` is pending.
+- ✅ [PUSHED] Seller inventory cycle counts update stock under a row lock and retain previous/count values, actor and reason; migration `034` is pending.
 - [PLANNED] Inventory transfer between sellers, stores or warehouses.
-- [DONE] Checkout rechecks stock inside database row locks; Redis is not currently required.
+- ✅ [DONE] Checkout rechecks stock inside database row locks; Redis is not currently required.
 
 ---
 
@@ -117,41 +118,41 @@
 
 ## Completed
 
-- [PUSHED] Database-backed shop search.
-- [PUSHED] Category, seller, price and sort filters.
-- [PUSHED] Filter state in URL.
-- [PUSHED] Fuzzy-style term and sound-like search fallback.
-- [PUSHED] Approved-product autocomplete datalist.
-- [PUSHED] Mobile-responsive layout.
-- [PUSHED] Mobile category disclosure.
-- [PUSHED] Wishlist.
-- [PUSHED] Share saved product names and HTTPS links through WhatsApp.
-- [PUSHED] Multiple delivery addresses.
-- [PUSHED] Cart quantity controls and stock validation.
-- [PUSHED] Persistent cart code.
-- [PUSHED] Same-category, in-stock cart alternatives for unavailable items; customer confirmation required to add.
-- [PUSHED] Coupon support.
-- [PUSHED] COD checkout.
-- [PUSHED] Cashfree sandbox integration.
-- [PUSHED] Delivery address/PIN/time-slot selection.
-- [PUSHED] Inventory reservation at checkout.
-- [PUSHED] Gift message and preferred delivery date code.
-- [PUSHED] Product reviews and verified-purchase moderation.
-- [PUSHED] PWA manifest and service-worker registration.
-- [PUSHED] One-tap reorder.
-- [PUSHED] Account/profile, notification and privacy sections.
+- ✅ [PUSHED] Database-backed shop search.
+- ✅ [PUSHED] Category, seller, price and sort filters.
+- ✅ [PUSHED] Filter state in URL.
+- ✅ [PUSHED] Fuzzy-style term and sound-like search fallback.
+- ✅ [PUSHED] Approved-product autocomplete datalist.
+- ✅ [PUSHED] Mobile-responsive layout.
+- ✅ [PUSHED] Mobile category disclosure.
+- ✅ [PUSHED] Wishlist.
+- ✅ [PUSHED] Share saved product names and HTTPS links through WhatsApp.
+- ✅ [PUSHED] Multiple delivery addresses.
+- ✅ [PUSHED] Cart quantity controls and stock validation.
+- ✅ [PUSHED] Persistent cart code.
+- ✅ [PUSHED] Same-category, in-stock cart alternatives for unavailable items; customer confirmation required to add.
+- ✅ [PUSHED] Coupon support.
+- ✅ [PUSHED] COD checkout.
+- ✅ [PUSHED] Cashfree sandbox integration.
+- ✅ [PUSHED] Delivery address/PIN/time-slot selection.
+- ✅ [PUSHED] Inventory reservation at checkout.
+- ✅ [PUSHED] Gift message and preferred delivery date code.
+- ✅ [PUSHED] Product reviews and verified-purchase moderation.
+- ✅ [PUSHED] PWA manifest and service-worker registration.
+- ✅ [PUSHED] One-tap reorder.
+- ✅ [PUSHED] Account/profile, notification and privacy sections.
 
 ## Remaining
 
 - [MIGRATION-PENDING] Persistent cart migration `015-customer-cart-persistence.sql`.
 - [MIGRATION-PENDING] Gift/delivery-date migration `021-order-delivery-preferences.sql`.
 - [PLANNED] Hindi and regional language switch.
-- [PUSHED] Browser speech-to-text search in English or Hindi; requires a supported browser and explicit microphone permission.
+- ✅ [PUSHED] Browser speech-to-text search in English or Hindi; requires a supported browser and explicit microphone permission.
 - [PLANNED] Image/barcode search.
 - [PLANNED] Trending and personalised product feed.
-- [PUSHED] Accessible, dismissible toasts for success feedback.
-- [PUSHED] Shop filter, clear-filter and pagination navigation show accessible skeleton placeholders, respecting reduced-motion settings.
-- [PUSHED] Generic offline navigation shell; private and account pages are never cached.
+- ✅ [PUSHED] Accessible, dismissible toasts for success feedback.
+- ✅ [PUSHED] Shop filter, clear-filter and pagination navigation show accessible skeleton placeholders, respecting reduced-motion settings.
+- ✅ [PUSHED] Generic offline navigation shell; private and account pages are never cached.
 - [PLANNED] UPI/cards/netbanking live payment verification.
 
 ---
@@ -160,32 +161,32 @@
 
 ## Completed
 
-- [PUSHED] Customer order history and order details.
-- [PUSHED] Shipment timeline.
-- [PUSHED] Seller order dashboard.
-- [PUSHED] Admin order management.
-- [PUSHED] Guarded order status transitions.
-- [PUSHED] Customer cancellation for eligible unpaid orders.
-- [PUSHED] Return/refund request flow.
-- [PUSHED] Seller return handling.
-- [PUSHED] Printable order invoice.
-- [PUSHED] GST-style invoice fields and CGST/SGST/IGST split.
-- [PUSHED] SKU/HSN display on invoice items.
-- [PUSHED] Seller GSTIN display for seller invoice.
-- [PUSHED] Shiprocket webhook receiver and customer carrier scans; migration `013` was reported applied in the production Admin migration batch. Provider webhook configuration remains unverified.
-- [PUSHED] Order-status email notifications.
-- [PUSHED] Cashfree reconciliation code.
+- ✅ [PUSHED] Customer order history and order details.
+- ✅ [PUSHED] Shipment timeline.
+- ✅ [PUSHED] Seller order dashboard.
+- ✅ [PUSHED] Admin order management.
+- ✅ [PUSHED] Guarded order status transitions.
+- ✅ [PUSHED] Customer cancellation for eligible unpaid orders.
+- ✅ [PUSHED] Return/refund request flow.
+- ✅ [PUSHED] Seller return handling.
+- ✅ [PUSHED] Printable order invoice.
+- ✅ [PUSHED] GST-style invoice fields and CGST/SGST/IGST split.
+- ✅ [PUSHED] SKU/HSN display on invoice items.
+- ✅ [PUSHED] Seller GSTIN display for seller invoice.
+- ✅ [PUSHED] Shiprocket webhook receiver and customer carrier scans; migration `013` was reported applied in the production Admin migration batch. Provider webhook configuration remains unverified.
+- ✅ [PUSHED] Order-status email notifications.
+- ✅ [PUSHED] Cashfree reconciliation code.
 
 ## Pending/blocked
 
 - [MIGRATION-PENDING] Cashfree transaction migration `011-cashfree-payment-transactions.sql`.
 - [BLOCKED] Live Cashfree verification and webhooks.
 - [PLANNED] GST e-invoice/e-way bill integration where required.
-- [PUSHED] Optional buyer GSTIN, business name and registered address are snapshotted into orders and shown on invoices; format only is checked, not government-verified. Migration `035` is pending.
+- ✅ [PUSHED] Optional buyer GSTIN, business name and registered address are snapshotted into orders and shown on invoices; format only is checked, not government-verified. Migration `035` is pending.
 - [PLANNED] Seller-wise invoice aggregation for split sellers.
 - [PLANNED] PIN-code serviceability.
 - [PLANNED] Shipping fee by zone/distance.
-- [PUSHED] Printable seller-scoped packing slips include only that store's order items and delivery details; they are not carrier-issued labels.
+- ✅ [PUSHED] Printable seller-scoped packing slips include only that store's order items and delivery details; they are not carrier-issued labels.
 - [PLANNED] Carrier-issued dispatch label integration.
 - [PLANNED] Courier selection and fallback.
 - [PLANNED] Live rider tracking map and dynamic ETA.
@@ -199,32 +200,32 @@
 
 ## Completed
 
-- [PUSHED] Seller onboarding and approval workflow.
-- [PUSHED] Seller product management.
-- [PUSHED] Seller store open/closed toggle.
-- [PUSHED] Seller payout requests and history.
-- [PUSHED] Admin payout approval.
-- [PUSHED] Seller sales CSV reports.
-- [PUSHED] Seller settlement statement CSV.
-- [PUSHED] Seller analytics dashboard.
-- [PUSHED] Admin seller/product/customer/coupon/banner controls.
-- [PUSHED] Admin return/refund queue.
-- [PUSHED] Admin commission controls.
-- [PUSHED] Admin staff role management.
-- [PUSHED] Master catalog management.
-- [PUSHED] Page Content CMS for public text and images.
-- [PUSHED] CMS support for Home, Shop, Support, Image Credits and policy pages.
-- [PUSHED] Move up/down page-block controls.
-- [PUSHED] Nested Admin sidebar sections:
+- ✅ [PUSHED] Seller onboarding and approval workflow.
+- ✅ [PUSHED] Seller product management.
+- ✅ [PUSHED] Seller store open/closed toggle.
+- ✅ [PUSHED] Seller payout requests and history.
+- ✅ [PUSHED] Admin payout approval.
+- ✅ [PUSHED] Seller sales CSV reports.
+- ✅ [PUSHED] Seller settlement statement CSV.
+- ✅ [PUSHED] Seller analytics dashboard.
+- ✅ [PUSHED] Admin seller/product/customer/coupon/banner controls.
+- ✅ [PUSHED] Admin return/refund queue.
+- ✅ [PUSHED] Admin commission controls.
+- ✅ [PUSHED] Admin staff role management.
+- ✅ [PUSHED] Master catalog management.
+- ✅ [PUSHED] Page Content CMS for public text and images.
+- ✅ [PUSHED] CMS support for Home, Shop, Support, Image Credits and policy pages.
+- ✅ [PUSHED] Move up/down page-block controls.
+- ✅ [PUSHED] Nested Admin sidebar sections:
   - Dashboard
   - Catalog
   - Sellers
   - Orders & Support
   - Customers & Marketing
   - Staff & Settings
-- [PUSHED] Role/capability checks for nested Admin leaves.
-- [PUSHED] Nested navigation covers all currently available Admin tabs.
-- [PUSHED] Support tickets can optionally link to the requester's own order; the order number appears in customer and staff views. Corrected migration `032` is pushed; it still needs a successful production rerun.
+- ✅ [PUSHED] Role/capability checks for nested Admin leaves.
+- ✅ [PUSHED] Nested navigation covers all currently available Admin tabs.
+- ✅ [PUSHED] Support tickets can optionally link to the requester's own order; the order number appears in customer and staff views. Corrected migration `032` is pushed; it still needs a successful production rerun.
 
 ## Pending
 
@@ -252,17 +253,17 @@
 ## Priority 1
 
 - [PLANNED] Smart order routing to eligible seller/warehouse.
-- [PUSHED] Low-stock replenishment suggestions based on paid, delivered 30-day sales, with a 14-day coverage estimate; stock is not changed automatically.
+- ✅ [PUSHED] Low-stock replenishment suggestions based on paid, delivered 30-day sales, with a 14-day coverage estimate; stock is not changed automatically.
 - [PLANNED] Courier selection and fallback.
-- [PUSHED] Informational 24-hour dispatch due/overdue indicator for un-dispatched orders; automated late-dispatch scoring remains planned.
+- ✅ [PUSHED] Informational 24-hour dispatch due/overdue indicator for un-dispatched orders; automated late-dispatch scoring remains planned.
 - [PLANNED] Return pickup workflow.
 - [PLANNED] Scheduled seller payouts.
 - [PLANNED] Coupon eligibility rules.
-- [DONE] Cashfree payment reconciliation code.
+- ✅ [DONE] Cashfree payment reconciliation code.
 - [PLANNED] Unified payment settlement ledger.
-- [DONE] Coupon eligibility checks for active dates, usage limit, minimum order and seller applicability.
-- [PUSHED] Editable Hindi/English canned support reply drafts; sending still requires staff confirmation.
-- [PUSHED] 24-hour first-response SLA tracking and human support-staff assignment; migration `030` was reported applied in the production Admin migration batch.
+- ✅ [DONE] Coupon eligibility checks for active dates, usage limit, minimum order and seller applicability.
+- ✅ [PUSHED] Editable Hindi/English canned support reply drafts; sending still requires staff confirmation.
+- ✅ [PUSHED] 24-hour first-response SLA tracking and human support-staff assignment; migration `030` was reported applied in the production Admin migration batch.
 - [PLANNED] Geo-fenced offers.
 - [PLANNED] WhatsApp catalog/order integration.
 - [PLANNED] Push/SMS/WhatsApp notifications.
@@ -285,8 +286,8 @@
 
 # Phase 2 - Scale and Personalization
 
-- [DONE] Global popularity feed uses product view counts on Home and the Shop popular sort.
-- [PUSHED] Customer-only homepage recommendations use paid-order and wishlist category interest; only currently approved products and sellers are shown.
+- ✅ [DONE] Global popularity feed uses product view counts on Home and the Shop popular sort.
+- ✅ [PUSHED] Customer-only homepage recommendations use paid-order and wishlist category interest; only currently approved products and sellers are shown.
 - [PLANNED] Product bundles and subscriptions.
 - [PLANNED] Loyalty points and wallet ledger.
 - [PLANNED] Referral rewards and cashback rules.
@@ -312,43 +313,43 @@
 
 ## Pre-push live/FTP check — 2026-12-29 20:08 +05:30
 
-- [DONE] Fetched `origin`; local `main` and GitHub `origin/main` are both at `c6be2a0`, with no other remote branches found.
-- [DONE] At the time of this historical pre-push check, application/test changes were uncommitted; they were subsequently pushed in `ca732d3`.
-- [DONE] Historical live-asset check at 20:08 was superseded by the later public-route/asset verification recorded under Completed.
+- ✅ [DONE] Fetched `origin`; local `main` and GitHub `origin/main` are both at `c6be2a0`, with no other remote branches found.
+- ✅ [DONE] At the time of this historical pre-push check, application/test changes were uncommitted; they were subsequently pushed in `ca732d3`.
+- ✅ [DONE] Historical live-asset check at 20:08 was superseded by the later public-route/asset verification recorded under Completed.
 - [BLOCKED] The repository has only a PHP-checks GitHub Actions workflow, not a deployment workflow. The open Hostinger page was still loading the QA site's Git settings; no production deployment was confirmed.
 - [BLOCKED] Hostinger hPanel confirms the active FTP hostname and production folder. The hostname does not resolve from this environment; routing the provided FTP IP while validating TLS against the official hostname also failed certificate verification. No upload was started; do not disable certificate validation or fall back to plaintext FTP, and do not copy the password into this notebook or chat.
-- [DONE] SmartFTP is installed locally. It was not opened or used; the user requested no MCP/UI interaction.
+- ✅ [DONE] SmartFTP is installed locally. It was not opened or used; the user requested no MCP/UI interaction.
 - [USER-DIRECTED] For this deployment attempt, the user explicitly waived taking a new production backup.
 - [MIGRATION-PENDING] Schema-dependent local changes still require migrations listed below; no production migration was run.
 - [BLOCKED] No certificate-valid FTP hostname or migration scope was supplied; the safe default is no database migration and no upload until FTPS can verify the server identity.
 
 ## Git handoff — 2026-12-29 20:59 +05:30
 
-- [PUSHED] Application code, migration files, tests and notebook changes pushed to GitHub `main` as `ca732d3` (`Add marketplace operations and catalog features`); local `main` and `origin/main` are synchronized.
-- [DONE] `Book1.xlsx` was intentionally excluded from the application-code push.
+- ✅ [PUSHED] Application code, migration files, tests and notebook changes pushed to GitHub `main` as `ca732d3` (`Add marketplace operations and catalog features`); local `main` and `origin/main` are synchronized.
+- ✅ [DONE] `Book1.xlsx` was intentionally excluded from the application-code push.
 - [USER-DIRECTED] The user triggers Hostinger Git deployment manually; no Hostinger deployment was performed by the assistant.
 
 ## Migration 032 failure and local reproduction — 2026-12-29
 
 - [USER-DIRECTED] The user ran the Admin migration batch in production. The Admin screen showed 21 applied and 4 pending; `032-support-ticket-order-link.sql` failed, while `033`–`035` remained pending. The successful batch included `013`, `030` and `031`.
-- [DONE] Reproduced the reported foreign-key error on an isolated local MariaDB 12.3 instance using only minimal synthetic tables: `orders.id INT UNSIGNED` versus migration column `order_id BIGINT UNSIGNED` produced MySQL error 1005.
-- [DONE] Verified the failed ALTER left no `support_tickets.order_id` column in the local reproduction. Changing the migration column to `INT UNSIGNED` then applied successfully and created `int(10) unsigned`.
-- [PUSHED] Migration `032` now uses `INT UNSIGNED`, matching `orders.id`; the focused support-ticket test guards this type. Fix pushed as `867030e`. No production database was accessed or changed by the assistant.
+- ✅ [DONE] Reproduced the reported foreign-key error on an isolated local MariaDB 12.3 instance using only minimal synthetic tables: `orders.id INT UNSIGNED` versus migration column `order_id BIGINT UNSIGNED` produced MySQL error 1005.
+- ✅ [DONE] Verified the failed ALTER left no `support_tickets.order_id` column in the local reproduction. Changing the migration column to `INT UNSIGNED` then applied successfully and created `int(10) unsigned`.
+- ✅ [PUSHED] Migration `032` now uses `INT UNSIGNED`, matching `orders.id`; the focused support-ticket test guards this type. Fix pushed as `867030e`. No production database was accessed or changed by the assistant.
 - [MIGRATION-PENDING] After the user deploys the Git update, retry migration `032` in the Admin UI. If the UI reports an incomplete schema, inspect the existing column/index state before retrying.
 
 ## Git handoff — 2026-12-29
 
-- [PUSHED] Optional authenticator 2FA across customer, seller and administrative roles was pushed to GitHub `main` as `304125a`; no deployment or database migration was run.
-- [PUSHED] Seller-provided product attributes were pushed to GitHub `main` as `bde8d2e`; migration `036` is pending and no production migration or deployment was run.
-- [PUSHED] Cache invalidation for the product-attribute stylesheet was pushed as `3e260ed` with CSS URL version `20261229-9` and service-worker cache `v3`.
+- ✅ [PUSHED] Optional authenticator 2FA across customer, seller and administrative roles was pushed to GitHub `main` as `304125a`; no deployment or database migration was run.
+- ✅ [PUSHED] Seller-provided product attributes were pushed to GitHub `main` as `bde8d2e`; migration `036` is pending and no production migration or deployment was run.
+- ✅ [PUSHED] Cache invalidation for the product-attribute stylesheet was pushed as `3e260ed` with CSS URL version `20261229-9` and service-worker cache `v3`.
 
 ## Completed
 
-- [DONE] Migration 026 local restore/test and production rollout.
-- [DONE] Production database identified as `u806999427_sarukh`.
-- [DONE] GitHub `main` pushed and Actions passed.
-- [LIVE-CODE] 2026-12-29 23:17 live check: homepage, `/login`, `/seller/login`, and `/admin/login` return HTTP 200. Live HTML references CSS `20261229-9`; that asset contains `.product-attributes`; `/sw.js` serves cache `alien-enterprise-static-v3`; JS `20261229-4` contains authenticator QR behavior. These public checks confirm the latest cache-busting assets are live, not authenticated dashboard behavior or production migration `036`.
-- [LIVE-CODE] Separate cookies confirmed.
+- ✅ [DONE] Migration 026 local restore/test and production rollout.
+- ✅ [DONE] Production database identified as `u806999427_sarukh`.
+- ✅ [DONE] GitHub `main` pushed and Actions passed.
+- ✅ [LIVE-CODE] 2026-12-29 23:17 live check: homepage, `/login`, `/seller/login`, and `/admin/login` return HTTP 200. Live HTML references CSS `20261229-9`; that asset contains `.product-attributes`; `/sw.js` serves cache `alien-enterprise-static-v3`; JS `20261229-4` contains authenticator QR behavior. These public checks confirm the latest cache-busting assets are live, not authenticated dashboard behavior or production migration `036`.
+- ✅ [LIVE-CODE] Separate cookies confirmed.
 
 ## Pending migrations
 
