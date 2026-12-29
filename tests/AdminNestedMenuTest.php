@@ -1,0 +1,23 @@
+<?php
+declare(strict_types=1);
+
+$source = file_get_contents(__DIR__ . '/../app/pages/admin-dashboard.php');
+if ($source === false) {
+    throw new RuntimeException('Admin dashboard source could not be read.');
+}
+foreach ([
+    '$adminMenuSections',
+    'Dashboard',
+    'Catalog',
+    'Sellers',
+    'Orders & Support',
+    'Customers & Marketing',
+    'Staff & Settings',
+    'admin-menu-section',
+] as $required) {
+    if (!str_contains($source, $required)) {
+        throw new RuntimeException('Nested admin menu safeguard is missing: ' . $required);
+    }
+}
+
+fwrite(STDOUT, "Nested admin menu safeguards passed.\n");

@@ -18,8 +18,11 @@ foreach ([
         throw new RuntimeException('Only managed site content uploads may resolve to local files.');
     }
 }
-if (count(site_content_supported_pages()) !== 13
+if (count(site_content_supported_pages()) !== 16
     || site_content_supported_pages()['home'] !== 'Home page'
+    || site_content_supported_pages()['shop'] !== 'Shop page'
+    || site_content_supported_pages()['support'] !== 'Support page'
+    || site_content_supported_pages()['image-credits'] !== 'Image credits'
     || site_content_supported_pages()['forgot-password'] !== 'Password recovery'
     || site_content_supported_pages()['login'] !== 'Customer sign in'
     || site_content_supported_pages()['register'] !== 'Customer registration'

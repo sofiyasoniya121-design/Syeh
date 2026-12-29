@@ -42,6 +42,12 @@ jobs:
         run: php tests/ShopSearchTest.php
       - name: Validate related product safeguards
         run: php tests/RelatedProductTest.php
+      - name: Validate GST invoice tax breakdown
+        run: php tests/InvoiceGstTest.php
+      - name: Validate PWA manifest and service worker
+        run: php tests/PWATest.php
+      - name: Validate nested admin menu
+        run: php tests/AdminNestedMenuTest.php
       - name: Validate Link Watchdog
         run: php tests/LinkWatchdogTest.php
       - name: Validate admin two-factor authentication

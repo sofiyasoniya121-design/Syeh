@@ -2,6 +2,20 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../app/bootstrap.php';
+require_once __DIR__ . '/../app/product-images.php';
+
+$hiddenImage = product_image_details([
+    'image_url' => product_image_hidden_marker(),
+    'category' => 'atta & flour',
+    'sku' => 'AE-GRC-1001',
+]);
+if (empty($hiddenImage['hidden']) || $hiddenImage['url'] !== '' || $hiddenImage['attribution'] !== null) {
+    throw new RuntimeException('An explicitly removed product photo must not fall back to another image.');
+}
+$fallbackImage = product_image_details(['image_url' => '', 'category' => 'atta & flour']);
+if (!empty($fallbackImage['hidden']) || empty($fallbackImage['representative'])) {
+    throw new RuntimeException('Products without an explicit removal must retain existing image fallback behavior.');
+}
 
 $pdoStub = new class extends PDO {
     public function __construct() {}

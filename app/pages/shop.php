@@ -28,6 +28,7 @@ $sellerId = null;
 $minPrice = null;
 $maxPrice = null;
 $searchSuggestions = [];
+$shopContentHtml = site_content_blocks_html(site_content_public_blocks($pdo, 'shop') ?? []);
 
 if ($sellerInput !== '') {
     $sellerId = filter_var($sellerInput, FILTER_VALIDATE_INT);
@@ -122,6 +123,7 @@ try {
 <section class="section">
     <div class="container">
         <?php if ($shopError): ?><p class="form-error" role="alert"><?= esc($shopError) ?></p><?php endif; ?>
+        <?php if ($shopContentHtml !== ''): ?><div class="auth-content-blocks"><?= $shopContentHtml ?></div><?php endif; ?>
         <form class="shop-toolbar" method="get" action="<?= esc(app_url('shop')) ?>">
             <label><span>Search products</span><input name="q" list="shop-search-suggestions" maxlength="120" value="<?= esc($query) ?>" placeholder="Search products or sellers"></label>
             <datalist id="shop-search-suggestions"><?php foreach (array_slice($searchSuggestions, 0, 200) as $suggestion): ?><option value="<?= esc((string)$suggestion) ?>"><?php endforeach; ?></datalist>

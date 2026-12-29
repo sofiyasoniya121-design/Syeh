@@ -591,6 +591,27 @@ function validate_product_image_reference(string $imageUrl): void {
     }
 }
 
+function gst_invoice_tax_breakdown(float $taxAmount, string $sellerState, string $buyerState): array
+{
+    $taxAmount = max(0, round($taxAmount, 2));
+    $sellerState = strtolower(trim($sellerState));
+    $buyerState = strtolower(trim($buyerState));
+    if ($sellerState !== '' && $buyerState !== '' && $sellerState === $buyerState) {
+        $cgst = round($taxAmount / 2, 2);
+        $sgst = round($taxAmount - $cgst, 2);
+        return [
+            'cgst' => $cgst,
+            'sgst' => $sgst,
+            'igst' => 0.0,
+        ];
+    }
+    return [
+        'cgst' => 0.0,
+        'sgst' => 0.0,
+        'igst' => $taxAmount,
+    ];
+}
+
 function normalize_optional_product_date(string $value, string $fieldLabel): ?string
 {
     $value = trim($value);

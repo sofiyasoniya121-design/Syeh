@@ -1,3 +1,9 @@
+if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch(() => {});
+  });
+}
+
 const categoryDisclosure = document.querySelector('.category-disclosure');
 if (categoryDisclosure instanceof HTMLDetailsElement) {
   const mobileCategories = window.matchMedia('(max-width: 580px)');

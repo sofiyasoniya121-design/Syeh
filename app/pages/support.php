@@ -20,6 +20,7 @@ $supportStatuses = [
     'resolved' => 'Resolved',
     'closed' => 'Closed',
 ];
+$supportContentHtml = site_content_blocks_html(site_content_public_blocks($pdo, 'support') ?? []);
 $supportError = '';
 $supportLoadError = '';
 $supportSuccess = (string)($_SESSION['support_success'] ?? '');
@@ -188,6 +189,7 @@ try {
 </section>
 <section class="section">
     <div class="container">
+        <?php if ($supportContentHtml !== ''): ?><div class="auth-content-blocks"><?= $supportContentHtml ?></div><?php endif; ?>
         <?php if ($supportError !== ''): ?><p class="form-error" role="alert"><?= esc($supportError) ?></p><?php endif; ?>
         <?php if ($supportSuccess !== ''): ?><p class="form-success" role="status"><?= esc($supportSuccess) ?></p><?php endif; ?>
         <?php if ($supportLoadError !== ''): ?><p class="form-error" role="alert"><?= esc($supportLoadError) ?></p><?php endif; ?>

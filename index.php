@@ -111,6 +111,8 @@ if (in_array($page, ['reset-password', 'admin-two-factor', 'content-manager'], t
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <?php if ($page === 'reset-password'): ?><meta name="referrer" content="no-referrer"><?php endif; ?>
     <meta name="theme-color" content="#102a43">
+    <link rel="manifest" href="<?= esc($siteUrl) ?>manifest.webmanifest">
+    <link rel="apple-touch-icon" href="<?= esc($siteUrl) ?>assets/images/product-fallback.svg">
     <title><?= esc($pageTitle) ?> | Alien Enterprise</title>
     <meta name="description" content="<?= esc($pageDescription) ?>">
     <meta name="robots" content="<?= esc($robotsDirective) ?>">

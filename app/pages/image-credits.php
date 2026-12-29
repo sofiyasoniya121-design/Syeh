@@ -37,8 +37,10 @@ if ($productPhoto !== null) {
     $photoCredits[] = ['title' => 'Licensed product photo — AE-GRC-1001', 'photo' => $productPhoto];
 }
 ?>
+<?php $imageCreditsContentHtml = site_content_blocks_html(site_content_public_blocks($pdo, 'image-credits') ?? []); ?>
 <section class="page-head"><div class="container"><p class="section-label">Photo attribution</p><h1>Image credits</h1></div></section>
 <section class="section"><div class="container">
+    <?php if ($imageCreditsContentHtml !== ''): ?><div class="auth-content-blocks"><?= $imageCreditsContentHtml ?></div><?php endif; ?>
     <p>Category photos are representative images and may not show the exact product, brand or pack. Photos are hosted locally by Alien Enterprise. Original sources and license details are listed below.</p>
     <div class="table-wrap"><table><thead><tr><th>Image</th><th>Creator</th><th>Source</th><th>License</th></tr></thead><tbody>
     <?php foreach ($photoCredits as $credit): $photo = $credit['photo']; ?>

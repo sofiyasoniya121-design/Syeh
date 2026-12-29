@@ -61,6 +61,14 @@ $adminTabs = [
     'otp-settings' => ['OTP settings', 'manage_otp'],
     'audit-logs' => ['Audit logs', 'view_audit'],
 ];
+$adminMenuSections = [
+    'Dashboard' => ['overview'],
+    'Catalog' => ['master-catalog', 'products', 'product-moderation'],
+    'Sellers' => ['seller-applications', 'seller-bank-accounts', 'seller-payouts', 'seller-commissions'],
+    'Orders & Support' => ['orders', 'payment-transactions', 'returns', 'reviews'],
+    'Customers & Marketing' => ['customers', 'coupons', 'homepage-banners'],
+    'Staff & Settings' => ['staff-management', 'otp-settings', 'audit-logs'],
+];
 $adminTabAllowed = static function (string $tab) use ($adminTabs, $adminCan, $isTopAdmin): bool {
     if (!isset($adminTabs[$tab])) {
         return false;
@@ -851,8 +859,17 @@ if ($activeAdminTab === 'orders' && $orders) {
 <section class="panel-page admin-panel"><div class="container panel-layout">
 <details class="panel-sidebar panel-sidebar-drawer" open><summary>Admin Panel navigation</summary>
 <strong>Admin Panel</strong>
-<?php foreach ($adminTabs as $tab => [$label, $capability]): ?>
-<?php if ($adminTabAllowed($tab)): ?><a data-admin-nav-link href="<?= esc(app_url('admin-dashboard', ['tab' => $tab])) ?>"<?= $activeAdminTab === $tab ? ' class="active" aria-current="page"' : '' ?>><?= esc($label) ?></a><?php endif; ?>
+<?php foreach ($adminMenuSections as $sectionLabel => $sectionTabs): ?>
+<?php $visibleSectionTabs = array_values(array_filter($sectionTabs, $adminTabAllowed)); ?>
+<?php if ($visibleSectionTabs): ?>
+<details class="admin-menu-section" <?= in_array($activeAdminTab, $visibleSectionTabs, true) ? 'open' : '' ?>>
+<summary><?= esc($sectionLabel) ?></summary>
+<?php foreach ($visibleSectionTabs as $tab): ?>
+<?php [$label, $capability] = $adminTabs[$tab]; ?>
+<a data-admin-nav-link href="<?= esc(app_url('admin-dashboard', ['tab' => $tab])) ?>"<?= $activeAdminTab === $tab ? ' class="active" aria-current="page"' : '' ?>><?= esc($label) ?></a>
+<?php endforeach; ?>
+</details>
+<?php endif; ?>
 <?php endforeach; ?>
 <?php if ($adminCan('manage_support')): ?><a data-admin-nav-link href="<?= esc(app_url('support')) ?>">Support inbox</a><?php endif; ?>
 <?php if (in_array((string)($user['role'] ?? ''), ['admin', 'super_admin'], true)): ?><a data-admin-nav-link href="<?= esc(app_url('', ['page' => 'content-manager'])) ?>">Page content</a><?php endif; ?>
