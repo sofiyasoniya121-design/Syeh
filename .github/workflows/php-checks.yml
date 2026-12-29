@@ -40,6 +40,8 @@ jobs:
         run: php tests/ProductComplianceFieldsTest.php
       - name: Validate shop search normalization
         run: php tests/ShopSearchTest.php
+      - name: Validate related product safeguards
+        run: php tests/RelatedProductTest.php
       - name: Validate Link Watchdog
         run: php tests/LinkWatchdogTest.php
       - name: Validate admin two-factor authentication

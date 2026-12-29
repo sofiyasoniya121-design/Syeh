@@ -35,6 +35,25 @@ if ($productError) {
 if (!$product) { http_response_code(404); echo '<section class="section"><div class="container"><h1>Product not found</h1><a class="button primary" href="' . esc(app_url('shop')) . '">Back to shop</a></div></section>'; return; }
 $productImage = product_image_details($product);
 $productGallery = product_gallery_urls($product);
+$relatedProducts = [];
+try {
+    $relatedStmt = $pdo->prepare(
+        "SELECT p.*,v.shop_name AS seller,v.store_open AS seller_open
+         FROM products p
+         INNER JOIN vendors v ON v.id=p.vendor_id
+         WHERE p.status='approved'
+           AND p.deleted_at IS NULL
+           AND v.status='approved'
+           AND p.category=?
+           AND p.id<>?
+         ORDER BY p.rating_avg DESC,p.view_count DESC,p.created_at DESC
+         LIMIT 4"
+    );
+    $relatedStmt->execute([(string)$product['category'], (int)$product['id']]);
+    $relatedProducts = $relatedStmt->fetchAll(PDO::FETCH_ASSOC);
+} catch (Throwable $e) {
+    error_log('Related product lookup failed: ' . $e->getMessage());
+}
 
 $reviewError = '';
 $reviewSuccess = (($_GET['review'] ?? '') === 'success') ? 'Your review was submitted for moderation.' : '';
@@ -137,6 +156,16 @@ try {
         </div>
     </div>
 </section>
+<?php if ($relatedProducts): ?>
+<section class="section">
+    <div class="container">
+        <div class="section-heading"><div><p class="section-label">More choices</p><h2>Related products</h2></div></div>
+        <div class="product-grid">
+            <?php foreach ($relatedProducts as $relatedProduct) require __DIR__ . '/../parts/product-card.php'; ?>
+        </div>
+    </div>
+</section>
+<?php endif; ?>
 <section class="section product-reviews" id="reviews">
     <div class="container">
         <div class="section-heading"><div><p class="section-label">Customer feedback</p><h2>Product reviews</h2></div></div>
