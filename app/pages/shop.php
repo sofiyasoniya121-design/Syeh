@@ -1,5 +1,5 @@
 <?php
-$query = trim((string)($_GET['q'] ?? ''));
+$query = normalize_shop_search_query((string)($_GET['q'] ?? ''));
 $category = trim((string)($_GET['category'] ?? ''));
 $sellerInput = trim((string)($_GET['seller'] ?? ''));
 $minPriceInput = trim((string)($_GET['min_price'] ?? ''));
@@ -27,6 +27,7 @@ $filterError = '';
 $sellerId = null;
 $minPrice = null;
 $maxPrice = null;
+$searchSuggestions = [];
 
 if ($sellerInput !== '') {
     $sellerId = filter_var($sellerInput, FILTER_VALIDATE_INT);
@@ -57,6 +58,8 @@ try {
     $categories = array_values(array_unique(array_merge($categories, $availableCategories)));
     $sellerStmt = $pdo->query("SELECT DISTINCT v.id,v.shop_name FROM vendors v INNER JOIN products p ON p.vendor_id=v.id WHERE p.status='approved' AND p.deleted_at IS NULL AND v.status='approved' ORDER BY v.shop_name");
     $sellers = $sellerStmt->fetchAll(PDO::FETCH_ASSOC);
+    $suggestionStmt = $pdo->query("SELECT name FROM products WHERE status='approved' AND deleted_at IS NULL ORDER BY view_count DESC, name ASC LIMIT 200");
+    $searchSuggestions = $suggestionStmt->fetchAll(PDO::FETCH_COLUMN);
 
     if ($filterError === '') {
         $where = ["p.status='approved'", 'p.deleted_at IS NULL', "v.status='approved'"];
@@ -78,9 +81,17 @@ try {
             $params[] = $maxPrice;
         }
         if ($query !== '') {
-            $where[] = '(p.name LIKE ? OR p.category LIKE ? OR v.shop_name LIKE ?)';
-            $term = '%' . $query . '%';
-            array_push($params, $term, $term, $term);
+            $searchGroups = [];
+            $searchTerms = shop_search_terms($query);
+            if ($searchTerms === []) {
+                $searchTerms = [$query];
+            }
+            foreach ($searchTerms as $searchTerm) {
+                $term = '%' . $searchTerm . '%';
+                $searchGroups[] = '(p.name LIKE ? OR p.category LIKE ? OR v.shop_name LIKE ? OR p.name SOUNDS LIKE ? OR p.category SOUNDS LIKE ? OR v.shop_name SOUNDS LIKE ?)';
+                array_push($params, $term, $term, $term, $searchTerm, $searchTerm, $searchTerm);
+            }
+            $where[] = '(' . implode(' AND ', $searchGroups) . ')';
         }
         $whereSql = implode(' AND ', $where);
 
@@ -112,7 +123,8 @@ try {
     <div class="container">
         <?php if ($shopError): ?><p class="form-error" role="alert"><?= esc($shopError) ?></p><?php endif; ?>
         <form class="shop-toolbar" method="get" action="<?= esc(app_url('shop')) ?>">
-            <label><span>Search products</span><input name="q" value="<?= esc($query) ?>" placeholder="Search products or sellers"></label>
+            <label><span>Search products</span><input name="q" list="shop-search-suggestions" maxlength="120" value="<?= esc($query) ?>" placeholder="Search products or sellers"></label>
+            <datalist id="shop-search-suggestions"><?php foreach (array_slice($searchSuggestions, 0, 200) as $suggestion): ?><option value="<?= esc((string)$suggestion) ?>"><?php endforeach; ?></datalist>
             <label><span>Category</span><select name="category"><option value="">All categories</option><?php foreach ($categories as $availableCategory): ?><option value="<?= esc($availableCategory) ?>" <?= $category === $availableCategory ? 'selected' : '' ?>><?= esc($availableCategory) ?></option><?php endforeach; ?></select></label>
             <label><span>Seller</span><select name="seller"><option value="">All sellers</option><?php foreach ($sellers as $availableSeller): ?><option value="<?= (int)$availableSeller['id'] ?>" <?= $sellerId === (int)$availableSeller['id'] ? 'selected' : '' ?>><?= esc($availableSeller['shop_name']) ?></option><?php endforeach; ?></select></label>
             <label><span>Minimum price</span><input name="min_price" type="number" min="0" step="0.01" value="<?= esc($minPriceInput) ?>"></label>

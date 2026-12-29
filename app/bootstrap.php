@@ -510,6 +510,29 @@ function esc(string|int|null $value): string {
     return htmlspecialchars((string)$value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 }
 
+function normalize_shop_search_query(string $query): string
+{
+    $query = trim(preg_replace('/\s+/u', ' ', $query) ?? '');
+    return strlen($query) > 120 ? substr($query, 0, 120) : $query;
+}
+
+function shop_search_terms(string $query): array
+{
+    $query = normalize_shop_search_query($query);
+    if ($query === '') {
+        return [];
+    }
+    $terms = preg_split('/\s+/', $query) ?: [];
+    $unique = [];
+    foreach ($terms as $term) {
+        $term = trim((string)$term);
+        if (strlen($term) >= 2 && !in_array(strtolower($term), array_map('strtolower', $unique), true)) {
+            $unique[] = $term;
+        }
+    }
+    return $unique;
+}
+
 function grocery_categories(): array {
     return [
         'Atta & Flour',

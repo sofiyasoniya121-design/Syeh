@@ -38,6 +38,8 @@ jobs:
         run: php tests/AccountDeletionTest.php
       - name: Validate product compliance fields
         run: php tests/ProductComplianceFieldsTest.php
+      - name: Validate shop search normalization
+        run: php tests/ShopSearchTest.php
       - name: Validate Link Watchdog
         run: php tests/LinkWatchdogTest.php
       - name: Validate admin two-factor authentication
