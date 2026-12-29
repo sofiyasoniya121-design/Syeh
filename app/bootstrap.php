@@ -1306,6 +1306,7 @@ function create_seller_product_from_url_import(PDO $pdo, int $vendorId, array $i
     $imageUrl = trim((string)($input['image'] ?? $input['image_url'] ?? ''));
     $sourceUrl = trim((string)($input['product_source_url'] ?? ''));
     $compliance = normalize_product_compliance_fields($input);
+    $imageGallery = normalize_product_image_gallery((string)($input['image_gallery_urls'] ?? ''), $imageUrl);
 
     if ($name === '' || strlen($name) > 180 || strlen($brand) > 100
         || ($sku !== '' && (strlen($sku) > 100 || !preg_match('/^[A-Za-z0-9._-]+$/', $sku)))
@@ -1342,7 +1343,7 @@ function create_seller_product_from_url_import(PDO $pdo, int $vendorId, array $i
 
         $slugBase = strtolower(trim((string)preg_replace('/[^a-z0-9]+/i', '-', $name), '-'));
         $slug = ($slugBase !== '' ? $slugBase : 'product') . '-' . bin2hex(random_bytes(4));
-        $insert = $pdo->prepare("INSERT INTO products (vendor_id,master_catalog_id,name,slug,sku,barcode_number,category,description,price,mrp,stock,unit,image_url,brand,hsn_code,expiry_date,manufacturing_date,batch_number,country_of_origin,status) VALUES (?,NULL,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?, 'pending')");
+        $insert = $pdo->prepare("INSERT INTO products (vendor_id,master_catalog_id,name,slug,sku,barcode_number,category,description,price,mrp,stock,unit,image_url,image_gallery_json,brand,hsn_code,expiry_date,manufacturing_date,batch_number,country_of_origin,status) VALUES (?,NULL,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?, 'pending')");
         $insert->execute([
             $vendorId,
             $name,
@@ -1356,6 +1357,7 @@ function create_seller_product_from_url_import(PDO $pdo, int $vendorId, array $i
             $stock,
             $unit,
             $imageUrl !== '' ? $imageUrl : null,
+            $imageGallery,
             $brand !== '' ? $brand : null,
             $compliance['hsn_code'],
             $compliance['expiry_date'],
@@ -1620,6 +1622,10 @@ function manage_admin_product(PDO $pdo, array $user, string $action, array $inpu
     if ($imageUrl === '' && !$removeImage && $catalogItem) {
         $imageUrl = (string)($catalogItem['image_url'] ?? '');
     }
+    $imageGallery = normalize_product_image_gallery(
+        (string)($input['image_gallery_urls'] ?? ''),
+        $imageUrl
+    );
     $status = strtolower(trim((string)($input['status'] ?? ($isCreate ? 'approved' : ''))));
     $allowedStatuses = $isCreate ? ['pending', 'approved', 'rejected'] : ['pending', 'approved', 'rejected', 'deleted'];
     if ($name === '' || strlen($name) > 180 || strlen($brand) > 100
@@ -1641,6 +1647,10 @@ function manage_admin_product(PDO $pdo, array $user, string $action, array $inpu
     if ($uploadedImage !== null) {
         $imageUrl = $uploadedImage;
     }
+    $imageGallery = normalize_product_image_gallery(
+        (string)($input['image_gallery_urls'] ?? ''),
+        $imageUrl
+    );
 
     try {
         $pdo->beginTransaction();
@@ -1681,7 +1691,7 @@ function manage_admin_product(PDO $pdo, array $user, string $action, array $inpu
         if ($isCreate) {
             $slugBase = strtolower(trim((string)preg_replace('/[^a-z0-9]+/i', '-', $name), '-'));
             $slug = ($slugBase !== '' ? $slugBase : 'product') . '-' . bin2hex(random_bytes(4));
-            $stmt = $pdo->prepare('INSERT INTO products (vendor_id,master_catalog_id,name,slug,sku,barcode_number,brand,category,description,price,mrp,stock,unit,image_url,hsn_code,expiry_date,manufacturing_date,batch_number,country_of_origin,status) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)');
+            $stmt = $pdo->prepare('INSERT INTO products (vendor_id,master_catalog_id,name,slug,sku,barcode_number,brand,category,description,price,mrp,stock,unit,image_url,image_gallery_json,hsn_code,expiry_date,manufacturing_date,batch_number,country_of_origin,status) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)');
             $stmt->execute([
                 $productVendorId,
                 $catalogId,
@@ -1697,6 +1707,7 @@ function manage_admin_product(PDO $pdo, array $user, string $action, array $inpu
                 $stock,
                 $unit,
                 $imageUrl !== '' ? $imageUrl : null,
+                $imageGallery,
                 $compliance['hsn_code'],
                 $compliance['expiry_date'],
                 $compliance['manufacturing_date'],
@@ -1706,7 +1717,7 @@ function manage_admin_product(PDO $pdo, array $user, string $action, array $inpu
             ]);
             $productId = (int)$pdo->lastInsertId();
         } else {
-            $stmt = $pdo->prepare('UPDATE products SET master_catalog_id=?,name=?,sku=?,barcode_number=?,brand=?,category=?,description=?,image_url=?,price=?,mrp=?,stock=?,unit=?,hsn_code=?,expiry_date=?,manufacturing_date=?,batch_number=?,country_of_origin=?,status=?,deleted_at=IF(?=\'deleted\',COALESCE(deleted_at,NOW()),NULL) WHERE id=?');
+            $stmt = $pdo->prepare('UPDATE products SET master_catalog_id=?,name=?,sku=?,barcode_number=?,brand=?,category=?,description=?,image_url=?,image_gallery_json=?,price=?,mrp=?,stock=?,unit=?,hsn_code=?,expiry_date=?,manufacturing_date=?,batch_number=?,country_of_origin=?,status=?,deleted_at=IF(?=\'deleted\',COALESCE(deleted_at,NOW()),NULL) WHERE id=?');
             $stmt->execute([
                 $catalogId,
                 $name,
@@ -1716,6 +1727,7 @@ function manage_admin_product(PDO $pdo, array $user, string $action, array $inpu
                 $category,
                 $description,
                 $imageUrl !== '' ? $imageUrl : null,
+                $imageGallery,
                 $price,
                 $mrp,
                 $stock,

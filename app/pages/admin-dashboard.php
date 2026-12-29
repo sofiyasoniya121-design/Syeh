@@ -896,6 +896,7 @@ if ($activeAdminTab === 'orders' && $orders) {
 <label><span>HSN code</span><input name="hsn_code" maxlength="8" pattern="[0-9]{4,8}" placeholder="e.g. 1001"></label><label><span>Manufacturing date</span><input name="manufacturing_date" type="date"></label>
 <label><span>Expiry date</span><input name="expiry_date" type="date"></label><label><span>Batch number</span><input name="batch_number" maxlength="50"></label>
 <label><span>Country of origin</span><input name="country_of_origin" maxlength="100"></label>
+<label class="full"><span>Additional image URLs (one per line, max 8)</span><textarea name="image_gallery_urls" rows="3" maxlength="16500" placeholder="https://...&#10;https://..."></textarea></label>
 <label><span>Status</span><select name="status"><option value="approved" selected>Approved (publish)</option><option value="pending">Pending</option><option value="rejected">Rejected</option></select></label>
 <label class="full"><span>Image URL or stored image path</span><input name="image" maxlength="2048"></label><label class="full product-image-upload"><span>Or upload JPEG, PNG, or WebP (max 5 MB)</span><input name="image_file" type="file" accept="image/jpeg,image/png,image/webp"></label>
 <label class="full"><span>Product description</span><textarea name="description" rows="3" maxlength="65535"></textarea></label><button class="button primary" type="submit">Create product</button></form>
@@ -917,6 +918,8 @@ if ($activeAdminTab === 'orders' && $orders) {
 <label><span>HSN code</span><input name="hsn_code" maxlength="8" pattern="[0-9]{4,8}" value="<?= esc($product['hsn_code'] ?? '') ?>"></label><label><span>Manufacturing date</span><input name="manufacturing_date" type="date" value="<?= esc($product['manufacturing_date'] ?? '') ?>"></label>
 <label><span>Expiry date</span><input name="expiry_date" type="date" value="<?= esc($product['expiry_date'] ?? '') ?>"></label><label><span>Batch number</span><input name="batch_number" maxlength="50" value="<?= esc($product['batch_number'] ?? '') ?>"></label>
 <label><span>Country of origin</span><input name="country_of_origin" maxlength="100" value="<?= esc($product['country_of_origin'] ?? '') ?>"></label>
+<?php $adminGalleryUrls = json_decode((string)($product['image_gallery_json'] ?? ''), true); if (!is_array($adminGalleryUrls)) { $adminGalleryUrls = []; } ?>
+<label class="full"><span>Additional image URLs</span><textarea name="image_gallery_urls" rows="3" maxlength="16500"><?= esc(implode("\n", array_map('strval', $adminGalleryUrls))) ?></textarea></label>
 <label><span>Store</span><input value="<?= esc($product['shop_name'] ?? 'Store unavailable') ?>" readonly></label><label><span>Status</span><select name="status"><?php foreach (['pending' => 'Pending', 'approved' => 'Approved', 'rejected' => 'Rejected', 'deleted' => 'Removed'] as $statusValue => $statusLabel): ?><option value="<?= esc($statusValue) ?>" <?= $product['status'] === $statusValue ? 'selected' : '' ?>><?= esc($statusLabel) ?></option><?php endforeach; ?></select></label>
 <button class="button primary" type="submit">Save product</button></form></details>
 <?php endforeach; ?>

@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../app/bootstrap.php';
+require_once __DIR__ . '/../app/product-images.php';
 
 function assertProductComplianceSame($expected, $actual, string $message): void
 {
@@ -50,5 +51,15 @@ assertProductComplianceSame('expired', product_shelf_life_status('2026-12-28', $
 assertProductComplianceSame('expiring', product_shelf_life_status('2027-01-10', $today)['status'], 'Dates inside 30 days should be expiring.');
 assertProductComplianceSame('ok', product_shelf_life_status('2027-03-01', $today)['status'], 'Dates outside 30 days should be healthy.');
 assertProductComplianceSame('unknown', product_shelf_life_status(null, $today)['status'], 'Missing expiry date should remain unknown.');
+
+$galleryJson = normalize_product_image_gallery(
+    "https://example.com/one.jpg\nhttps://example.com/two.jpg\nhttps://example.com/one.jpg",
+    'https://example.com/primary.jpg'
+);
+assertProductComplianceSame(
+    ['https://example.com/primary.jpg', 'https://example.com/one.jpg', 'https://example.com/two.jpg'],
+    product_gallery_urls(['image_url' => 'https://example.com/primary.jpg', 'image_gallery_json' => $galleryJson]),
+    'Product galleries should be primary-first and deduplicated.'
+);
 
 fwrite(STDOUT, "Product compliance field checks passed.\n");

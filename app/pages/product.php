@@ -34,6 +34,7 @@ if ($productError) {
 }
 if (!$product) { http_response_code(404); echo '<section class="section"><div class="container"><h1>Product not found</h1><a class="button primary" href="' . esc(app_url('shop')) . '">Back to shop</a></div></section>'; return; }
 $productImage = product_image_details($product);
+$productGallery = product_gallery_urls($product);
 
 $reviewError = '';
 $reviewSuccess = (($_GET['review'] ?? '') === 'success') ? 'Your review was submitted for moderation.' : '';
@@ -111,7 +112,7 @@ try {
 ?>
 <section class="section product-detail">
     <div class="container detail-grid">
-        <div class="detail-image"><img src="<?= esc($productImage['url']) ?>" alt="<?= esc(!empty($productImage['representative']) ? $product['category'] . ' representative image' : $product['name']) ?>"><?php require __DIR__ . '/../parts/product-image-caption.php'; ?></div>
+        <div class="detail-image"><?php if (empty($productImage['hidden'])): ?><img id="product-main-image" src="<?= esc($productImage['url']) ?>" alt="<?= esc(!empty($productImage['representative']) ? $product['category'] . ' representative image' : $product['name']) ?>"><?php endif; ?><?php if (count($productGallery) > 1): ?><div class="product-gallery-thumbnails"><?php foreach ($productGallery as $galleryIndex => $galleryUrl): ?><button type="button" class="product-gallery-thumbnail<?= $galleryIndex === 0 ? ' active' : '' ?>" data-product-image="<?= esc($galleryUrl) ?>" aria-label="View product image <?= $galleryIndex + 1 ?>"><img src="<?= esc($galleryUrl) ?>" alt="" loading="lazy"></button><?php endforeach; ?></div><?php endif; ?><?php require __DIR__ . '/../parts/product-image-caption.php'; ?></div>
         <div class="detail-copy">
             <p class="section-label"><?= esc($product['category']) ?></p>
             <h1><?= esc($product['name']) ?></h1>

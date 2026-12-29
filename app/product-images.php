@@ -176,6 +176,14 @@ function representative_category_photo(array $product): ?array
 function product_image_details(array $product): array
 {
     $imageUrl = trim((string)($product['image_url'] ?? ''));
+    if (product_image_is_hidden_reference($imageUrl)) {
+        return [
+            'url' => '',
+            'attribution' => null,
+            'representative' => false,
+            'hidden' => true,
+        ];
+    }
     $imagePath = strtolower((string)(parse_url($imageUrl, PHP_URL_PATH) ?: ''));
     $isPlaceholder = $imageUrl === ''
         || str_contains($imageUrl, 'product-fallback.svg')
@@ -187,6 +195,7 @@ function product_image_details(array $product): array
                 'url' => $licensedPhoto['image_url'],
                 'attribution' => $licensedPhoto,
                 'representative' => false,
+                'hidden' => false,
             ];
         }
     }
@@ -198,6 +207,7 @@ function product_image_details(array $product): array
                 'url' => $categoryPhoto['url'],
                 'attribution' => $categoryPhoto,
                 'representative' => true,
+                'hidden' => false,
             ];
         }
     }
@@ -206,7 +216,58 @@ function product_image_details(array $product): array
         'url' => $imageUrl !== '' ? $imageUrl : '/assets/images/product-fallback.svg',
         'attribution' => null,
         'representative' => false,
+        'hidden' => false,
     ];
+}
+
+function normalize_product_image_gallery(string $galleryInput, string $primaryImage = ''): ?string
+{
+    $urls = [];
+    foreach (preg_split('/\R/', $galleryInput) ?: [] as $candidate) {
+        $candidate = trim($candidate);
+        if ($candidate === '') {
+            continue;
+        }
+        validate_product_image_reference($candidate);
+        if (!in_array($candidate, $urls, true)) {
+            $urls[] = $candidate;
+        }
+        if (count($urls) >= 8) {
+            break;
+        }
+    }
+    $primaryImage = trim($primaryImage);
+    if ($primaryImage !== '' && !product_image_is_hidden_reference($primaryImage) && !in_array($primaryImage, $urls, true)) {
+        array_unshift($urls, $primaryImage);
+    }
+    $urls = array_slice($urls, 0, 8);
+    return $urls ? json_encode($urls, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR) : null;
+}
+
+function product_gallery_urls(array $product): array
+{
+    $gallery = json_decode((string)($product['image_gallery_json'] ?? ''), true);
+    if (!is_array($gallery)) {
+        $gallery = [];
+    }
+    $urls = [];
+    foreach ($gallery as $candidate) {
+        $candidate = trim((string)$candidate);
+        if ($candidate === '' || product_image_is_hidden_reference($candidate)) {
+            continue;
+        }
+        if (!in_array($candidate, $urls, true)) {
+            $urls[] = $candidate;
+        }
+        if (count($urls) >= 8) {
+            break;
+        }
+    }
+    $primary = product_image_details($product);
+    if (!$primary['hidden'] && $primary['url'] !== '' && !in_array($primary['url'], $urls, true)) {
+        array_unshift($urls, $primary['url']);
+    }
+    return array_slice($urls, 0, 8);
 }
 
 function product_description_for_display(array $product, array $imageDetails): string

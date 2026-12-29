@@ -158,6 +158,16 @@ document.querySelectorAll('form').forEach((form) => {
 
 document.addEventListener('click', (event) => {
   if (!(event.target instanceof Element)) return;
+  const galleryButton = event.target.closest('[data-product-image]');
+  if (galleryButton) {
+    const mainImage = document.querySelector('#product-main-image');
+    if (mainImage instanceof HTMLImageElement) {
+      mainImage.src = galleryButton.dataset.productImage || '';
+    }
+    document.querySelectorAll('.product-gallery-thumbnail').forEach((thumbnail) => thumbnail.classList.remove('active'));
+    galleryButton.classList.add('active');
+    return;
+  }
   const printButton = event.target.closest('[data-print-invoice]');
   if (printButton) {
     window.print();
