@@ -1,11 +1,13 @@
 <?php
 require_once __DIR__ . '/../order-status-notifications.php';
 require_once __DIR__ . '/../login-rate-limit.php';
+require_once __DIR__ . '/../account-deletion.php';
 if (!$user) { header('Location: ' . app_url('login')); exit; }
 $accountSections = [
     'profile' => 'Profile',
     'addresses' => 'Addresses',
     'notifications' => 'Notifications',
+    'privacy' => 'Privacy',
 ];
 $activeAccountSection = (string)($_GET['section'] ?? 'profile');
 if (!isset($accountSections[$activeAccountSection])) {
@@ -17,6 +19,34 @@ $addressSuccess = '';
 $addressError = '';
 $notificationSuccess = '';
 $notificationError = '';
+$privacySuccess = '';
+$privacyError = '';
+if (($_POST['delete_account'] ?? '') === '1') {
+    require_csrf();
+    $password = (string)($_POST['delete_password'] ?? '');
+    $confirmation = (string)($_POST['delete_confirmation'] ?? '');
+    if (!account_deletion_confirmation_valid($confirmation)) {
+        $privacyError = 'Type DELETE exactly to confirm account deletion.';
+    } else {
+        try {
+            delete_customer_account(db(), (int)$user['id'], $password);
+            audit_log('customer_account_deleted');
+            $_SESSION = [];
+            if (ini_get('session.use_cookies')) {
+                $params = session_get_cookie_params();
+                setcookie(session_name(), '', time() - 42000, $params['path'], $params['domain'], $params['secure'], $params['httponly']);
+            }
+            session_destroy();
+            header('Location: ' . app_url('home'));
+            exit;
+        } catch (InvalidArgumentException | RuntimeException $e) {
+            $privacyError = $e->getMessage();
+        } catch (Throwable $e) {
+            error_log('Customer account deletion failed: ' . $e->getMessage());
+            $privacyError = 'Could not delete the account. Please try again.';
+        }
+    }
+}
 if (($_POST['update_profile'] ?? '') === '1') {
     require_csrf();
     $name = trim((string)($_POST['name'] ?? ''));
@@ -294,6 +324,17 @@ if (($_POST['logout'] ?? '') === '1') {
             <?= csrf_field() ?><input type="hidden" name="notification_action" value="save">
             <label class="full"><span><input type="checkbox" name="order_email_enabled" value="1" <?= $orderEmailsEnabled === 1 ? 'checked' : '' ?> <?= $notificationError !== '' ? 'disabled' : '' ?>> Email me when an order status changes</span></label>
             <button class="button primary" type="submit" <?= $notificationError !== '' ? 'disabled' : '' ?>>Save preferences</button>
+        </form>
+    </div><?php elseif ($activeAccountSection === 'privacy'): ?><div class="form-card">
+        <h2>Delete account</h2>
+        <p>This removes your profile contact details and personal data, blocks account access, and revokes your sessions. Your existing order records are retained for legal, payment, and support history.</p>
+        <?php if ($privacyError): ?><p class="form-error" role="alert"><?= esc($privacyError) ?></p><?php endif; ?>
+        <form method="post" class="form-grid">
+            <?= csrf_field() ?>
+            <input type="hidden" name="delete_account" value="1">
+            <label class="full"><span>Current password</span><input name="delete_password" type="password" autocomplete="current-password" required></label>
+            <label class="full"><span>Type DELETE to confirm</span><input name="delete_confirmation" maxlength="6" pattern="DELETE" required></label>
+            <button class="button ghost" type="submit" data-confirm="Permanently delete this customer account and revoke all sessions?">Delete account</button>
         </form>
     </div><?php endif; ?></div>
 </div></section>
