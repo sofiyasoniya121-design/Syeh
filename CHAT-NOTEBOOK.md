@@ -2,11 +2,11 @@
 
 ## Session Control
 
-**Last reorganized:** 2026-12-29 22:51 +05:30
+**Last reorganized:** 2026-12-29 23:04 +05:30
 **Repository:** `sofiyasoniya121-design/syeh`
 **GitHub account:** `sofiyasoniya121-design`
 **Git branch:** `main`
-**Latest application-code commit:** `304125a`
+**Latest application-code commit:** `bde8d2e`
 **Working rule:** implementation work is phased; database changes and deployment require separate verification and explicit approval.
 
 ## Status Legend
@@ -98,7 +98,7 @@
 
 - [LOCAL-ONLY] Seller-defined pack-size variants with separate listing, price, stock and approval; storefront options are limited to approved variants from the same seller. Migration `033` is pending.
 - [LOCAL-ONLY] Exact product search for 6–14 digit USB/Bluetooth scanner input plus browser-native camera barcode/QR scanning with explicit permission.
-- [LOCAL-ONLY] Seller-provided ingredients, allergen details, and storage instructions can be entered during product create/edit and reviewed in Admin moderation; product detail pages label them unverified. Migration `036` is pending.
+- [PUSHED] Seller-provided ingredients, allergen details, and storage instructions can be entered during product create/edit and reviewed in Admin moderation; product detail pages label them unverified. Migration `036` is pending.
 - [LOCAL-ONLY] Product-specific SEO metadata, Product schema and breadcrumb schema.
 - [LOCAL-ONLY] Optional seller-entered nutrition facts with per-100 g/ml or per-serving basis; migration `031` is pending.
 - [DONE] Seller image uploads are converted to WebP and resized to at most 1200 px.
@@ -340,6 +340,7 @@
 ## Git handoff — 2026-12-29
 
 - [PUSHED] Optional authenticator 2FA across customer, seller and administrative roles was pushed to GitHub `main` as `304125a`; no deployment or database migration was run.
+- [PUSHED] Seller-provided product attributes were pushed to GitHub `main` as `bde8d2e`; migration `036` is pending and no production migration or deployment was run.
 
 ## Completed
 
