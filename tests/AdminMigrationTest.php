@@ -73,8 +73,9 @@ if (!in_array('030-support-ticket-operations.sql', $migrationNames, true)
     || !in_array('032-support-ticket-order-link.sql', $migrationNames, true)
     || !in_array('033-product-variants.sql', $migrationNames, true)
     || !in_array('034-inventory-cycle-counts.sql', $migrationNames, true)
-    || !in_array('035-buyer-gst-invoice-details.sql', $migrationNames, true)) {
-    throw new RuntimeException('The Admin migration runner must discover the latest support, catalog, inventory and invoice migrations.');
+    || !in_array('035-buyer-gst-invoice-details.sql', $migrationNames, true)
+    || !in_array('036-product-rich-attributes.sql', $migrationNames, true)) {
+    throw new RuntimeException('The Admin migration runner must discover the latest support, catalog, inventory, invoice, and product-detail migrations.');
 }
 
 $partialSchemaPdo = new AdminMigrationTestPDO();

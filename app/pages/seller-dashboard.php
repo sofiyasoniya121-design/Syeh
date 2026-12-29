@@ -455,6 +455,7 @@ if (in_array($action, ['add', 'import_workbook', 'import_product_url', 'save_imp
             $unit = $catalogItem['unit'] ?? trim((string)($_POST['unit'] ?? ''));
             $compliance = normalize_product_compliance_fields($_POST);
             $nutrition = normalize_product_nutrition_fields($_POST);
+            $richAttributes = normalize_product_rich_attributes($_POST);
             $variants = normalize_product_variant_fields($_POST);
             $image = trim((string)($_POST['image'] ?? ''));
             if ($image === '' && $catalogItem) {
@@ -488,7 +489,8 @@ if (in_array($action, ['add', 'import_workbook', 'import_product_url', 'save_imp
             $insertColumns = [
                 'vendor_id', 'master_catalog_id', 'name', 'slug', 'barcode_number', 'category', 'description',
                 'price', 'mrp', 'stock', 'unit', 'variant_group_key', 'variant_label', 'image_url', 'image_gallery_json', 'hsn_code', 'expiry_date',
-                'manufacturing_date', 'batch_number', 'country_of_origin', 'nutrition_basis', 'serving_size',
+                'manufacturing_date', 'batch_number', 'country_of_origin', 'ingredients', 'allergen_information',
+                'storage_instructions', 'nutrition_basis', 'serving_size',
                 'energy_kcal', 'protein_g', 'carbohydrate_g', 'total_sugars_g', 'total_fat_g',
                 'saturated_fat_g', 'sodium_mg',
             ];
@@ -517,7 +519,7 @@ if (in_array($action, ['add', 'import_workbook', 'import_product_url', 'save_imp
                 $compliance['manufacturing_date'],
                 $compliance['batch_number'],
                 $compliance['country_of_origin'],
-            ], array_values($nutrition)));
+            ], array_values($richAttributes), array_values($nutrition)));
             $newProductImage = null;
             $sellerSuccess = 'Product submitted for review.';
         } elseif ($action === 'delete') {
@@ -552,6 +554,7 @@ if (in_array($action, ['add', 'import_workbook', 'import_product_url', 'save_imp
             $unit = $catalogItem['unit'] ?? trim((string)($_POST['unit'] ?? ''));
             $compliance = normalize_product_compliance_fields($_POST);
             $nutrition = normalize_product_nutrition_fields($_POST);
+            $richAttributes = normalize_product_rich_attributes($_POST);
             $variants = normalize_product_variant_fields($_POST);
             $removeImage = (string)($_POST['remove_image'] ?? '') === '1';
             $image = $removeImage ? product_image_hidden_marker() : trim((string)($_POST['image'] ?? ''));
@@ -591,7 +594,7 @@ if (in_array($action, ['add', 'import_workbook', 'import_product_url', 'save_imp
                 $image = $uploadedImage;
             }
             $imageGallery = normalize_product_image_gallery((string)($_POST['image_gallery_urls'] ?? ''), $image);
-            $stmt = $pdo->prepare("UPDATE products SET master_catalog_id=?,name=?,barcode_number=?,category=?,description=?,image_url=?,image_gallery_json=?,price=?,mrp=?,stock=?,unit=?,variant_group_key=?,variant_label=?,hsn_code=?,expiry_date=?,manufacturing_date=?,batch_number=?,country_of_origin=?,nutrition_basis=?,serving_size=?,energy_kcal=?,protein_g=?,carbohydrate_g=?,total_sugars_g=?,total_fat_g=?,saturated_fat_g=?,sodium_mg=?,status=IF(status='rejected','pending',status) WHERE id=? AND vendor_id=? AND status<>'deleted'");
+            $stmt = $pdo->prepare("UPDATE products SET master_catalog_id=?,name=?,barcode_number=?,category=?,description=?,image_url=?,image_gallery_json=?,price=?,mrp=?,stock=?,unit=?,variant_group_key=?,variant_label=?,hsn_code=?,expiry_date=?,manufacturing_date=?,batch_number=?,country_of_origin=?,ingredients=?,allergen_information=?,storage_instructions=?,nutrition_basis=?,serving_size=?,energy_kcal=?,protein_g=?,carbohydrate_g=?,total_sugars_g=?,total_fat_g=?,saturated_fat_g=?,sodium_mg=?,status=IF(status='rejected','pending',status) WHERE id=? AND vendor_id=? AND status<>'deleted'");
             $stmt->execute(array_merge([
                 $catalogId,
                 $name,
@@ -611,6 +614,9 @@ if (in_array($action, ['add', 'import_workbook', 'import_product_url', 'save_imp
                 $compliance['manufacturing_date'],
                 $compliance['batch_number'],
                 $compliance['country_of_origin'],
+                $richAttributes['ingredients'],
+                $richAttributes['allergen_information'],
+                $richAttributes['storage_instructions'],
             ], array_values($nutrition), [
                 $productId,
                 $vendorId,
@@ -674,7 +680,7 @@ try {
     $estimatedCommission = $paidSales * $commissionPercent / 100;
     $estimatedNetPayout = $paidSales - $estimatedCommission;
 
-    $productsStmt = $pdo->prepare("SELECT id,sku,master_catalog_id,name,category,description,image_url,image_gallery_json,barcode_number,hsn_code,expiry_date,manufacturing_date,batch_number,country_of_origin,price,mrp,unit,variant_group_key,variant_label,stock,status,nutrition_basis,serving_size,energy_kcal,protein_g,carbohydrate_g,total_sugars_g,total_fat_g,saturated_fat_g,sodium_mg FROM products WHERE vendor_id=? AND status<>'deleted' ORDER BY id DESC LIMIT 50");
+    $productsStmt = $pdo->prepare("SELECT id,sku,master_catalog_id,name,category,description,image_url,image_gallery_json,barcode_number,hsn_code,expiry_date,manufacturing_date,batch_number,country_of_origin,ingredients,allergen_information,storage_instructions,price,mrp,unit,variant_group_key,variant_label,stock,status,nutrition_basis,serving_size,energy_kcal,protein_g,carbohydrate_g,total_sugars_g,total_fat_g,saturated_fat_g,sodium_mg FROM products WHERE vendor_id=? AND status<>'deleted' ORDER BY id DESC LIMIT 50");
     $productsStmt->execute([$vendorId]);
     $sellerProducts = $productsStmt->fetchAll(PDO::FETCH_ASSOC);
     $cycleHistoryStmt = $pdo->prepare(
@@ -881,6 +887,7 @@ if ($activeSellerTab === 'products') {
 <label><span>Batch number</span><input name="batch_number" maxlength="50"></label>
 <label><span>Country of origin</span><input name="country_of_origin" maxlength="100"></label>
 <?php $nutritionValues = []; require __DIR__ . '/../parts/product-nutrition-fields.php'; ?>
+<?php $richAttributeValues = []; require __DIR__ . '/../parts/product-rich-attributes.php'; ?>
 <label class="full"><span>Additional image URLs (one HTTPS URL per line, max 8)</span><textarea name="image_gallery_urls" rows="3" maxlength="16500" placeholder="https://...&#10;https://..."></textarea></label>
 <label class="full"><span>Primary image URL</span><input name="image_url" type="url" maxlength="2048" value="<?= esc($sellerProductImportPreview['image_url'] ?? '') ?>"></label>
 <label class="full"><span>Product description</span><textarea name="description" rows="4" maxlength="65535"><?= esc($sellerProductImportPreview['long_description'] ?? $sellerProductImportPreview['short_description'] ?? '') ?></textarea></label>
@@ -903,6 +910,7 @@ if ($activeSellerTab === 'products') {
 <input name="price" type="number" min="0.01" max="99999999.99" step="0.01" placeholder="Selling price" required><input name="mrp" type="number" min="0.01" max="99999999.99" step="0.01" placeholder="MRP (optional)">
 <input name="unit" placeholder="Pack size" required><input name="stock" type="number" min="0" step="1" placeholder="Stock" required><label><span>Variant group key (optional)</span><input name="variant_group_key" maxlength="64" pattern="[A-Za-z0-9][A-Za-z0-9._-]{2,63}" placeholder="e.g. basmati-rice"></label><label><span>This listing's variant label</span><input name="variant_label" maxlength="80" placeholder="e.g. 1 kg pack"></label><p class="form-hint full">Use the same group key on sibling pack listings and a different label for each. Each pack keeps its own price, stock and approval.</p><input name="barcode_number" maxlength="14" pattern="[0-9]{6,14}" placeholder="Barcode (optional)" aria-label="Barcode"><input name="hsn_code" maxlength="8" pattern="[0-9]{4,8}" placeholder="HSN code (optional)" aria-label="HSN code"><input name="manufacturing_date" type="date" aria-label="Manufacturing date"><input name="expiry_date" type="date" aria-label="Expiry date"><input name="batch_number" maxlength="50" placeholder="Batch number" aria-label="Batch number"><input name="country_of_origin" maxlength="100" placeholder="Country of origin" aria-label="Country of origin">
 <?php $nutritionValues = []; require __DIR__ . '/../parts/product-nutrition-fields.php'; ?>
+<?php $richAttributeValues = []; require __DIR__ . '/../parts/product-rich-attributes.php'; ?>
 <label class="full"><span>Additional image URLs (one HTTPS URL per line, max 8)</span><textarea name="image_gallery_urls" rows="3" maxlength="16500" placeholder="https://...&#10;https://..."></textarea></label><input name="image" type="text" placeholder="Image URL (optional)" aria-label="Image URL (optional)">
 <label class="product-image-upload"><span>Or upload JPEG, PNG, or WebP (max 5 MB)</span><input name="image_file" type="file" accept="image/jpeg,image/png,image/webp"></label><label class="catalog-description-field"><span>Product description</span><textarea name="description" rows="2" maxlength="65535"></textarea></label><button type="submit">Submit for review</button></form>
 <div class="table-wrap"><table><thead><tr><th>Product</th><th>Category</th><th>Price</th><th>Pack</th><th>Stock</th><th>Barcode / Batch</th><th>Shelf life</th><th>Status</th><th>Action</th></tr></thead><tbody>
@@ -914,7 +922,7 @@ if ($activeSellerTab === 'products') {
 <?php if ($product['status'] !== 'deleted'): ?>
 <form method="post" enctype="multipart/form-data" class="inline-product-edit"><?= csrf_field() ?><input type="hidden" name="action" value="edit"><input type="hidden" name="id" value="<?= (int)$product['id'] ?>">
 <label class="catalog-picker-field"><span>Master catalog item</span><select name="master_catalog_id" class="master-catalog-picker" aria-label="Master catalog item"><option value="">Custom product</option><?php foreach ($masterCatalogItems as $catalogItem): ?><option value="<?= (int)$catalogItem['id'] ?>" data-name="<?= esc($catalogItem['name']) ?>" data-category="<?= esc($catalogItem['category']) ?>" data-description="<?= esc($catalogItem['description']) ?>" data-unit="<?= esc($catalogItem['unit']) ?>" data-mrp="<?= esc($catalogItem['mrp']) ?>" data-price="<?= esc($catalogItem['suggested_price']) ?>" data-image-url="<?= esc($catalogItem['image_url'] ?? '') ?>" <?= (int)($product['master_catalog_id'] ?? 0) === (int)$catalogItem['id'] ? 'selected' : '' ?>><?= esc(($catalogItem['brand'] ? $catalogItem['brand'] . ' · ' : '') . $catalogItem['name'] . ' · ' . $catalogItem['unit'] . ' · ' . $catalogItem['category']) ?></option><?php endforeach; ?></select></label>
-<input name="name" value="<?= esc($product['name']) ?>" aria-label="Edit name" required><input name="category" value="<?= esc($product['category']) ?>" aria-label="Edit category" required><textarea name="description" aria-label="Edit description" maxlength="65535"><?= esc($product['description'] ?? '') ?></textarea><input name="barcode_number" maxlength="14" pattern="[0-9]{6,14}" value="<?= esc($product['barcode_number'] ?? '') ?>" aria-label="Edit barcode"><input name="hsn_code" maxlength="8" pattern="[0-9]{4,8}" value="<?= esc($product['hsn_code'] ?? '') ?>" aria-label="Edit HSN code"><input name="manufacturing_date" type="date" value="<?= esc($product['manufacturing_date'] ?? '') ?>" aria-label="Edit manufacturing date"><input name="expiry_date" type="date" value="<?= esc($product['expiry_date'] ?? '') ?>" aria-label="Edit expiry date"><input name="batch_number" maxlength="50" value="<?= esc($product['batch_number'] ?? '') ?>" aria-label="Edit batch number"><input name="country_of_origin" maxlength="100" value="<?= esc($product['country_of_origin'] ?? '') ?>" aria-label="Edit country of origin"><label><span>Variant group key (optional)</span><input name="variant_group_key" maxlength="64" pattern="[A-Za-z0-9][A-Za-z0-9._-]{2,63}" value="<?= esc($product['variant_group_key'] ?? '') ?>"></label><label><span>Variant label</span><input name="variant_label" maxlength="80" value="<?= esc($product['variant_label'] ?? '') ?>"></label><?php $nutritionValues = $product; require __DIR__ . '/../parts/product-nutrition-fields.php'; ?><label class="full"><span>Additional image URLs</span><textarea name="image_gallery_urls" rows="3" maxlength="16500" aria-label="Edit additional image URLs"><?= esc(implode("\n", array_map('strval', $productGalleryUrls))) ?></textarea></label><input name="image" type="text" value="<?= product_image_is_hidden_reference((string)($product['image_url'] ?? '')) ? '' : esc($product['image_url'] ?? '') ?>" aria-label="Edit image URL or stored image path">
+<input name="name" value="<?= esc($product['name']) ?>" aria-label="Edit name" required><input name="category" value="<?= esc($product['category']) ?>" aria-label="Edit category" required><textarea name="description" aria-label="Edit description" maxlength="65535"><?= esc($product['description'] ?? '') ?></textarea><input name="barcode_number" maxlength="14" pattern="[0-9]{6,14}" value="<?= esc($product['barcode_number'] ?? '') ?>" aria-label="Edit barcode"><input name="hsn_code" maxlength="8" pattern="[0-9]{4,8}" value="<?= esc($product['hsn_code'] ?? '') ?>" aria-label="Edit HSN code"><input name="manufacturing_date" type="date" value="<?= esc($product['manufacturing_date'] ?? '') ?>" aria-label="Edit manufacturing date"><input name="expiry_date" type="date" value="<?= esc($product['expiry_date'] ?? '') ?>" aria-label="Edit expiry date"><input name="batch_number" maxlength="50" value="<?= esc($product['batch_number'] ?? '') ?>" aria-label="Edit batch number"><input name="country_of_origin" maxlength="100" value="<?= esc($product['country_of_origin'] ?? '') ?>" aria-label="Edit country of origin"><label><span>Variant group key (optional)</span><input name="variant_group_key" maxlength="64" pattern="[A-Za-z0-9][A-Za-z0-9._-]{2,63}" value="<?= esc($product['variant_group_key'] ?? '') ?>"></label><label><span>Variant label</span><input name="variant_label" maxlength="80" value="<?= esc($product['variant_label'] ?? '') ?>"></label><?php $nutritionValues = $product; require __DIR__ . '/../parts/product-nutrition-fields.php'; ?><?php $richAttributeValues = $product; require __DIR__ . '/../parts/product-rich-attributes.php'; ?><label class="full"><span>Additional image URLs</span><textarea name="image_gallery_urls" rows="3" maxlength="16500" aria-label="Edit additional image URLs"><?= esc(implode("\n", array_map('strval', $productGalleryUrls))) ?></textarea></label><input name="image" type="text" value="<?= product_image_is_hidden_reference((string)($product['image_url'] ?? '')) ? '' : esc($product['image_url'] ?? '') ?>" aria-label="Edit image URL or stored image path">
 <label class="image-remove-option"><input type="checkbox" name="remove_image" value="1" <?= product_image_is_hidden_reference((string)($product['image_url'] ?? '')) ? 'checked' : '' ?>> Remove this product photo completely</label><label class="product-image-upload"><span>Or upload a replacement (JPEG, PNG, or WebP, max 5 MB)</span><input name="image_file" type="file" accept="image/jpeg,image/png,image/webp" aria-label="Upload replacement image"></label><input name="price" type="number" min="0.01" max="99999999.99" step="0.01" value="<?= esc($product['price']) ?>" aria-label="Edit selling price" required><input name="mrp" type="number" min="0.01" max="99999999.99" step="0.01" value="<?= esc($product['mrp'] ?? '') ?>" aria-label="Edit MRP"><input name="stock" type="number" min="0" step="1" value="<?= (int)$product['stock'] ?>" aria-label="Edit stock" required><input name="unit" value="<?= esc($product['unit']) ?>" aria-label="Edit pack size" required><button type="submit">Save</button></form>
 <form method="post" style="display:inline"><?= csrf_field() ?><input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="<?= (int)$product['id'] ?>"><button type="submit" data-confirm="Remove this product from your listings?">Remove</button></form>
 <details class="seller-cycle-count"><summary>Record physical count</summary><form method="post" class="form-grid"><?= csrf_field() ?><input type="hidden" name="action" value="cycle_count_stock"><input type="hidden" name="product_id" value="<?= (int)$product['id'] ?>"><label><span>Counted stock</span><input type="number" name="counted_stock" min="0" max="4294967295" step="1" value="<?= (int)$product['stock'] ?>" required></label><label class="full"><span>Reason / note</span><textarea name="reason" rows="2" maxlength="500" required></textarea></label><button class="button primary" type="submit">Save count</button></form></details>

@@ -2,11 +2,11 @@
 
 ## Session Control
 
-**Last reorganized:** 2026-12-29 22:18 +05:30
+**Last reorganized:** 2026-12-29 22:51 +05:30
 **Repository:** `sofiyasoniya121-design/syeh`
 **GitHub account:** `sofiyasoniya121-design`
 **Git branch:** `main`
-**Latest application-code commit:** `867030e`
+**Latest application-code commit:** `304125a`
 **Working rule:** implementation work is phased; database changes and deployment require separate verification and explicit approval.
 
 ## Status Legend
@@ -39,7 +39,7 @@
 - [PUSHED] Persistent login rate-limit code.
 - [PUSHED] Admin TOTP 2FA and recovery codes.
 - [PUSHED] Registration CAPTCHA.
-- [LOCAL-ONLY] Optional authenticator 2FA for customer, seller, and all administrative/staff roles; Account → Security can enable it with a locally generated QR code or disable it after code verification. No new migration is needed; it reuses migration `018`.
+- [PUSHED] Optional authenticator 2FA for customer, seller, and all administrative/staff roles; Account → Security can enable it with a locally generated QR code or disable it after code verification. No new migration is needed; it reuses migration `018`.
 - [PUSHED] CSRF protection on critical forms.
 - [PUSHED] Secure cookies: Secure, HttpOnly and SameSite=Strict.
 - [PUSHED] Persistent audit trail and audit log view.
@@ -98,7 +98,7 @@
 
 - [LOCAL-ONLY] Seller-defined pack-size variants with separate listing, price, stock and approval; storefront options are limited to approved variants from the same seller. Migration `033` is pending.
 - [LOCAL-ONLY] Exact product search for 6–14 digit USB/Bluetooth scanner input plus browser-native camera barcode/QR scanning with explicit permission.
-- [PLANNED] Rich product attributes beyond the seller-entered nutrition facts below.
+- [LOCAL-ONLY] Seller-provided ingredients, allergen details, and storage instructions can be entered during product create/edit and reviewed in Admin moderation; product detail pages label them unverified. Migration `036` is pending.
 - [LOCAL-ONLY] Product-specific SEO metadata, Product schema and breadcrumb schema.
 - [LOCAL-ONLY] Optional seller-entered nutrition facts with per-100 g/ml or per-serving basis; migration `031` is pending.
 - [DONE] Seller image uploads are converted to WebP and resized to at most 1200 px.
@@ -337,6 +337,10 @@
 - [PUSHED] Migration `032` now uses `INT UNSIGNED`, matching `orders.id`; the focused support-ticket test guards this type. Fix pushed as `867030e`. No production database was accessed or changed by the assistant.
 - [MIGRATION-PENDING] After the user deploys the Git update, retry migration `032` in the Admin UI. If the UI reports an incomplete schema, inspect the existing column/index state before retrying.
 
+## Git handoff — 2026-12-29
+
+- [PUSHED] Optional authenticator 2FA across customer, seller and administrative roles was pushed to GitHub `main` as `304125a`; no deployment or database migration was run.
+
 ## Completed
 
 - [DONE] Migration 026 local restore/test and production rollout.
@@ -351,6 +355,7 @@
 - `033-product-variants.sql`
 - `034-inventory-cycle-counts.sql`
 - `035-buyer-gst-invoice-details.sql`
+- `036-product-rich-attributes.sql` — optional seller-provided ingredients, allergen, and storage details.
 
 ## Deployment conditions
 

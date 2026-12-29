@@ -5,7 +5,7 @@ function admin_migration_files(PDO $pdo): array
 {
     $root = dirname(__DIR__) . '/bug-fix/migrations';
     $definitions = [];
-    for ($number = 11; $number <= 35; $number++) {
+    for ($number = 11; $number <= 36; $number++) {
         foreach (glob($root . '/' . sprintf('%03d-', $number) . '*.sql') ?: [] as $file) {
             $name = basename($file);
             $definitions[] = [
@@ -229,6 +229,10 @@ function admin_migration_is_applied(PDO $pdo, string $migrationName): bool
             return admin_migration_columns_exist($pdo, 'orders', [
                 'buyer_gstin', 'buyer_business_name', 'buyer_business_address',
             ]);
+        case '036-product-rich-attributes.sql':
+            return admin_migration_columns_exist($pdo, 'products', [
+                'ingredients', 'allergen_information', 'storage_instructions',
+            ]);
         default:
             return false;
     }
@@ -317,6 +321,10 @@ function admin_migration_has_partial_artifacts(PDO $pdo, string $migrationName):
         case '035-buyer-gst-invoice-details.sql':
             return admin_migration_has_any_column($pdo, 'orders', [
                 'buyer_gstin', 'buyer_business_name', 'buyer_business_address',
+            ]);
+        case '036-product-rich-attributes.sql':
+            return admin_migration_has_any_column($pdo, 'products', [
+                'ingredients', 'allergen_information', 'storage_instructions',
             ]);
         default:
             return false;

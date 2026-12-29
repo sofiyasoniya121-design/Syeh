@@ -771,6 +771,49 @@ function normalize_product_nutrition_fields(array $input): array
     ] + $values;
 }
 
+function normalize_product_rich_attributes(array $input): array
+{
+    $fields = [
+        'ingredients' => ['Ingredients', 10000],
+        'allergen_information' => ['Allergen information', 2000],
+        'storage_instructions' => ['Storage instructions', 500],
+    ];
+    $normalized = [];
+    foreach ($fields as $field => [$label, $maximumLength]) {
+        if (isset($input[$field]) && !is_scalar($input[$field])) {
+            throw new InvalidArgumentException($label . ' must be plain text.');
+        }
+        $value = trim((string)($input[$field] ?? ''));
+        $characterCount = preg_match_all('/./us', $value);
+        if ($characterCount === false
+            || $characterCount > $maximumLength
+            || preg_match('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/', $value)) {
+            throw new InvalidArgumentException($label . ' is too long or contains unsupported control characters.');
+        }
+        $normalized[$field] = $value !== '' ? $value : null;
+    }
+
+    return $normalized;
+}
+
+function product_rich_attribute_rows(array $product): array
+{
+    $definitions = [
+        'ingredients' => 'Ingredients',
+        'allergen_information' => 'Allergen information',
+        'storage_instructions' => 'Storage instructions',
+    ];
+    $rows = [];
+    foreach ($definitions as $field => $label) {
+        $value = trim((string)($product[$field] ?? ''));
+        if ($value !== '') {
+            $rows[] = ['label' => $label, 'value' => $value];
+        }
+    }
+
+    return $rows;
+}
+
 function normalize_product_variant_fields(array $input): array
 {
     foreach (['variant_group_key', 'variant_label'] as $field) {
@@ -1523,6 +1566,7 @@ function create_seller_product_from_url_import(PDO $pdo, int $vendorId, array $i
     $sourceUrl = trim((string)($input['product_source_url'] ?? ''));
     $compliance = normalize_product_compliance_fields($input);
     $nutrition = normalize_product_nutrition_fields($input);
+    $richAttributes = normalize_product_rich_attributes($input);
     $imageGallery = normalize_product_image_gallery((string)($input['image_gallery_urls'] ?? ''), $imageUrl);
 
     if ($name === '' || strlen($name) > 180 || strlen($brand) > 100
@@ -1564,6 +1608,7 @@ function create_seller_product_from_url_import(PDO $pdo, int $vendorId, array $i
             'vendor_id', 'master_catalog_id', 'name', 'slug', 'sku', 'barcode_number', 'category',
             'description', 'price', 'mrp', 'stock', 'unit', 'image_url', 'image_gallery_json', 'brand',
             'hsn_code', 'expiry_date', 'manufacturing_date', 'batch_number', 'country_of_origin',
+            'ingredients', 'allergen_information', 'storage_instructions',
             'nutrition_basis', 'serving_size', 'energy_kcal', 'protein_g', 'carbohydrate_g',
             'total_sugars_g', 'total_fat_g', 'saturated_fat_g', 'sodium_mg',
         ];
@@ -1573,6 +1618,7 @@ function create_seller_product_from_url_import(PDO $pdo, int $vendorId, array $i
         );
         $insert->execute(array_merge([
             $vendorId,
+            null,
             $name,
             $slug,
             $sku !== '' ? $sku : null,
@@ -1591,7 +1637,7 @@ function create_seller_product_from_url_import(PDO $pdo, int $vendorId, array $i
             $compliance['manufacturing_date'],
             $compliance['batch_number'],
             $compliance['country_of_origin'],
-        ], array_values($nutrition)));
+        ], array_values($richAttributes), array_values($nutrition)));
         $productId = (int)$pdo->lastInsertId();
         $pdo->commit();
         return $productId;
@@ -1842,6 +1888,7 @@ function manage_admin_product(PDO $pdo, array $user, string $action, array $inpu
     $stock = filter_var(trim((string)($input['stock'] ?? '')), FILTER_VALIDATE_INT);
     $unit = $catalogItem['unit'] ?? trim((string)($input['unit'] ?? ''));
     $compliance = normalize_product_compliance_fields($input);
+    $richAttributes = normalize_product_rich_attributes($input);
     $removeImage = !$isCreate && (string)($input['remove_image'] ?? '') === '1';
     $imageUrl = $removeImage
         ? product_image_hidden_marker()
@@ -1918,7 +1965,7 @@ function manage_admin_product(PDO $pdo, array $user, string $action, array $inpu
         if ($isCreate) {
             $slugBase = strtolower(trim((string)preg_replace('/[^a-z0-9]+/i', '-', $name), '-'));
             $slug = ($slugBase !== '' ? $slugBase : 'product') . '-' . bin2hex(random_bytes(4));
-            $stmt = $pdo->prepare('INSERT INTO products (vendor_id,master_catalog_id,name,slug,sku,barcode_number,brand,category,description,price,mrp,stock,unit,image_url,image_gallery_json,hsn_code,expiry_date,manufacturing_date,batch_number,country_of_origin,status) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)');
+            $stmt = $pdo->prepare('INSERT INTO products (vendor_id,master_catalog_id,name,slug,sku,barcode_number,brand,category,description,price,mrp,stock,unit,image_url,image_gallery_json,hsn_code,expiry_date,manufacturing_date,batch_number,country_of_origin,ingredients,allergen_information,storage_instructions,status) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)');
             $stmt->execute([
                 $productVendorId,
                 $catalogId,
@@ -1940,11 +1987,14 @@ function manage_admin_product(PDO $pdo, array $user, string $action, array $inpu
                 $compliance['manufacturing_date'],
                 $compliance['batch_number'],
                 $compliance['country_of_origin'],
+                $richAttributes['ingredients'],
+                $richAttributes['allergen_information'],
+                $richAttributes['storage_instructions'],
                 $status,
             ]);
             $productId = (int)$pdo->lastInsertId();
         } else {
-            $stmt = $pdo->prepare('UPDATE products SET master_catalog_id=?,name=?,sku=?,barcode_number=?,brand=?,category=?,description=?,image_url=?,image_gallery_json=?,price=?,mrp=?,stock=?,unit=?,hsn_code=?,expiry_date=?,manufacturing_date=?,batch_number=?,country_of_origin=?,status=?,deleted_at=IF(?=\'deleted\',COALESCE(deleted_at,NOW()),NULL) WHERE id=?');
+            $stmt = $pdo->prepare('UPDATE products SET master_catalog_id=?,name=?,sku=?,barcode_number=?,brand=?,category=?,description=?,image_url=?,image_gallery_json=?,price=?,mrp=?,stock=?,unit=?,hsn_code=?,expiry_date=?,manufacturing_date=?,batch_number=?,country_of_origin=?,ingredients=?,allergen_information=?,storage_instructions=?,status=?,deleted_at=IF(?=\'deleted\',COALESCE(deleted_at,NOW()),NULL) WHERE id=?');
             $stmt->execute([
                 $catalogId,
                 $name,
@@ -1964,6 +2014,9 @@ function manage_admin_product(PDO $pdo, array $user, string $action, array $inpu
                 $compliance['manufacturing_date'],
                 $compliance['batch_number'],
                 $compliance['country_of_origin'],
+                $richAttributes['ingredients'],
+                $richAttributes['allergen_information'],
+                $richAttributes['storage_instructions'],
                 $status,
                 $status,
                 (int)$productId,

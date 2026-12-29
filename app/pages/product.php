@@ -74,6 +74,7 @@ foreach ($nutritionDefinitions as $field => [$label, $unit]) {
         ];
     }
 }
+$productRichAttributeRows = product_rich_attribute_rows($product);
 $relatedProducts = [];
 try {
     $relatedStmt = $pdo->prepare(
@@ -212,6 +213,7 @@ try {
                     <small>Seller-provided information. Check the package label for the latest details.</small>
                 </section>
             <?php endif; ?>
+            <?php require __DIR__ . '/../parts/product-rich-attributes-display.php'; ?>
         </div>
     </div>
 </section>
