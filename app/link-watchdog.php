@@ -20,7 +20,7 @@ function link_watchdog_page_registry(): array
         ['key' => 'admin-dashboard', 'label' => 'Admin dashboard', 'page' => 'admin-dashboard', 'path' => '/admin-dashboard', 'access' => 'admin'],
         ['key' => 'super-admin-dashboard', 'label' => 'Super Admin dashboard', 'page' => 'super-admin-dashboard', 'path' => '/super-admin-dashboard', 'access' => 'super_admin'],
         ['key' => 'link-watchdog', 'label' => 'Link Watchdog', 'page' => 'link-watchdog', 'path' => '/?page=link-watchdog', 'access' => 'admin'],
-        ['key' => 'admin-two-factor', 'label' => 'Admin two-factor login', 'page' => 'admin-two-factor', 'path' => '/?page=admin-two-factor', 'access' => 'admin_pending'],
+        ['key' => 'admin-two-factor', 'label' => 'Two-factor sign-in', 'page' => 'admin-two-factor', 'path' => '/?page=admin-two-factor', 'access' => 'admin_pending'],
         ['key' => 'content-manager', 'label' => 'Admin page content', 'page' => 'content-manager', 'path' => '/?page=content-manager', 'access' => 'admin'],
         ['key' => 'seller-dashboard', 'label' => 'Seller dashboard', 'page' => 'seller-dashboard', 'path' => '/seller-dashboard', 'access' => 'seller'],
         ['key' => 'orders', 'label' => 'Orders', 'page' => 'orders', 'path' => '/orders', 'access' => 'customer'],

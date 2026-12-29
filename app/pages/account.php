@@ -5,6 +5,7 @@ require_once __DIR__ . '/../account-deletion.php';
 if (!$user) { header('Location: ' . app_url('login')); exit; }
 $accountSections = [
     'profile' => 'Profile',
+    'security' => 'Security',
     'addresses' => 'Addresses',
     'notifications' => 'Notifications',
     'privacy' => 'Privacy',
@@ -21,6 +22,183 @@ $notificationSuccess = '';
 $notificationError = '';
 $privacySuccess = '';
 $privacyError = '';
+$securityError = '';
+$securityNotice = (string)($_SESSION['_two_factor_notice'] ?? '');
+unset($_SESSION['_two_factor_notice']);
+$securityAvailable = false;
+$securityRecord = null;
+$securitySetupSecret = '';
+$securityProvisioningUri = '';
+$securitySetupReady = false;
+$securityRecoveryCodes = [];
+$securityLockSeconds = 0;
+if ($activeAccountSection === 'security') {
+    try {
+        $securityPdo = db();
+        $securityAvailable = admin_two_factor_storage_ready($securityPdo);
+        if (!$securityAvailable) {
+            $securityError = 'Two-factor settings are unavailable until migration 018 is applied.';
+        } else {
+            $loadSecurityRecord = static function () use ($securityPdo, $user): ?array {
+                $query = $securityPdo->prepare(
+                    'SELECT user_id,GREATEST(0,COALESCE(TIMESTAMPDIFF(SECOND,NOW(),locked_until),0)) AS lock_seconds
+                     FROM admin_two_factor WHERE user_id=? LIMIT 1'
+                );
+                $query->execute([(int)$user['id']]);
+                return $query->fetch(PDO::FETCH_ASSOC) ?: null;
+            };
+            $securityRecord = $loadSecurityRecord();
+            if (($_POST['two_factor_action'] ?? '') === 'enable') {
+                require_csrf();
+                if ($securityRecord) {
+                    $securityError = 'Two-factor sign-in is already enabled for this account.';
+                } else {
+                    $setupLockedUntil = (int)($_SESSION['admin_two_factor_setup_locked_until'] ?? 0);
+                    if ($setupLockedUntil <= time()) {
+                        unset($_SESSION['admin_two_factor_setup_locked_until']);
+                        $setupLockedUntil = 0;
+                    }
+                    $secretCreatedAt = (int)($_SESSION['admin_two_factor_setup_created_at'] ?? 0);
+                    if (!is_string($_SESSION['admin_two_factor_setup_secret'] ?? null)
+                        || $_SESSION['admin_two_factor_setup_secret'] === ''
+                        || $secretCreatedAt < time() - 600) {
+                        $_SESSION['admin_two_factor_setup_secret'] = admin_two_factor_generate_secret();
+                        $_SESSION['admin_two_factor_setup_created_at'] = time();
+                    }
+                    if ($setupLockedUntil > time()) {
+                        $securityError = 'Setup is temporarily locked. Wait before trying again.';
+                    } else {
+                        $setupSecret = (string)$_SESSION['admin_two_factor_setup_secret'];
+                        $matchedStep = admin_two_factor_match_totp(
+                            $setupSecret,
+                            trim((string)($_POST['code'] ?? ''))
+                        );
+                        if ($matchedStep === null) {
+                            $attempts = (int)($_SESSION['admin_two_factor_setup_attempts'] ?? 0) + 1;
+                            if ($attempts >= 5) {
+                                $_SESSION['admin_two_factor_setup_locked_until'] = time() + 900;
+                                unset($_SESSION['admin_two_factor_setup_attempts']);
+                                $securityError = 'Too many incorrect codes. Setup is locked for 15 minutes.';
+                            } else {
+                                $_SESSION['admin_two_factor_setup_attempts'] = $attempts;
+                                $securityError = 'That authenticator code is invalid. Check the time on your device and try again.';
+                            }
+                        } else {
+                            $recovery = admin_two_factor_generate_recovery_codes(app_encryption_key());
+                            $encryptedSecret = encrypt_private_data(['totp_secret' => $setupSecret]);
+                            $securityPdo->beginTransaction();
+                            try {
+                                $existing = $securityPdo->prepare(
+                                    'SELECT user_id FROM admin_two_factor WHERE user_id=? FOR UPDATE'
+                                );
+                                $existing->execute([(int)$user['id']]);
+                                if ($existing->fetchColumn()) {
+                                    throw new RuntimeException('Two-factor sign-in was enabled in another request.');
+                                }
+                                $insert = $securityPdo->prepare(
+                                    'INSERT INTO admin_two_factor (user_id,secret_encrypted,recovery_hashes_json,last_used_step)
+                                     VALUES (?,?,?,?)'
+                                );
+                                $insert->execute([
+                                    (int)$user['id'],
+                                    $encryptedSecret,
+                                    json_encode($recovery['hashes'], JSON_THROW_ON_ERROR),
+                                    $matchedStep,
+                                ]);
+                                $securityPdo->commit();
+                            } catch (Throwable $e) {
+                                if ($securityPdo->inTransaction()) {
+                                    $securityPdo->rollBack();
+                                }
+                                throw $e;
+                            }
+                            admin_two_factor_complete_login($user);
+                            $_SESSION['_two_factor_recovery_codes'] = $recovery['codes'];
+                            $_SESSION['_two_factor_notice'] = 'Two-factor sign-in is enabled for this account.';
+                            audit_log('user_two_factor_enabled');
+                            header('Location: ' . app_url('account', ['section' => 'security']));
+                            exit;
+                        }
+                    }
+                }
+            } elseif (($_POST['two_factor_action'] ?? '') === 'disable') {
+                require_csrf();
+                if (!$securityRecord) {
+                    $securityError = 'Two-factor sign-in is already disabled for this account.';
+                } else {
+                    $result = admin_two_factor_verify_challenge(
+                        $securityPdo,
+                        (int)$user['id'],
+                        (string)($_POST['code'] ?? '')
+                    );
+                    if (!empty($result['verified'])) {
+                        $delete = $securityPdo->prepare('DELETE FROM admin_two_factor WHERE user_id=?');
+                        $delete->execute([(int)$user['id']]);
+                        unset(
+                            $_SESSION['admin_two_factor_verified_user_id'],
+                            $_SESSION['admin_two_factor_verified_auth_version'],
+                            $_SESSION['admin_two_factor_setup_secret'],
+                            $_SESSION['admin_two_factor_setup_created_at'],
+                            $_SESSION['admin_two_factor_setup_attempts'],
+                            $_SESSION['admin_two_factor_setup_locked_until']
+                        );
+                        $_SESSION['_two_factor_notice'] = 'Two-factor sign-in is disabled. Your usual sign-in method is unchanged.';
+                        audit_log('user_two_factor_disabled', ['method' => (string)$result['method']]);
+                        header('Location: ' . app_url('account', ['section' => 'security']));
+                        exit;
+                    }
+                    $securityLockSeconds = ($result['reason'] ?? '') === 'locked' ? 900 : 0;
+                    $securityError = match ((string)($result['reason'] ?? 'invalid')) {
+                        'locked' => 'Too many incorrect codes. Try again after the 15-minute lockout.',
+                        'not_configured' => 'Two-factor setup is missing. Refresh this page and try again.',
+                        default => 'That code is invalid or has already been used.',
+                    };
+                }
+            }
+
+            $securityRecord = $loadSecurityRecord();
+            if ($securityRecord) {
+                $securityLockSeconds = max($securityLockSeconds, (int)$securityRecord['lock_seconds']);
+                unset(
+                    $_SESSION['admin_two_factor_setup_secret'],
+                    $_SESSION['admin_two_factor_setup_created_at'],
+                    $_SESSION['admin_two_factor_setup_attempts'],
+                    $_SESSION['admin_two_factor_setup_locked_until']
+                );
+            } else {
+                $secretCreatedAt = (int)($_SESSION['admin_two_factor_setup_created_at'] ?? 0);
+                if (!is_string($_SESSION['admin_two_factor_setup_secret'] ?? null)
+                    || $_SESSION['admin_two_factor_setup_secret'] === ''
+                    || $secretCreatedAt < time() - 600) {
+                    $_SESSION['admin_two_factor_setup_secret'] = admin_two_factor_generate_secret();
+                    $_SESSION['admin_two_factor_setup_created_at'] = time();
+                }
+                $securitySetupSecret = (string)$_SESSION['admin_two_factor_setup_secret'];
+                $securityProvisioningUri = admin_two_factor_provisioning_uri(
+                    $securitySetupSecret,
+                    (string)($user['email'] ?? $user['name'] ?? 'Account')
+                );
+                $securitySetupReady = true;
+                $securityLockSeconds = max(
+                    $securityLockSeconds,
+                    max(0, (int)($_SESSION['admin_two_factor_setup_locked_until'] ?? 0) - time())
+                );
+            }
+            $securityRecoveryCodes = is_array($_SESSION['_two_factor_recovery_codes'] ?? null)
+                ? $_SESSION['_two_factor_recovery_codes']
+                : [];
+            unset($_SESSION['_two_factor_recovery_codes']);
+        }
+    } catch (RuntimeException $e) {
+        error_log('Account two-factor settings failed: ' . get_class($e));
+        $securityError = str_contains($e->getMessage(), 'APP_ENCRYPTION_KEY')
+            ? 'Two-factor setup requires the server encryption key to be configured. Contact an administrator.'
+            : 'Could not load or update two-factor settings. Please try again.';
+    } catch (Throwable $e) {
+        error_log('Account two-factor settings failed: ' . get_class($e));
+        $securityError = 'Could not load or update two-factor settings. Please try again.';
+    }
+}
 if (($_POST['delete_account'] ?? '') === '1') {
     require_csrf();
     $password = (string)($_POST['delete_password'] ?? '');
@@ -271,6 +449,44 @@ if (($_POST['logout'] ?? '') === '1') {
         </form>
         <hr>
         <form method="post"><?= csrf_field() ?><input type="hidden" name="logout" value="1"><button class="button ghost" type="submit">Logout</button></form>
+    </div><?php elseif ($activeAccountSection === 'security'): ?><div class="form-card">
+        <h2>Two-factor sign-in</h2>
+        <p>Two-factor sign-in is optional. If enabled, your authenticator app adds a code after your usual sign-in. You can keep using your account without enabling it.</p>
+        <?php if ($securityError !== ''): ?><p class="form-error" role="alert"><?= esc($securityError) ?></p><?php endif; ?>
+        <?php if ($securityNotice !== ''): ?><p class="form-success" role="status"><?= esc($securityNotice) ?></p><?php endif; ?>
+        <?php if ($securityRecoveryCodes): ?>
+            <div class="form-success" role="status">
+                <p>Save these one-time recovery codes somewhere private. They are shown only once.</p>
+                <ul><?php foreach ($securityRecoveryCodes as $recoveryCode): ?><li><code><?= esc($recoveryCode) ?></code></li><?php endforeach; ?></ul>
+            </div>
+        <?php endif; ?>
+        <?php if (!$securityAvailable): ?>
+            <p>Ask an administrator to apply migration 018 before enabling this option.</p>
+        <?php elseif ($securityRecord): ?>
+            <p><strong>Status: Enabled</strong></p>
+            <p>To disable two-factor sign-in, confirm a current authenticator code or an unused recovery code.</p>
+            <?php if ($securityLockSeconds > 0): ?><p class="form-error" role="status">Too many attempts. Try again in <?= (int)$securityLockSeconds ?> seconds.</p><?php endif; ?>
+            <form method="post" action="<?= esc(app_url('account', ['section' => 'security'])) ?>" class="form-grid">
+                <?= csrf_field() ?><input type="hidden" name="two_factor_action" value="disable">
+                <label class="full"><span>Authenticator or recovery code</span><input name="code" autocomplete="one-time-code" maxlength="32" required <?= $securityLockSeconds > 0 ? 'disabled' : '' ?>></label>
+                <button class="button ghost" type="submit" <?= $securityLockSeconds > 0 ? 'disabled' : '' ?>>Disable two-factor sign-in</button>
+            </form>
+        <?php elseif (!$securitySetupReady): ?>
+            <p>Two-factor setup is not ready yet. Resolve the message above before trying again.</p>
+        <?php else: ?>
+            <p><strong>Status: Disabled</strong></p>
+            <?php if ($securityLockSeconds > 0): ?><p class="form-error" role="status">Setup is temporarily locked. Try again in <?= (int)$securityLockSeconds ?> seconds.</p><?php endif; ?>
+            <p>Scan this QR code in Google Authenticator, Microsoft Authenticator, 1Password, or another TOTP app. The QR is generated in this browser; the setup key is not sent to a QR service.</p>
+            <div class="two-factor-qr" data-two-factor-qr data-otpauth="<?= esc($securityProvisioningUri) ?>" role="img" aria-label="Authenticator setup QR code">
+                <span>Preparing your QR code…</span>
+            </div>
+            <p>If scanning is unavailable, enter this setup key manually: <code><?= esc($securitySetupSecret) ?></code></p>
+            <form method="post" action="<?= esc(app_url('account', ['section' => 'security'])) ?>" class="form-grid">
+                <?= csrf_field() ?><input type="hidden" name="two_factor_action" value="enable">
+                <label class="full"><span>6-digit code from your authenticator app</span><input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required <?= $securityLockSeconds > 0 ? 'disabled' : '' ?>></label>
+                <button class="button primary" type="submit" <?= $securityLockSeconds > 0 ? 'disabled' : '' ?>>Verify and enable</button>
+            </form>
+        <?php endif; ?>
     </div><?php elseif ($activeAccountSection === 'addresses'): ?><div class="form-card">
         <h2>Saved addresses</h2>
         <?php if ($addressError): ?><p class="form-error" role="alert"><?= esc($addressError) ?></p><?php endif; ?>

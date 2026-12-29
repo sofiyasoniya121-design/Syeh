@@ -27,6 +27,21 @@ assertPortalContextSame(
     'Legacy admin dashboard routes must still select the admin session.'
 );
 assertPortalContextSame(
+    'admin',
+    auth_portal_from_request('/?page=admin-two-factor&portal=admin&role=manager', 'admin-two-factor', 'manager', 'admin'),
+    'Administrative two-factor verification must use the admin session.'
+);
+assertPortalContextSame(
+    'seller',
+    auth_portal_from_request('/?page=admin-two-factor&portal=seller&role=seller', 'admin-two-factor', 'seller', 'seller'),
+    'Seller two-factor verification must use the seller session.'
+);
+assertPortalContextSame(
+    'customer',
+    auth_portal_from_request('/?page=admin-two-factor&role=customer', 'admin-two-factor', 'customer', ''),
+    'Customer two-factor verification must use the customer session.'
+);
+assertPortalContextSame(
     'seller',
     auth_portal_from_request('/account?portal=seller', 'account', '', 'seller'),
     'Shared pages must respect the selected seller portal.'
@@ -152,10 +167,38 @@ try {
 $activePortal = 'admin';
 $_SERVER['SCRIPT_NAME'] = 'index.php';
 assertPortalContextSame('/account?portal=admin', app_url('account'), 'Admin links must retain the admin portal context.');
+assertPortalContextSame(
+    '/account?section=security&portal=admin',
+    app_url('account', ['section' => 'security']),
+    'Admin two-factor settings must retain the admin session.'
+);
 assertPortalContextSame('/seller-dashboard?portal=seller', app_url('seller-dashboard'), 'Seller dashboard links must retain the seller portal context.');
 assertPortalContextSame('/admin/login?portal=admin', app_url('admin-login'), 'Admin login links must select the admin portal.');
 assertPortalContextSame('/login', app_url('login'), 'Customer login links must remain in the customer portal.');
 assertPortalContextSame('/?page=admin-two-factor&portal=admin', app_url('', ['page' => 'admin-two-factor']), 'Admin two-factor links must retain the admin session.');
+$activePortal = 'seller';
+assertPortalContextSame(
+    '/account?section=security&portal=seller',
+    app_url('account', ['section' => 'security']),
+    'Seller two-factor settings must retain the seller session.'
+);
+assertPortalContextSame(
+    '/?page=admin-two-factor&role=seller&portal=seller',
+    app_url('', ['page' => 'admin-two-factor', 'role' => 'seller']),
+    'Seller two-factor challenges must retain the seller session.'
+);
+$activePortal = 'customer';
+assertPortalContextSame(
+    '/account?section=security',
+    app_url('account', ['section' => 'security']),
+    'Customer two-factor settings must use the customer session.'
+);
+assertPortalContextSame(
+    '/?page=admin-two-factor&role=customer',
+    app_url('', ['page' => 'admin-two-factor', 'role' => 'customer']),
+    'Customer two-factor challenges must use the customer session.'
+);
+$activePortal = 'admin';
 assertPortalContextSame('/account', app_url('account', [], false), 'Canonical/public URLs must omit portal session parameters.');
 
 fwrite(STDOUT, "Portal session isolation checks passed.\n");

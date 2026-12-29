@@ -69,13 +69,12 @@ if ($pdo !== null && $user && (string)($user['role'] ?? '') === 'customer'
         $_SESSION['_customer_cart_sync_retry_after'] = time() + 300;
     }
 }
-if ($pdo !== null && $user && in_array(strtolower((string)($user['role'] ?? '')), admin_panel_roles(), true)
-    && admin_two_factor_storage_ready($pdo)
+if ($pdo !== null && $user && admin_two_factor_is_enabled($pdo, (int)$user['id'])
     && !admin_two_factor_session_verified($user)) {
     admin_two_factor_begin_pending($user);
     $user = null;
     if ($page !== 'admin-two-factor') {
-        header('Location: ' . app_url('', ['page' => 'admin-two-factor']));
+        header('Location: ' . app_url('', ['page' => 'admin-two-factor', 'role' => (string)($_SESSION['admin_two_factor_pending']['role'] ?? '')]));
         exit;
     }
 }
@@ -136,10 +135,12 @@ if (is_array($preloadedProduct)) {
 }
 $noIndexPages = ['cart', 'checkout', 'account', 'login', 'register', 'otp', 'orders', 'invoice', 'packing-slip', 'wishlist', 'support', 'role-login', 'seller-dashboard', 'admin-dashboard', 'super-admin-dashboard', 'change-password', 'forgot-password', 'reset-password', 'link-watchdog', 'admin-two-factor', 'content-manager'];
 $robotsDirective = in_array($page, $noIndexPages, true) ? 'noindex,nofollow' : 'index,follow';
-if (in_array($page, ['reset-password', 'admin-two-factor', 'register', 'content-manager', 'invoice', 'packing-slip'], true)) {
+if (in_array($page, ['reset-password', 'admin-two-factor', 'register', 'content-manager', 'invoice', 'packing-slip'], true)
+    || ($page === 'account' && ($_GET['section'] ?? '') === 'security')) {
     header('Cache-Control: no-store, private');
 }
-if (in_array($page, ['reset-password', 'admin-two-factor', 'content-manager'], true)) {
+if (in_array($page, ['reset-password', 'admin-two-factor', 'content-manager'], true)
+    || ($page === 'account' && ($_GET['section'] ?? '') === 'security')) {
     header('Referrer-Policy: no-referrer');
 }
 ?>
@@ -169,7 +170,7 @@ if (in_array($page, ['reset-password', 'admin-two-factor', 'content-manager'], t
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="<?= esc($siteUrl) ?>assets/css/style.css?v=20261229-7">
+    <link rel="stylesheet" href="<?= esc($siteUrl) ?>assets/css/style.css?v=20261229-8">
     <link rel="stylesheet" href="<?= esc($siteUrl) ?>assets/css/form-feedback.css?v=20261229-1">
     <?php if ($page === 'support'): ?><link rel="stylesheet" href="<?= esc($siteUrl) ?>assets/css/support.css?v=20261229-1"><?php endif; ?>
     <script type="application/ld+json">
@@ -289,6 +290,13 @@ require __DIR__ . '/app/pages/' . $page . '.php';
     <a href="<?= esc($siteUrl) ?>?page=cart"><span>▢</span><small>Cart</small></a>
     <a href="<?= esc($siteUrl) ?>?<?= $user ? 'page=account' : 'page=login' ?>"><span>◎</span><small><?= $user ? 'Account' : 'Login' ?></small></a>
 </nav>
-<script src="<?= esc($siteUrl) ?>assets/js/app.js?v=20261229-3"></script>
+<?php if ($page === 'account'
+    && ($_GET['section'] ?? '') === 'security'
+    && $securityAvailable
+    && !$securityRecord
+    && $securitySetupReady): ?>
+<script src="<?= esc($siteUrl) ?>assets/js/qrcode-generator.js?v=20261229-1"></script>
+<?php endif; ?>
+<script src="<?= esc($siteUrl) ?>assets/js/app.js?v=20261229-4"></script>
 </body>
 </html>

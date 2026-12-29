@@ -17,7 +17,7 @@ if (!is_string($feedbackCss)
 }
 if (!is_string($index)
     || !str_contains($index, 'form-feedback.css?v=20261229-1')
-    || !str_contains($index, 'app.js?v=20261229-3')) {
+    || !str_contains($index, 'app.js?v=20261229-4')) {
     throw new RuntimeException('Toast assets must use fresh cache keys.');
 }
 

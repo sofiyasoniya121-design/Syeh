@@ -2,7 +2,7 @@
 
 ## Session Control
 
-**Last reorganized:** 2026-12-29 21:20 +05:30
+**Last reorganized:** 2026-12-29 22:18 +05:30
 **Repository:** `sofiyasoniya121-design/syeh`
 **GitHub account:** `sofiyasoniya121-design`
 **Git branch:** `main`
@@ -39,6 +39,7 @@
 - [PUSHED] Persistent login rate-limit code.
 - [PUSHED] Admin TOTP 2FA and recovery codes.
 - [PUSHED] Registration CAPTCHA.
+- [LOCAL-ONLY] Optional authenticator 2FA for customer, seller, and all administrative/staff roles; Account → Security can enable it with a locally generated QR code or disable it after code verification. No new migration is needed; it reuses migration `018`.
 - [PUSHED] CSRF protection on critical forms.
 - [PUSHED] Secure cookies: Secure, HttpOnly and SameSite=Strict.
 - [PUSHED] Persistent audit trail and audit log view.
@@ -58,7 +59,7 @@
 ## Pending
 
 - [MIGRATION-PENDING] Login-attempt migration `016-login-attempt-limits.sql`.
-- [MIGRATION-PENDING] Admin 2FA migration `018-admin-two-factor.sql`.
+- [DONE] Two-factor storage migration `018-admin-two-factor.sql` is applied in production (Admin migration panel last showed 21 applied and only `032`–`035` pending).
 - [PLANNED] Real SMS provider activation.
 - [PLANNED] Real email provider verification.
 - [PLANNED] Customer account deletion runtime verification.

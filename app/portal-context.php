@@ -17,7 +17,17 @@ function auth_portal_from_request(
 
     $page = strtolower(trim($page));
     $role = strtolower(trim($role));
-    if (in_array($page, ['admin-dashboard', 'super-admin-dashboard', 'admin-two-factor', 'link-watchdog', 'content-manager'], true)) {
+    if ($page === 'admin-two-factor') {
+        if (in_array($explicitPortal, ['customer', 'seller', 'admin'], true)) {
+            return $explicitPortal;
+        }
+        return match ($role) {
+            'customer' => 'customer',
+            'seller' => 'seller',
+            default => 'admin',
+        };
+    }
+    if (in_array($page, ['admin-dashboard', 'super-admin-dashboard', 'link-watchdog', 'content-manager'], true)) {
         return 'admin';
     }
     if ($page === 'seller-dashboard') {

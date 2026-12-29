@@ -20,8 +20,16 @@ if (!is_string($index) || !str_contains($index, 'manifest.webmanifest')) {
 if (!is_string($appJs) || !str_contains($appJs, "navigator.serviceWorker.register('/sw.js')")) {
     throw new RuntimeException('The app must register the service worker.');
 }
-if (!is_string($sw) || !str_contains($sw, 'CACHE_NAME') || !str_contains($sw, 'STATIC_ASSETS')) {
+if (!is_string($sw)
+    || !str_contains($sw, 'CACHE_NAME')
+    || !str_contains($sw, 'STATIC_ASSETS')
+    || !str_contains($sw, "'/assets/js/qrcode-generator.js'")) {
     throw new RuntimeException('The service worker must define static caching.');
+}
+if (!str_contains($index, 'qrcode-generator.js?v=20261229-1')
+    || !str_contains($index, "header('Cache-Control: no-store, private')")
+    || !str_contains($index, "header('Referrer-Policy: no-referrer')")) {
+    throw new RuntimeException('Authenticator setup must use a local QR script on a private, no-store page.');
 }
 if (!str_contains($sw, "'/offline.html'")
     || !str_contains($sw, "event.request.mode === 'navigate'")

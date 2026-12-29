@@ -20,7 +20,7 @@ function admin_two_factor_storage_ready(PDO $pdo): bool
         }
         $ready = false;
         if (empty($_SESSION['_admin_two_factor_schema_missing_logged'])) {
-            error_log('Admin two-factor authentication is unavailable; apply migration 018-admin-two-factor.sql.');
+            error_log('Two-factor authentication is unavailable; apply migration 018-admin-two-factor.sql.');
             $_SESSION['_admin_two_factor_schema_missing_logged'] = true;
         }
     }
@@ -28,14 +28,27 @@ function admin_two_factor_storage_ready(PDO $pdo): bool
     return $ready;
 }
 
-function admin_two_factor_begin_pending(array $user): void
+function admin_two_factor_is_enabled(PDO $pdo, int $userId): bool
+{
+    if ($userId < 1 || !admin_two_factor_storage_ready($pdo)) {
+        return false;
+    }
+
+    $stmt = $pdo->prepare('SELECT 1 FROM admin_two_factor WHERE user_id=? LIMIT 1');
+    $stmt->execute([$userId]);
+    return (bool)$stmt->fetchColumn();
+}
+
+function admin_two_factor_begin_pending(array $user, bool $continueToSeller = false): void
 {
     session_regenerate_id(true);
     $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
     $_SESSION['admin_two_factor_pending'] = [
         'user_id' => (int)$user['id'],
+        'role' => strtolower(trim((string)($user['role'] ?? ''))),
         'auth_version' => (int)$user['auth_version'],
         'started_at' => time(),
+        'continue_to_seller' => $continueToSeller,
     ];
     unset(
         $_SESSION['user_id'],
@@ -44,6 +57,7 @@ function admin_two_factor_begin_pending(array $user): void
         $_SESSION['admin_two_factor_verified_user_id'],
         $_SESSION['admin_two_factor_verified_auth_version'],
         $_SESSION['admin_two_factor_setup_secret'],
+        $_SESSION['admin_two_factor_setup_created_at'],
         $_SESSION['admin_two_factor_setup_attempts'],
         $_SESSION['admin_two_factor_setup_locked_until'],
         $_SESSION['otp_challenge_id'],
@@ -53,14 +67,13 @@ function admin_two_factor_begin_pending(array $user): void
     );
 }
 
-function admin_two_factor_begin_login(PDO $pdo, array $user): bool
+function admin_two_factor_begin_login(PDO $pdo, array $user, bool $continueToSeller = false): bool
 {
-    $role = strtolower(trim((string)($user['role'] ?? '')));
-    if (!in_array($role, admin_panel_roles(), true) || !admin_two_factor_storage_ready($pdo)) {
+    if (!admin_two_factor_is_enabled($pdo, (int)($user['id'] ?? 0))) {
         return false;
     }
 
-    admin_two_factor_begin_pending($user);
+    admin_two_factor_begin_pending($user, $continueToSeller);
     return true;
 }
 
@@ -69,7 +82,6 @@ function admin_two_factor_session_verified(array $user): bool
     $userId = (int)($user['id'] ?? 0);
     $authVersion = (int)($user['auth_version'] ?? 0);
     $verified = $userId > 0
-        && in_array(strtolower(trim((string)($user['role'] ?? ''))), admin_panel_roles(), true)
         && (int)($_SESSION['admin_two_factor_verified_user_id'] ?? 0) === $userId
         && (int)($_SESSION['admin_two_factor_verified_auth_version'] ?? -1) === $authVersion;
     if (!$verified) {
@@ -83,8 +95,10 @@ function admin_two_factor_session_verified(array $user): bool
 
 function admin_two_factor_complete_login(array $user): void
 {
-    if (!in_array(strtolower(trim((string)($user['role'] ?? ''))), admin_panel_roles(), true)) {
-        throw new InvalidArgumentException('Only administrative accounts can complete this two-factor login.');
+    $role = strtolower(trim((string)($user['role'] ?? '')));
+    if ((int)($user['id'] ?? 0) < 1
+        || !in_array($role, array_merge(['customer', 'seller'], admin_panel_roles()), true)) {
+        throw new InvalidArgumentException('A valid portal account is required to complete two-factor sign-in.');
     }
 
     session_regenerate_id(true);
@@ -98,9 +112,24 @@ function admin_two_factor_complete_login(array $user): void
     unset(
         $_SESSION['admin_two_factor_pending'],
         $_SESSION['admin_two_factor_setup_secret'],
+        $_SESSION['admin_two_factor_setup_created_at'],
         $_SESSION['admin_two_factor_setup_attempts'],
         $_SESSION['admin_two_factor_setup_locked_until']
     );
+}
+
+function admin_two_factor_login_destination(array $user, array $pending = []): string
+{
+    $role = strtolower(trim((string)($user['role'] ?? '')));
+    if ($role === 'customer' && !empty($pending['continue_to_seller'])) {
+        return app_url('vendor-register');
+    }
+
+    return match ($role) {
+        'seller' => app_url('seller-dashboard'),
+        'admin', 'super_admin', 'manager', 'salesman', 'developer', 'financer' => app_url('admin-dashboard'),
+        default => app_url('account'),
+    };
 }
 
 function admin_two_factor_base32_encode(string $value): string
@@ -150,6 +179,20 @@ function admin_two_factor_base32_decode(string $encoded): string
 function admin_two_factor_generate_secret(): string
 {
     return admin_two_factor_base32_encode(random_bytes(20));
+}
+
+function admin_two_factor_provisioning_uri(string $secret, string $accountLabel): string
+{
+    admin_two_factor_base32_decode($secret);
+    $issuer = 'Alien Enterprise';
+    $label = trim($accountLabel) !== '' ? trim($accountLabel) : 'Account';
+    return 'otpauth://totp/' . rawurlencode($issuer . ':' . $label) . '?' . http_build_query([
+        'secret' => $secret,
+        'issuer' => $issuer,
+        'algorithm' => 'SHA1',
+        'digits' => 6,
+        'period' => 30,
+    ], '', '&', PHP_QUERY_RFC3986);
 }
 
 function admin_two_factor_totp_code(string $secret, int $counter): string

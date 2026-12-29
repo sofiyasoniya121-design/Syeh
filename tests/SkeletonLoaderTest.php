@@ -18,8 +18,8 @@ foreach ([
     [$appScript, "event.ctrlKey"],
     [$styleSheet, 'product-skeleton-shimmer'],
     [$styleSheet, 'prefers-reduced-motion:reduce'],
-    [$index, 'style.css?v=20261229-7'],
-    [$index, 'app.js?v=20261229-3'],
+    [$index, 'style.css?v=20261229-8'],
+    [$index, 'app.js?v=20261229-4'],
 ] as [$source, $required]) {
     if (!str_contains($source, $required)) {
         throw new RuntimeException('Shop skeleton loader behavior is missing: ' . $required);
