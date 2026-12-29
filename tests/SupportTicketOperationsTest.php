@@ -80,7 +80,7 @@ if (!is_string($migration)
 
 $orderLinkMigration = file_get_contents(__DIR__ . '/../bug-fix/migrations/032-support-ticket-order-link.sql');
 if (!is_string($orderLinkMigration)
-    || !str_contains($orderLinkMigration, 'ADD COLUMN order_id')
+    || !str_contains($orderLinkMigration, 'ADD COLUMN order_id INT UNSIGNED NULL')
     || !str_contains($orderLinkMigration, 'FOREIGN KEY (order_id) REFERENCES orders(id)')) {
     throw new RuntimeException('The support ticket order-link migration must add a nullable order reference.');
 }

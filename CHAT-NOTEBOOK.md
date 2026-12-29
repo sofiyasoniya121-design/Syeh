@@ -2,7 +2,7 @@
 
 ## Session Control
 
-**Last reorganized:** 2026-12-29 15:19 +05:30
+**Last reorganized:** 2026-12-29 21:20 +05:30
 **Repository:** `sofiyasoniya121-design/syeh`
 **GitHub account:** `sofiyasoniya121-design`
 **Git branch:** `main`
@@ -224,7 +224,7 @@
   - Staff & Settings
 - [PUSHED] Role/capability checks for nested Admin leaves.
 - [PUSHED] Nested navigation covers all currently available Admin tabs.
-- [LOCAL-CODE] Support tickets can optionally link to the requester's own order; the order number appears in customer and staff views. Migration `032` is not executed.
+- [PUSHED] Support tickets can optionally link to the requester's own order; the order number appears in customer and staff views. Corrected migration `032` is pushed; it still needs a successful production rerun.
 
 ## Pending
 
@@ -326,8 +326,15 @@
 
 - [PUSHED] Application code, migration files, tests and notebook changes pushed to GitHub `main` as `ca732d3` (`Add marketplace operations and catalog features`); local `main` and `origin/main` are synchronized.
 - [DONE] `Book1.xlsx` was intentionally excluded from the application-code push.
-- [USER-DIRECTED] The user will trigger Hostinger's Git deployment manually. No Hostinger deployment or production database migration has been run from this session.
-- [MIGRATION-PENDING] Schema migrations remain unapplied; database-dependent features may need those migrations after code deployment.
+- [USER-DIRECTED] The user triggers Hostinger Git deployment manually; no Hostinger deployment was performed by the assistant.
+
+## Migration 032 failure and local reproduction — 2026-12-29
+
+- [USER-DIRECTED] The user ran the Admin migration batch in production. The Admin screen showed 21 applied and 4 pending; `032-support-ticket-order-link.sql` failed, while `033`–`035` remained pending. The successful batch included `013`, `030` and `031`.
+- [DONE] Reproduced the reported foreign-key error on an isolated local MariaDB 12.3 instance using only minimal synthetic tables: `orders.id INT UNSIGNED` versus migration column `order_id BIGINT UNSIGNED` produced MySQL error 1005.
+- [DONE] Verified the failed ALTER left no `support_tickets.order_id` column in the local reproduction. Changing the migration column to `INT UNSIGNED` then applied successfully and created `int(10) unsigned`.
+- [PUSHED] Migration `032` now uses `INT UNSIGNED`, matching `orders.id`; the focused support-ticket test guards this type. No production database was accessed or changed by the assistant.
+- [MIGRATION-PENDING] After the user deploys the Git update, retry migration `032` in the Admin UI. If the UI reports an incomplete schema, inspect the existing column/index state before retrying.
 
 ## Completed
 
@@ -339,25 +346,7 @@
 
 ## Pending migrations
 
-- `011-cashfree-payment-transactions.sql`
-- `013-shiprocket-live-tracking.sql`
-- `014-support-tickets.sql`
-- `015-customer-cart-persistence.sql`
-- `016-login-attempt-limits.sql`
-- `017-link-watchdog.sql`
-- `018-admin-two-factor.sql`
-- `020-customer-notification-preferences.sql`
-- `021-order-delivery-preferences.sql`
-- `022-home-page-content.sql`
-- `023-seller-registration-content.sql`
-- `024-account-page-content.sql`
-- `025-password-recovery-content.sql`
-- `027-product-barcode-field.sql`
-- `028-product-image-gallery.sql`
-- `029-cms-public-page-expansion.sql`
-- `030-support-ticket-operations.sql`
-- `031-product-nutrition-facts.sql`
-- `032-support-ticket-order-link.sql`
+- `032-support-ticket-order-link.sql` — previously failed in production; corrected type is pushed but has not been rerun.
 - `033-product-variants.sql`
 - `034-inventory-cycle-counts.sql`
 - `035-buyer-gst-invoice-details.sql`
