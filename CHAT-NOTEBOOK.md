@@ -27,6 +27,8 @@
 
 ## Completed
 
+- ✅ [LIVE-CODE] 2026-12-30 live SSH/SFTP deployment to Hostinger `public_html` completed for commit `3fad7b2`. Public homepage, `/shop`, `/seller/login`, `/admin/login`, `/sw.js`, and `/assets/css/style.css` returned HTTP 200. Remote markers confirmed payout-schedule, return-pickup, and delivery-fee code.
+
 - ✅ [PUSHED] Separate customer, seller and admin login portals.
 - ✅ [PUSHED] Separate portal session cookies:
   - Customer: server-configured session name
