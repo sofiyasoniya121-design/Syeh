@@ -1089,6 +1089,21 @@ function app_translate(string $text): string {
         'No audit events recorded yet.' => 'अभी कोई ऑडिट घटना दर्ज नहीं हुई है।',
         'Recent audit events' => 'हाल की ऑडिट घटनाएँ',
         'Time' => 'समय',
+        'Captured' => 'कैप्चर किया गया',
+        'Cashfree order reconciliation' => 'Cashfree ऑर्डर मिलान',
+        'Cashfree payment transactions' => 'Cashfree भुगतान लेन-देन',
+        'Latest transaction' => 'हाल का लेन-देन',
+        'Local-record check: a match requires a paid order and exactly one captured SUCCESS INR transaction for the order total. This does not verify bank settlement.' => 'स्थानीय रिकॉर्ड जाँच: मिलान के लिए ऑर्डर भुगतान किया हुआ हो और ऑर्डर कुल के लिए ठीक एक कैप्चर किया हुआ SUCCESS INR लेन-देन हो। यह बैंक निपटान की पुष्टि नहीं करता।',
+        'Matching captures' => 'मेल खाते कैप्चर',
+        'Method' => 'माध्यम',
+        'No Cashfree orders have been recorded.' => 'कोई Cashfree ऑर्डर दर्ज नहीं हुआ है।',
+        'No Cashfree payment transactions have been recorded.' => 'कोई Cashfree भुगतान लेन-देन दर्ज नहीं हुआ है।',
+        'Order total' => 'ऑर्डर कुल',
+        'Order/payment status' => 'ऑर्डर/भुगतान स्थिति',
+        'Payment time' => 'भुगतान का समय',
+        'Reconciliation' => 'मिलान',
+        'Transactions' => 'लेन-देन',
+        'Verified provider transaction records only. Card details are not stored.' => 'केवल सत्यापित प्रदाता लेन-देन रिकॉर्ड। कार्ड विवरण सेव नहीं किए जाते।',
     ];
 
     return $translations[$text] ?? $text;
