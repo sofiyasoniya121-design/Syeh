@@ -1005,6 +1005,12 @@ function app_translate(string $text): string {
         'Requested' => 'अनुरोधित',
         'Seller payout requests' => 'विक्रेता भुगतान अनुरोध',
         'Transfer funds through the configured payout provider before marking a request paid.' => 'अनुरोध को भुगतान किया चिह्नित करने से पहले कॉन्फ़िगर किए गए भुगतान प्रदाता से राशि भेजें।',
+        'Block this customer account?' => 'क्या इस ग्राहक का खाता ब्लॉक करें?',
+        'By' => 'द्वारा',
+        'Customer management' => 'ग्राहक प्रबंधन',
+        'No customer accounts.' => 'कोई ग्राहक खाता नहीं है।',
+        'No reviews awaiting moderation.' => 'समीक्षा के लिए कोई समीक्षा लंबित नहीं है।',
+        'Product review moderation' => 'उत्पाद समीक्षा प्रबंधन',
     ];
 
     return $translations[$text] ?? $text;
