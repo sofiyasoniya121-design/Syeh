@@ -174,7 +174,7 @@ if (in_array($page, ['reset-password', 'admin-two-factor', 'content-manager'], t
     <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="<?= esc($siteUrl) ?>assets/css/style.css?v=20261230-1">
     <link rel="stylesheet" href="<?= esc($siteUrl) ?>assets/css/form-feedback.css?v=20261229-1">
-    <?php if ($page === 'support'): ?><link rel="stylesheet" href="<?= esc($siteUrl) ?>assets/css/support.css?v=20261230-2"><?php endif; ?>
+    <?php if ($page === 'support'): ?><link rel="stylesheet" href="<?= esc($siteUrl) ?>assets/css/support.css?v=20261230-3"><?php endif; ?>
     <script type="application/ld+json">
     {
         "@context": "https://schema.org",

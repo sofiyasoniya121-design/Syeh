@@ -247,7 +247,7 @@ try {
             <div class="panel-card">
                 <?php if ($supportStaff): ?>
                     <div class="panel-card-head"><h2><?= esc(app_translate('Inbox')) ?></h2><span><?= esc(app_translate('Latest 100 tickets')) ?></span></div>
-                    <nav class="pagination" aria-label="<?= esc(app_translate('Filter support tickets')) ?>">
+                    <nav class="pagination support-pagination" aria-label="<?= esc(app_translate('Filter support tickets')) ?>">
                         <?php foreach (['open' => app_translate('Open'), 'waiting_customer' => app_translate('Waiting for customer'), 'resolved' => app_translate('Resolved'), 'closed' => app_translate('Closed'), 'all' => app_translate('All')] as $filter => $label): ?>
                             <a href="<?= esc(app_url('support', ['status' => $filter])) ?>"<?= $ticketFilter === $filter ? ' aria-current="page"' : '' ?>><?= esc($label) ?></a>
                         <?php endforeach; ?>

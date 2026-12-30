@@ -1,4 +1,4 @@
-const CACHE_NAME = 'alien-enterprise-static-v8';
+const CACHE_NAME = 'alien-enterprise-static-v9';
 const STATIC_ASSETS = [
   '/offline.html',
   '/assets/css/style.css',
