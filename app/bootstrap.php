@@ -993,6 +993,18 @@ function app_translate(string $text): string {
         'IFSC:' => 'IFSC:',
         'No sellers have added bank details.' => 'किसी विक्रेता ने बैंक विवरण नहीं जोड़े हैं।',
         'Updated' => 'अपडेट किया गया',
+        'Approval records a manual refund decision; it does not send money.' => 'स्वीकृति मैन्युअल रिफंड निर्णय दर्ज करती है; इससे पैसे नहीं भेजे जाते।',
+        'Commission' => 'कमीशन',
+        'Customer' => 'ग्राहक',
+        'Mark paid' => 'भुगतान किया चिह्नित करें',
+        'No payout requests.' => 'कोई भुगतान अनुरोध नहीं है।',
+        'No return requests yet.' => 'अभी कोई वापसी अनुरोध नहीं है।',
+        'No sellers are registered.' => 'कोई विक्रेता पंजीकृत नहीं है।',
+        'Provider transaction reference' => 'प्रदाता लेन-देन संदर्भ',
+        'Reason' => 'कारण',
+        'Requested' => 'अनुरोधित',
+        'Seller payout requests' => 'विक्रेता भुगतान अनुरोध',
+        'Transfer funds through the configured payout provider before marking a request paid.' => 'अनुरोध को भुगतान किया चिह्नित करने से पहले कॉन्फ़िगर किए गए भुगतान प्रदाता से राशि भेजें।',
     ];
 
     return $translations[$text] ?? $text;
