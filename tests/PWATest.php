@@ -27,13 +27,16 @@ if (!is_string($sw)
     throw new RuntimeException('The service worker must define static caching.');
 }
 if (!str_contains($index, 'style.css?v=20261230-1')
-    || !str_contains($sw, "CACHE_NAME = 'alien-enterprise-static-v4'")) {
+    || !str_contains($sw, "CACHE_NAME = 'alien-enterprise-static-v5'")) {
     throw new RuntimeException('Stylesheet changes must invalidate browser and service-worker caches.');
 }
 if (!str_contains($index, 'qrcode-generator.js?v=20261229-1')
     || !str_contains($index, "header('Cache-Control: no-store, private')")
     || !str_contains($index, "header('Referrer-Policy: no-referrer')")) {
     throw new RuntimeException('Authenticator setup must use a local QR script on a private, no-store page.');
+}
+if (!str_contains($index, "'admin-dashboard', 'seller-dashboard', 'orders', 'account'")) {
+    throw new RuntimeException('Admin, seller, and account dashboard responses must be marked no-store.');
 }
 if (!str_contains($sw, "'/offline.html'")
     || !str_contains($sw, "event.request.mode === 'navigate'")

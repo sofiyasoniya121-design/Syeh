@@ -136,7 +136,7 @@ if (is_array($preloadedProduct)) {
 }
 $noIndexPages = ['cart', 'checkout', 'account', 'login', 'register', 'otp', 'orders', 'invoice', 'packing-slip', 'wishlist', 'support', 'role-login', 'seller-dashboard', 'admin-dashboard', 'super-admin-dashboard', 'change-password', 'forgot-password', 'reset-password', 'link-watchdog', 'admin-two-factor', 'content-manager'];
 $robotsDirective = in_array($page, $noIndexPages, true) ? 'noindex,nofollow' : 'index,follow';
-if (in_array($page, ['reset-password', 'admin-two-factor', 'register', 'content-manager', 'invoice', 'packing-slip'], true)
+if (in_array($page, ['reset-password', 'admin-two-factor', 'register', 'content-manager', 'invoice', 'packing-slip', 'admin-dashboard', 'seller-dashboard', 'orders', 'account'], true)
     || ($page === 'account' && ($_GET['section'] ?? '') === 'security')) {
     header('Cache-Control: no-store, private');
 }

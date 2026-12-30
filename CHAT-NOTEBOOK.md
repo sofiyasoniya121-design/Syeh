@@ -359,6 +359,7 @@
 - ✅ [LIVE-CODE] Separate cookies confirmed.
 - ✅ [DONE] Migration `037-return-pickup-workflow.sql` applied to production `u806999427_sarukh`; four pickup columns verified.
 - ✅ [DONE] Migration `038-seller-payout-schedule.sql` applied to production `u806999427_sarukh`; three payout-schedule columns verified.
+- ✅ [LIVE-CODE] Admin and seller dashboard responses now use `no-store, private`; service-worker static cache advanced to `v5` to prevent stale option panels.
 
 ## Pending migrations
 
