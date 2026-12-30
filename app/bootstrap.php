@@ -1019,6 +1019,20 @@ function app_translate(string $text): string {
         'Shipment' => 'शिपमेंट',
         'Shiprocket AWB / tracking ID' => 'Shiprocket AWB / ट्रैकिंग आईडी',
         'Transaction' => 'लेन-देन',
+        'Add banner' => 'बैनर जोड़ें',
+        'Banner pages' => 'बैनर पेज',
+        'Delete' => 'हटाएँ',
+        'Delete this homepage banner?' => 'क्या यह होमपेज बैनर हटाएँ?',
+        'Display order' => 'प्रदर्शन क्रम',
+        'Display order (lower appears first)' => 'प्रदर्शन क्रम (कम संख्या पहले)',
+        'Edit / reorder' => 'बदलें / क्रम बदलें',
+        'Image URL' => 'तस्वीर का URL',
+        'Image URL (HTTP or HTTPS)' => 'तस्वीर का URL (HTTP या HTTPS)',
+        'Link URL' => 'लिंक URL',
+        'Link URL (optional)' => 'लिंक URL (वैकल्पिक)',
+        'Save / reorder' => 'सेव करें / क्रम बदलें',
+        'There is no banner-count limit. Save a new display order to reposition a banner; only active, date-valid banners appear in the storefront slider.' => 'बैनर की संख्या पर कोई सीमा नहीं है। बैनर की जगह बदलने के लिए नया प्रदर्शन क्रम सेव करें; स्टोरफ्रंट स्लाइडर में केवल सक्रिय और तारीख के अनुसार मान्य बैनर दिखते हैं।',
+        'total' => 'कुल',
     ];
 
     return $translations[$text] ?? $text;
