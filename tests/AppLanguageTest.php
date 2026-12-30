@@ -55,6 +55,7 @@ assertAppLanguageSame('OTP डिलीवरी और प्रदाता �
 assertAppLanguageSame('लंबित माइग्रेशन लागू करें', app_translate('Apply pending migrations'), 'Admin migration actions should translate to Hindi.');
 assertAppLanguageSame('हाल की ऑडिट घटनाएँ', app_translate('Recent audit events'), 'Admin audit logs should translate to Hindi.');
 assertAppLanguageSame('Cashfree ऑर्डर मिलान', app_translate('Cashfree order reconciliation'), 'Admin payment reconciliation should translate to Hindi.');
+assertAppLanguageSame('URL से उत्पाद आयात करें', app_translate('Import product by URL'), 'Admin master-catalog import should translate to Hindi.');
 assertAppLanguageSame('बहुत अधिक प्रयास हुए। 15 सेकंड बाद फिर प्रयास करें।', sprintf(app_translate('Too many attempts. Try again in %d seconds.'), 15), 'Security lockout feedback should include its duration in Hindi.');
 assertAppLanguageSame('Unknown label', app_translate('Unknown label'), 'Untranslated content should remain unchanged.');
 assertAppLanguageSame('hi', app_language('fr'), 'Unsupported languages must not replace the current locale.');

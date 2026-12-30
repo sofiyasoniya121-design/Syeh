@@ -1104,6 +1104,19 @@ function app_translate(string $text): string {
         'Reconciliation' => 'मिलान',
         'Transactions' => 'लेन-देन',
         'Verified provider transaction records only. Card details are not stored.' => 'केवल सत्यापित प्रदाता लेन-देन रिकॉर्ड। कार्ड विवरण सेव नहीं किए जाते।',
+        'All extracted image URLs (one HTTPS URL per line, up to 8)' => 'सभी निकाले गए तस्वीर URL (हर पंक्ति में एक HTTPS URL, अधिकतम 8)',
+        'Choose category' => 'श्रेणी चुनें',
+        'Discount (%)' => 'छूट (%)',
+        'Fetches public page metadata only. Blocked sites are not bypassed; use the editable manual fields. Imported information and images remain an inactive draft until checked and licensed.' => 'केवल सार्वजनिक पेज की जानकारी लाता है। अवरुद्ध साइट को बायपास नहीं किया जाता; संपादन योग्य मैन्युअल फ़ील्ड उपयोग करें। जाँच और लाइसेंस मिलने तक आयातित जानकारी और तस्वीर निष्क्रिय ड्राफ्ट रहती हैं।',
+        'Image license / written permission reference' => 'तस्वीर लाइसेंस / लिखित अनुमति संदर्भ',
+        'Import product by URL' => 'URL से उत्पाद आयात करें',
+        'Long description' => 'विस्तृत विवरण',
+        'Only activate entries after verifying pack-specific details and current MRP. Active entries require a product source, matching image source, and license or permission note. Sellers can edit their listing description and selling price.' => 'पैक से जुड़ी जानकारी और मौजूदा MRP जाँचने के बाद ही प्रविष्टि सक्रिय करें। सक्रिय प्रविष्टि में उत्पाद स्रोत, मेल खाता तस्वीर स्रोत और लाइसेंस या अनुमति टिप्पणी आवश्यक है। विक्रेता लिस्टिंग विवरण और बिक्री कीमत बदल सकते हैं।',
+        'Price fields were left blank; enter verified INR amounts manually.' => 'कीमत फ़ील्ड खाली छोड़ी गई हैं; सत्यापित INR राशि हाथ से दर्ज करें।',
+        'Required before making the catalog item available' => 'कैटलॉग आइटम उपलब्ध करने से पहले आवश्यक',
+        'Save inactive catalog draft' => 'निष्क्रिय कैटलॉग ड्राफ्ट सेव करें',
+        'Short description' => 'संक्षिप्त विवरण',
+        'The item saves as an inactive master-catalog draft, not a seller listing. Confirm factual accuracy, selling rights, and image permission before activation.' => 'यह आइटम विक्रेता लिस्टिंग नहीं, निष्क्रिय मास्टर-कैटलॉग ड्राफ्ट के रूप में सेव होता है। सक्रिय करने से पहले तथ्य, बिक्री अधिकार और तस्वीर अनुमति की पुष्टि करें।',
     ];
 
     return $translations[$text] ?? $text;

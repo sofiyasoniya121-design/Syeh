@@ -1034,35 +1034,35 @@ try {
 <?php endforeach; ?>
 <?php endif; ?></div><?php endif; ?></div>
 <?php endif; ?>
-<?php if ($activeAdminTab === 'master-catalog' && $adminCan('manage_catalog')): ?><div class="panel-card" id="master-catalog"><div class="panel-card-head"><h2>Master grocery catalog</h2></div>
-<p>Only activate entries after verifying pack-specific details and current MRP. Active entries require a product source, matching image source, and license or permission note. Sellers can edit their listing description and selling price.</p>
+<?php if ($activeAdminTab === 'master-catalog' && $adminCan('manage_catalog')): ?><div class="panel-card" id="master-catalog"><div class="panel-card-head"><h2><?= esc(app_translate('Master grocery catalog')) ?></h2></div>
+<p><?= esc(app_translate('Only activate entries after verifying pack-specific details and current MRP. Active entries require a product source, matching image source, and license or permission note. Sellers can edit their listing description and selling price.')) ?></p>
 <?php if ($adminCan('manage_product_import') || $adminCan('manage_catalog')): ?><details class="product-url-import" <?= $productImportPreview !== null ? 'open' : '' ?>>
-<summary>Import product by URL</summary>
-<p>Fetches public page metadata only. Blocked sites are not bypassed; use the editable manual fields. Imported information and images remain an inactive draft until checked and licensed.</p>
+<summary><?= esc(app_translate('Import product by URL')) ?></summary>
+<p><?= esc(app_translate('Fetches public page metadata only. Blocked sites are not bypassed; use the editable manual fields. Imported information and images remain an inactive draft until checked and licensed.')) ?></p>
 <form method="post" action="<?= esc(app_url('admin-dashboard', ['tab' => 'master-catalog'])) ?>" class="form-grid"><?= csrf_field() ?><input type="hidden" name="action" value="import_product_url"><input type="hidden" name="tab" value="master-catalog">
-<label class="full"><span>Public HTTPS product page URL</span><input name="product_url" type="url" maxlength="2048" value="<?= esc($productImportPreview['source_url'] ?? '') ?>" placeholder="https://example.com/product/..." required></label>
-<button class="button primary" type="submit">Fetch product details</button></form>
+<label class="full"><span><?= esc(app_translate('Public HTTPS product page URL')) ?></span><input name="product_url" type="url" maxlength="2048" value="<?= esc($productImportPreview['source_url'] ?? '') ?>" placeholder="https://example.com/product/..." required></label>
+<button class="button primary" type="submit"><?= esc(app_translate('Fetch product details')) ?></button></form>
 <?php if ($productImportError !== ''): ?><p class="form-error" role="alert"><?= esc($productImportError) ?></p><?php endif; ?>
 <?php if ($productImportPreview !== null): ?>
 <?php $importImages = preg_split('/\R/', (string)($productImportPreview['image_urls'] ?? '')) ?: []; ?>
-<?php if (!empty($productImportPreview['currency']) && $productImportPreview['currency'] !== 'INR'): ?><p class="form-error" role="status">Detected currency <?= esc($productImportPreview['currency']) ?>. Price fields were left blank; enter verified INR amounts manually.</p><?php endif; ?>
+<?php if (!empty($productImportPreview['currency']) && $productImportPreview['currency'] !== 'INR'): ?><p class="form-error" role="status"><?= esc(app_translate('Detected currency')) ?> <?= esc($productImportPreview['currency']) ?>. <?= esc(app_translate('Price fields were left blank; enter verified INR amounts manually.')) ?></p><?php endif; ?>
 <form method="post" action="<?= esc(app_url('admin-dashboard', ['tab' => 'master-catalog'])) ?>" class="form-grid product-import-preview"><?= csrf_field() ?><input type="hidden" name="action" value="save_imported_catalog_item"><input type="hidden" name="tab" value="master-catalog">
-<label><span>Product title</span><input name="name" maxlength="180" value="<?= esc($productImportPreview['name']) ?>" required></label>
-<label><span>Brand</span><input name="brand" maxlength="100" value="<?= esc($productImportPreview['brand']) ?>"></label>
-<label><span>Category</span><select name="category" required><option value="">Choose category</option><?php foreach (grocery_categories() as $categoryOption): ?><option value="<?= esc($categoryOption) ?>" <?= ($productImportPreview['category'] ?? '') === $categoryOption ? 'selected' : '' ?>><?= esc($categoryOption) ?></option><?php endforeach; ?></select></label>
-<label><span>Pack size / unit</span><input name="unit" maxlength="30" value="<?= esc($productImportPreview['unit']) ?>" placeholder="e.g. 1 kg, 500 ml" required></label>
-<label><span>MRP (₹)</span><input name="mrp" type="number" min="0.01" max="99999999.99" step="0.01" value="<?= esc($productImportPreview['mrp']) ?>" data-mrp-field required></label>
-<label><span>Selling price (₹)</span><input name="suggested_price" type="number" min="0.01" max="99999999.99" step="0.01" value="<?= esc($productImportPreview['price']) ?>" data-price-field required></label>
-<label><span>Discount (%)</span><input name="discount_percent" type="number" min="0" max="100" step="0.01" value="<?= esc($productImportPreview['discount_percent']) ?>" data-discount-field required></label>
-<label class="full"><span>Short description</span><textarea name="short_description" rows="2" maxlength="500"><?= esc($productImportPreview['short_description']) ?></textarea></label>
-<label class="full"><span>Long description</span><textarea name="long_description" rows="4" maxlength="65535"><?= esc($productImportPreview['long_description']) ?></textarea></label>
-<label class="full"><span>Primary image URL</span><input name="image_url" type="url" maxlength="2048" value="<?= esc($productImportPreview['image_url']) ?>"></label>
-<label class="full"><span>All extracted image URLs (one HTTPS URL per line, up to 8)</span><textarea name="image_urls" rows="3" maxlength="18000"><?= esc($productImportPreview['image_urls']) ?></textarea></label>
-<?php if (!empty($productImportPreview['is_fetched']) && $importImages && trim((string)$importImages[0]) !== ''): ?><div class="product-import-images full" aria-label="Image preview"><?php foreach (array_slice($importImages, 0, 8) as $imagePreview): ?><?php if (trim((string)$imagePreview) !== ''): ?><img src="<?= esc($imagePreview) ?>" alt="Product image preview" loading="lazy"><?php endif; ?><?php endforeach; ?></div><?php endif; ?>
-<label class="full"><span>Product source URL (HTTPS)</span><input name="product_source_url" type="url" maxlength="2048" value="<?= esc($productImportPreview['source_url']) ?>" required></label>
-<label class="full"><span>Image license / written permission reference</span><input name="image_license" maxlength="255" value="<?= esc($productImportPreview['image_license']) ?>" placeholder="Required before making the catalog item available"></label>
-<p class="full">The item saves as an inactive master-catalog draft, not a seller listing. Confirm factual accuracy, selling rights, and image permission before activation.</p>
-<button class="button primary" type="submit">Save inactive catalog draft</button></form>
+<label><span><?= esc(app_translate('Product title')) ?></span><input name="name" maxlength="180" value="<?= esc($productImportPreview['name']) ?>" required></label>
+<label><span><?= esc(app_translate('Brand')) ?></span><input name="brand" maxlength="100" value="<?= esc($productImportPreview['brand']) ?>"></label>
+<label><span><?= esc(app_translate('Category')) ?></span><select name="category" required><option value=""><?= esc(app_translate('Choose category')) ?></option><?php foreach (grocery_categories() as $categoryOption): ?><option value="<?= esc($categoryOption) ?>" <?= ($productImportPreview['category'] ?? '') === $categoryOption ? 'selected' : '' ?>><?= esc(app_translate($categoryOption)) ?></option><?php endforeach; ?></select></label>
+<label><span><?= esc(app_translate('Pack size / unit')) ?></span><input name="unit" maxlength="30" value="<?= esc($productImportPreview['unit']) ?>" placeholder="<?= esc(app_translate('e.g. 1 kg, 500 ml')) ?>" required></label>
+<label><span><?= esc(app_translate('MRP (₹)')) ?></span><input name="mrp" type="number" min="0.01" max="99999999.99" step="0.01" value="<?= esc($productImportPreview['mrp']) ?>" data-mrp-field required></label>
+<label><span><?= esc(app_translate('Selling price (₹)')) ?></span><input name="suggested_price" type="number" min="0.01" max="99999999.99" step="0.01" value="<?= esc($productImportPreview['price']) ?>" data-price-field required></label>
+<label><span><?= esc(app_translate('Discount (%)')) ?></span><input name="discount_percent" type="number" min="0" max="100" step="0.01" value="<?= esc($productImportPreview['discount_percent']) ?>" data-discount-field required></label>
+<label class="full"><span><?= esc(app_translate('Short description')) ?></span><textarea name="short_description" rows="2" maxlength="500"><?= esc($productImportPreview['short_description']) ?></textarea></label>
+<label class="full"><span><?= esc(app_translate('Long description')) ?></span><textarea name="long_description" rows="4" maxlength="65535"><?= esc($productImportPreview['long_description']) ?></textarea></label>
+<label class="full"><span><?= esc(app_translate('Primary image URL')) ?></span><input name="image_url" type="url" maxlength="2048" value="<?= esc($productImportPreview['image_url']) ?>"></label>
+<label class="full"><span><?= esc(app_translate('All extracted image URLs (one HTTPS URL per line, up to 8)')) ?></span><textarea name="image_urls" rows="3" maxlength="18000"><?= esc($productImportPreview['image_urls']) ?></textarea></label>
+<?php if (!empty($productImportPreview['is_fetched']) && $importImages && trim((string)$importImages[0]) !== ''): ?><div class="product-import-images full" aria-label="<?= esc(app_translate('Image preview')) ?>"><?php foreach (array_slice($importImages, 0, 8) as $imagePreview): ?><?php if (trim((string)$imagePreview) !== ''): ?><img src="<?= esc($imagePreview) ?>" alt="<?= esc(app_translate('Product image preview')) ?>" loading="lazy"><?php endif; ?><?php endforeach; ?></div><?php endif; ?>
+<label class="full"><span><?= esc(app_translate('Product source URL (HTTPS)')) ?></span><input name="product_source_url" type="url" maxlength="2048" value="<?= esc($productImportPreview['source_url']) ?>" required></label>
+<label class="full"><span><?= esc(app_translate('Image license / written permission reference')) ?></span><input name="image_license" maxlength="255" value="<?= esc($productImportPreview['image_license']) ?>" placeholder="<?= esc(app_translate('Required before making the catalog item available')) ?>"></label>
+<p class="full"><?= esc(app_translate('The item saves as an inactive master-catalog draft, not a seller listing. Confirm factual accuracy, selling rights, and image permission before activation.')) ?></p>
+<button class="button primary" type="submit"><?= esc(app_translate('Save inactive catalog draft')) ?></button></form>
 <?php endif; ?>
 </details>
 </details><?php endif; ?>
