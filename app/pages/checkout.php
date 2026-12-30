@@ -258,6 +258,10 @@ if ($appliedCouponCode !== '' && $cartItems && !$hasUnavailableItems) {
         $couponError = 'Coupon details are temporarily unavailable.';
     }
 }
+$deliveryFeePreview = delivery_fee_for_pincode(
+    (string)($_POST['pincode'] ?? $defaultAddress['pincode'] ?? ''),
+    max(0, $subtotal - $couponDiscount)
+);
 
 if (($_POST['place_order'] ?? '') === '1') {
     require_csrf();
@@ -368,7 +372,8 @@ if (($_POST['place_order'] ?? '') === '1') {
                     throw new InvalidArgumentException('Your coupon no longer applies to the current cart.');
                 }
             }
-            $orderTotal = max(0, $subtotal - $discountAmount);
+            $deliveryFee = delivery_fee_for_pincode($pincode, max(0, $subtotal - $discountAmount));
+            $orderTotal = max(0, $subtotal - $discountAmount + $deliveryFee);
 
             $orderNumber = 'AE-' . strtoupper(bin2hex(random_bytes(5)));
             $paymentExpiresAt = $payment === 'cashfree' ? date('Y-m-d H:i:s', time() + 900) : null;
@@ -394,7 +399,7 @@ if (($_POST['place_order'] ?? '') === '1') {
                     $lockedCoupon ? $couponCodeForOrder : null,
                     $discountAmount,
                     $subtotal,
-                    0,
+                    $deliveryFee,
                     $orderTotal,
                     $payment,
                     $paymentReference,
@@ -422,7 +427,7 @@ if (($_POST['place_order'] ?? '') === '1') {
                     $lockedCoupon ? $couponCodeForOrder : null,
                     $discountAmount,
                     $subtotal,
-                    0,
+                    $deliveryFee,
                     $orderTotal,
                     $payment,
                     'pending',
@@ -630,9 +635,9 @@ if (($_POST['place_order'] ?? '') === '1') {
                     <h2><?= esc(app_translate('Payable')) ?></h2>
                     <div><span><?= esc(app_translate('Subtotal')) ?></span><strong>₹<?= number_format($subtotal, 2) ?></strong></div>
                     <?php if ($couponDiscount > 0): ?><div><span><?= esc(app_translate('Discount')) ?> (<?= esc($appliedCouponCode) ?>)</span><strong>-₹<?= number_format($couponDiscount, 2) ?></strong></div><?php endif; ?>
-                    <div><span><?= esc(app_translate('Delivery')) ?></span><strong><?= esc(app_translate('Free')) ?></strong></div>
+                    <div><span><?= esc(app_translate('Delivery')) ?></span><strong><?= $deliveryFeePreview > 0 ? '₹' . number_format($deliveryFeePreview, 2) : esc(app_translate('Free')) ?></strong></div>
                     <hr>
-                    <div><span><?= esc(app_translate('Total')) ?></span><strong>₹<?= number_format(max(0, $subtotal - $couponDiscount), 2) ?></strong></div>
+                    <div><span><?= esc(app_translate('Total')) ?></span><strong>₹<?= number_format(max(0, $subtotal - $couponDiscount + $deliveryFeePreview), 2) ?></strong></div>
                     <p class="form-hint"><?= esc(app_translate('Before ordering, please read our')) ?> <a href="<?= esc(app_url('terms')) ?>"><?= esc(app_translate('Terms & Conditions')) ?></a>, <a href="<?= esc(app_url('privacy-policy')) ?>"><?= esc(app_translate('Privacy Policy')) ?></a>, <a href="<?= esc(app_url('cancellation-policy')) ?>"><?= esc(app_translate('Cancellation Policy')) ?></a>, <a href="<?= esc(app_url('return-policy')) ?>"><?= esc(app_translate('Return Policy')) ?></a> <?= esc(app_translate('and')) ?> <a href="<?= esc(app_url('shipping-policy')) ?>"><?= esc(app_translate('Shipping Policy')) ?></a>. <?= esc(app_translate('See the')) ?> <a href="<?= esc(app_url('refund-policy')) ?>"><?= esc(app_translate('Refund Policy')) ?></a> <?= esc(app_translate('for refund details.')) ?></p>
                     <input type="hidden" name="place_order" value="1">
                     <button class="button primary full" type="submit"><?= esc(app_translate('Place order')) ?></button>

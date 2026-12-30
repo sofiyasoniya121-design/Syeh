@@ -1284,7 +1284,6 @@ function delivery_pincode_is_serviceable(string $pincode): bool {
     if (!preg_match('/^\d{6}$/', $pincode)) {
         return false;
     }
-
     $exactPincodes = env_value('DELIVERY_SERVICE_PINCODES');
     $prefixes = env_value('DELIVERY_SERVICE_PIN_PREFIXES');
     if ($exactPincodes === '' && $prefixes === '') {
@@ -1302,6 +1301,29 @@ function delivery_pincode_is_serviceable(string $pincode): bool {
         }
     }
     return false;
+}
+
+function delivery_fee_for_pincode(string $pincode, float $subtotalAfterDiscount): float {
+    $freeThreshold = (float)env_value('DELIVERY_FREE_THRESHOLD', '0');
+    if ($freeThreshold > 0 && $subtotalAfterDiscount >= $freeThreshold) {
+        return 0.0;
+    }
+
+    $zoneFees = env_value('DELIVERY_ZONE_FEES');
+    if ($zoneFees === '') {
+        return 0.0;
+    }
+
+    foreach (preg_split('/[\s,]+/', $zoneFees, -1, PREG_SPLIT_NO_EMPTY) ?: [] as $zoneRule) {
+        [$prefix, $fee] = array_pad(explode(':', $zoneRule, 2), 2, null);
+        if (is_string($prefix) && is_string($fee)
+            && preg_match('/^\d{1,5}$/', $prefix)
+            && is_numeric($fee)
+            && str_starts_with(trim($pincode), $prefix)) {
+            return round(max(0.0, (float)$fee), 2);
+        }
+    }
+    return 0.0;
 }
 
 function default_otp_provider_settings(): array {

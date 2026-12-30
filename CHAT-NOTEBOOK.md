@@ -187,6 +187,7 @@
 - ✅ [PUSHED] Optional buyer GSTIN, business name and registered address are snapshotted into orders and shown on invoices; format only is checked, not government-verified. Migration `035` is pending.
 - [PLANNED] Seller-wise invoice aggregation for split sellers.
 - ✅ [DONE] Configurable PIN-code serviceability checks support exact allowlists and PIN-prefix allowlists; provider-verified live coverage remains blocked by courier credentials.
+- ✅ [DONE] Configurable checkout delivery fees support PIN-prefix zones and a free-delivery subtotal threshold; live carrier zones remain provider configuration.
 - [PLANNED] Shipping fee by zone/distance.
 - ✅ [PUSHED] Printable seller-scoped packing slips include only that store's order items and delivery details; they are not carrier-issued labels.
 - [PLANNED] Carrier-issued dispatch label integration.

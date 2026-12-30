@@ -10,8 +10,27 @@ function assertPincodeSame(bool $expected, bool $actual, string $message): void
     }
 }
 
+function assertDeliveryFeeSame(float $expected, float $actual, string $message): void
+{
+    if (abs($expected - $actual) > 0.001) {
+        throw new RuntimeException($message);
+    }
+}
+
 putenv('DELIVERY_SERVICE_PINCODES');
 putenv('DELIVERY_SERVICE_PIN_PREFIXES');
+putenv('DELIVERY_FREE_THRESHOLD');
+putenv('DELIVERY_ZONE_FEES');
+assertDeliveryFeeSame(0.0, delivery_fee_for_pincode('247667', 500.0), 'The default delivery fee should remain free.');
+
+putenv('DELIVERY_ZONE_FEES=247:49,249:59');
+putenv('DELIVERY_FREE_THRESHOLD=500');
+assertDeliveryFeeSame(49.0, delivery_fee_for_pincode('247667', 499.0), 'A matching zone prefix should apply its configured fee.');
+assertDeliveryFeeSame(0.0, delivery_fee_for_pincode('247667', 500.0), 'The free-delivery threshold should waive the zone fee.');
+assertDeliveryFeeSame(0.0, delivery_fee_for_pincode('110001', 499.0), 'Unconfigured zones should preserve the default free fee.');
+
+putenv('DELIVERY_FREE_THRESHOLD');
+putenv('DELIVERY_ZONE_FEES');
 assertPincodeSame(true, delivery_pincode_is_serviceable('247667'), 'Without a serviceability configuration, valid PIN codes should remain accepted.');
 assertPincodeSame(false, delivery_pincode_is_serviceable('24766'), 'Malformed PIN codes must not be serviceable.');
 
