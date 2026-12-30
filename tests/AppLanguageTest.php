@@ -44,6 +44,7 @@ assertAppLanguageSame('%d लंबित', app_translate('%d pending'), 'Admin 
 assertAppLanguageSame('सभी दुकानों के उत्पाद', app_translate('All store products'), 'Admin product management should translate to Hindi.');
 assertAppLanguageSame('पेज %d / %d', app_translate('Page %d of %d'), 'Admin product pagination should preserve translated placeholders.');
 assertAppLanguageSame('क्या इस विक्रेता का खाता ब्लॉक करें?', app_translate("Block this seller's account?"), 'Admin seller actions should translate confirmation prompts.');
+assertAppLanguageSame('क्या दुकान के सभी 3 लंबित उत्पाद स्वीकृत और प्रकाशित करें?', sprintf(app_translate('Approve and publish all %d pending products from %s?'), 3, 'दुकान'), 'Admin bulk approval confirmations should translate and preserve parameters.');
 assertAppLanguageSame('बहुत अधिक प्रयास हुए। 15 सेकंड बाद फिर प्रयास करें।', sprintf(app_translate('Too many attempts. Try again in %d seconds.'), 15), 'Security lockout feedback should include its duration in Hindi.');
 assertAppLanguageSame('Unknown label', app_translate('Unknown label'), 'Untranslated content should remain unchanged.');
 assertAppLanguageSame('hi', app_language('fr'), 'Unsupported languages must not replace the current locale.');

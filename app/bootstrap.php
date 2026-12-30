@@ -976,6 +976,17 @@ function app_translate(string $text): string {
         'Block' => 'ब्लॉक करें',
         'Reactivate this seller for review?' => 'क्या समीक्षा के लिए इस विक्रेता को फिर सक्रिय करें?',
         'Reactivate' => 'फिर सक्रिय करें',
+        'Approve all for %s' => '%s के सभी उत्पाद स्वीकृत करें',
+        'Approve and publish all %d pending products from %s?' => 'क्या %2$s के सभी %1$d लंबित उत्पाद स्वीकृत और प्रकाशित करें?',
+        'I reviewed all %d pending product(s) from %s.' => 'मैंने %2$s के सभी %1$d लंबित उत्पादों की समीक्षा की है।',
+        'Image:' => 'तस्वीर:',
+        'MRP' => 'MRP',
+        'No products pending review.' => 'समीक्षा के लिए कोई उत्पाद लंबित नहीं है।',
+        'Permanently remove this product from the seller dashboard?' => 'क्या इस उत्पाद को विक्रेता डैशबोर्ड से हमेशा के लिए हटाएँ?',
+        'Reject this product and return it to the seller?' => 'क्या इस उत्पाद को अस्वीकार करके विक्रेता को वापस भेजें?',
+        'Review description, image, and product details' => 'विवरण, तस्वीर और उत्पाद जानकारी की समीक्षा करें',
+        'not set' => 'सेट नहीं है',
+        'generic storefront fallback' => 'सामान्य दुकान की डिफ़ॉल्ट तस्वीर',
     ];
 
     return $translations[$text] ?? $text;
