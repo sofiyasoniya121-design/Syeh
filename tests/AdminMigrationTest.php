@@ -74,7 +74,9 @@ if (!in_array('030-support-ticket-operations.sql', $migrationNames, true)
     || !in_array('033-product-variants.sql', $migrationNames, true)
     || !in_array('034-inventory-cycle-counts.sql', $migrationNames, true)
     || !in_array('035-buyer-gst-invoice-details.sql', $migrationNames, true)
-    || !in_array('036-product-rich-attributes.sql', $migrationNames, true)) {
+    || !in_array('036-product-rich-attributes.sql', $migrationNames, true)
+    || !in_array('037-return-pickup-workflow.sql', $migrationNames, true)
+    || !in_array('038-seller-payout-schedule.sql', $migrationNames, true)) {
     throw new RuntimeException('The Admin migration runner must discover the latest support, catalog, inventory, invoice, and product-detail migrations.');
 }
 

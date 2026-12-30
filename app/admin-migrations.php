@@ -5,7 +5,7 @@ function admin_migration_files(PDO $pdo): array
 {
     $root = dirname(__DIR__) . '/bug-fix/migrations';
     $definitions = [];
-    for ($number = 11; $number <= 36; $number++) {
+    for ($number = 11; $number <= 38; $number++) {
         foreach (glob($root . '/' . sprintf('%03d-', $number) . '*.sql') ?: [] as $file) {
             $name = basename($file);
             $definitions[] = [
@@ -233,6 +233,14 @@ function admin_migration_is_applied(PDO $pdo, string $migrationName): bool
             return admin_migration_columns_exist($pdo, 'products', [
                 'ingredients', 'allergen_information', 'storage_instructions',
             ]);
+        case '037-return-pickup-workflow.sql':
+            return admin_migration_columns_exist($pdo, 'return_requests', [
+                'pickup_status', 'pickup_scheduled_at', 'pickup_tracking_id', 'pickup_note',
+            ]);
+        case '038-seller-payout-schedule.sql':
+            return admin_migration_columns_exist($pdo, 'vendors', [
+                'payout_schedule_enabled', 'payout_schedule_minimum', 'payout_schedule_day',
+            ]);
         default:
             return false;
     }
@@ -325,6 +333,14 @@ function admin_migration_has_partial_artifacts(PDO $pdo, string $migrationName):
         case '036-product-rich-attributes.sql':
             return admin_migration_has_any_column($pdo, 'products', [
                 'ingredients', 'allergen_information', 'storage_instructions',
+            ]);
+        case '037-return-pickup-workflow.sql':
+            return admin_migration_has_any_column($pdo, 'return_requests', [
+                'pickup_status', 'pickup_scheduled_at', 'pickup_tracking_id', 'pickup_note',
+            ]);
+        case '038-seller-payout-schedule.sql':
+            return admin_migration_has_any_column($pdo, 'vendors', [
+                'payout_schedule_enabled', 'payout_schedule_minimum', 'payout_schedule_day',
             ]);
         default:
             return false;
