@@ -357,6 +357,8 @@
 - ✅ [DONE] GitHub `main` pushed and Actions passed.
 - ✅ [LIVE-CODE] 2026-12-29 23:17 live check: homepage, `/login`, `/seller/login`, and `/admin/login` return HTTP 200. Live HTML references CSS `20261229-9`; that asset contains `.product-attributes`; `/sw.js` serves cache `alien-enterprise-static-v3`; JS `20261229-4` contains authenticator QR behavior. These public checks confirm the latest cache-busting assets are live, not authenticated dashboard behavior or production migration `036`.
 - ✅ [LIVE-CODE] Separate cookies confirmed.
+- ✅ [DONE] Migration `037-return-pickup-workflow.sql` applied to production `u806999427_sarukh`; four pickup columns verified.
+- ✅ [DONE] Migration `038-seller-payout-schedule.sql` applied to production `u806999427_sarukh`; three payout-schedule columns verified.
 
 ## Pending migrations
 
