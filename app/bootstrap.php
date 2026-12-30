@@ -1147,6 +1147,8 @@ function app_translate(string $text): string {
         'Short description:' => 'संक्षिप्त विवरण:',
         'Full description:' => 'पूरा विवरण:',
         'Dimensions / grade:' => 'आयाम / ग्रेड:',
+        'Permissions' => 'अनुमतियाँ',
+        'Staff permission audit' => 'स्टाफ अनुमति ऑडिट',
     ];
 
     return $translations[$text] ?? $text;
@@ -3456,6 +3458,17 @@ function admin_panel_can(array $account, string $capability): bool {
         'financer' => ['view_financials', 'manage_payouts', 'manage_commissions', 'export_orders'],
     ];
     return in_array($capability, $roleCapabilities[$role] ?? [], true);
+}
+
+function admin_panel_role_permissions(): array {
+    return [
+        'super_admin' => ['All administrative capabilities'],
+        'admin' => ['All administrative capabilities'],
+        'manager' => ['manage_sellers', 'manage_products', 'manage_catalog', 'manage_product_import', 'manage_orders', 'manage_customers', 'manage_coupons', 'manage_returns', 'manage_reviews', 'manage_banners', 'manage_support'],
+        'salesman' => ['manage_orders'],
+        'developer' => ['view_audit'],
+        'financer' => ['view_financials', 'manage_payouts', 'manage_commissions', 'export_orders'],
+    ];
 }
 
 function support_ticket_staff_can_manage(array $account): bool {

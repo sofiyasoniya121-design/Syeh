@@ -1141,6 +1141,12 @@ try {
 <form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="update_staff_role"><input type="hidden" name="staff_id" value="<?= (int)$staff['id'] ?>"><label class="sr-only" for="staff-role-<?= (int)$staff['id'] ?>"><?= esc(app_translate('Staff role')) ?></label><select id="staff-role-<?= (int)$staff['id'] ?>" name="role"><?php foreach (['admin' => 'Admin', 'manager' => 'Manager', 'salesman' => 'Salesman', 'developer' => 'Developer', 'financer' => 'Financer'] as $roleValue => $roleLabel): ?><option value="<?= esc($roleValue) ?>" <?= in_array((string)$staff['role'], ['admin', 'super_admin'], true) ? ($roleValue === 'admin' ? 'selected' : '') : ((string)$staff['role'] === $roleValue ? 'selected' : '') ?>><?= esc(app_translate($roleLabel)) ?></option><?php endforeach; ?></select><button type="submit"><?= esc(app_translate('Save role')) ?></button></form>
 <?php if ($staff['status'] === 'active'): ?><form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="suspend_staff"><input type="hidden" name="staff_id" value="<?= (int)$staff['id'] ?>"><button type="submit" data-confirm="<?= esc(app_translate('Suspend this account and revoke its sessions?')) ?>"><?= esc(app_translate('Suspend')) ?></button></form><?php else: ?><form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="reactivate_staff"><input type="hidden" name="staff_id" value="<?= (int)$staff['id'] ?>"><button type="submit"><?= esc(app_translate('Reactivate')) ?></button></form><?php endif; ?></div>
 <?php endforeach; ?>
+<h3><?= esc(app_translate('Staff permission audit')) ?></h3>
+<div class="table-wrap"><table><thead><tr><th><?= esc(app_translate('Role')) ?></th><th><?= esc(app_translate('Permissions')) ?></th></tr></thead><tbody>
+<?php foreach (admin_panel_role_permissions() as $roleName => $permissions): ?>
+<tr><td><?= esc(app_translate(ucfirst($roleName))) ?></td><td><?= esc(app_translate(implode(', ', $permissions))) ?></td></tr>
+<?php endforeach; ?>
+</tbody></table></div>
 </div>
 <?php endif; ?>
 <?php if ($activeAdminTab === 'otp-settings' && $isTopAdmin): ?>
