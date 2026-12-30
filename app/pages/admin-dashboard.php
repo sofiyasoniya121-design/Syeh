@@ -1144,27 +1144,27 @@ try {
 </div>
 <?php endif; ?>
 <?php if ($activeAdminTab === 'otp-settings' && $isTopAdmin): ?>
-<div class="panel-card" id="otp-settings"><div class="panel-card-head"><h2>OTP delivery and provider settings</h2><p>Email OTP: <?= $emailDeliveryReady ? 'Ready' : 'Not configured' ?> · SMS OTP: <?= $smsDeliveryReady ? 'Ready' : 'Not configured' ?></p></div>
+<div class="panel-card" id="otp-settings"><div class="panel-card-head"><h2><?= esc(app_translate('OTP delivery and provider settings')) ?></h2><p><?= esc(app_translate('Email OTP:')) ?> <?= esc(app_translate($emailDeliveryReady ? 'Ready' : 'Not configured')) ?> · <?= esc(app_translate('SMS OTP:')) ?> <?= esc(app_translate($smsDeliveryReady ? 'Ready' : 'Not configured')) ?></p></div>
 <?php if ($otpSettingsError): ?><p class="form-error" role="alert"><?= esc($otpSettingsError) ?></p><?php endif; ?>
-<p>Saved passwords and API keys are encrypted at rest and never shown again. Leave secret fields blank to keep existing values. IMAP settings are optional and are not used to send OTP.</p>
+<p><?= esc(app_translate('Saved passwords and API keys are encrypted at rest and never shown again. Leave secret fields blank to keep existing values. IMAP settings are optional and are not used to send OTP.')) ?></p>
 <form method="post" class="form-grid"><?= csrf_field() ?><input type="hidden" name="action" value="save_otp_settings">
-<label class="full"><span>OTP delivery</span><select name="delivery_mode" required><option value="email" <?= $otpSettings['mode'] === 'email' ? 'selected' : '' ?>>Email</option><option value="sms" <?= $otpSettings['mode'] === 'sms' ? 'selected' : '' ?>>Mobile / SMS</option><option value="both" <?= $otpSettings['mode'] === 'both' ? 'selected' : '' ?>>Both Email and Mobile</option></select></label>
-<label><span>SMTP sender email</span><input name="smtp_from" type="email" value="<?= esc($otpSettings['email']['from']) ?>"></label>
-<label><span>SMTP login email</span><input name="smtp_username" type="email" value="<?= esc($otpSettings['email']['username']) ?>"></label>
-<label><span>SMTP password / app password</span><input name="smtp_password" type="password" autocomplete="new-password" placeholder="Leave blank to keep saved secret"></label>
-<label><span>SMTP host</span><input name="smtp_host" value="<?= esc($otpSettings['email']['host']) ?>"></label>
-<label><span>SMTP port</span><input name="smtp_port" type="number" min="1" max="65535" value="<?= esc($otpSettings['email']['port']) ?>"></label>
-<label><span>SMTP encryption</span><select name="smtp_encryption"><option value="ssl" <?= $otpSettings['email']['encryption'] === 'ssl' ? 'selected' : '' ?>>SSL (465)</option><option value="tls" <?= $otpSettings['email']['encryption'] === 'tls' ? 'selected' : '' ?>>STARTTLS (587)</option></select></label>
-<label><span>IMAP host (optional)</span><input name="imap_host" value="<?= esc($otpSettings['email']['imap_host']) ?>"></label>
-<label><span>IMAP port</span><input name="imap_port" type="number" min="1" max="65535" value="<?= esc($otpSettings['email']['imap_port']) ?>"></label>
-<label><span>IMAP encryption</span><select name="imap_encryption"><option value="ssl" <?= $otpSettings['email']['imap_encryption'] === 'ssl' ? 'selected' : '' ?>>SSL (993)</option><option value="tls" <?= $otpSettings['email']['imap_encryption'] === 'tls' ? 'selected' : '' ?>>STARTTLS (143)</option></select></label>
-<label><span>SMS provider</span><select name="sms_provider"><option value="textlocal">Textlocal</option></select></label>
-<label><span>SMS API key</span><input name="sms_api_key" type="password" autocomplete="new-password" placeholder="Leave blank to keep saved secret"></label>
-<label><span>SMS sender ID</span><input name="sms_sender_id" maxlength="6" value="<?= esc($otpSettings['sms']['sender_id']) ?>"></label>
-<label><span>DLT entity ID</span><input name="sms_entity_id" inputmode="numeric" value="<?= esc($otpSettings['sms']['entity_id']) ?>"></label>
-<label><span>DLT template ID</span><input name="sms_template_id" inputmode="numeric" value="<?= esc($otpSettings['sms']['template_id']) ?>"></label>
-<label class="full"><span>SMS endpoint (Textlocal HTTPS endpoint)</span><input name="sms_endpoint" type="url" value="<?= esc($otpSettings['sms']['endpoint']) ?>"></label>
-<button class="button primary full" type="submit">Save OTP settings</button></form>
+<label class="full"><span><?= esc(app_translate('OTP delivery')) ?></span><select name="delivery_mode" required><option value="email" <?= $otpSettings['mode'] === 'email' ? 'selected' : '' ?>><?= esc(app_translate('Email')) ?></option><option value="sms" <?= $otpSettings['mode'] === 'sms' ? 'selected' : '' ?>><?= esc(app_translate('Mobile / SMS')) ?></option><option value="both" <?= $otpSettings['mode'] === 'both' ? 'selected' : '' ?>><?= esc(app_translate('Both Email and Mobile')) ?></option></select></label>
+<label><span><?= esc(app_translate('SMTP sender email')) ?></span><input name="smtp_from" type="email" value="<?= esc($otpSettings['email']['from']) ?>"></label>
+<label><span><?= esc(app_translate('SMTP login email')) ?></span><input name="smtp_username" type="email" value="<?= esc($otpSettings['email']['username']) ?>"></label>
+<label><span><?= esc(app_translate('SMTP password / app password')) ?></span><input name="smtp_password" type="password" autocomplete="new-password" placeholder="<?= esc(app_translate('Leave blank to keep saved secret')) ?>"></label>
+<label><span><?= esc(app_translate('SMTP host')) ?></span><input name="smtp_host" value="<?= esc($otpSettings['email']['host']) ?>"></label>
+<label><span><?= esc(app_translate('SMTP port')) ?></span><input name="smtp_port" type="number" min="1" max="65535" value="<?= esc($otpSettings['email']['port']) ?>"></label>
+<label><span><?= esc(app_translate('SMTP encryption')) ?></span><select name="smtp_encryption"><option value="ssl" <?= $otpSettings['email']['encryption'] === 'ssl' ? 'selected' : '' ?>>SSL (465)</option><option value="tls" <?= $otpSettings['email']['encryption'] === 'tls' ? 'selected' : '' ?>>STARTTLS (587)</option></select></label>
+<label><span><?= esc(app_translate('IMAP host (optional)')) ?></span><input name="imap_host" value="<?= esc($otpSettings['email']['imap_host']) ?>"></label>
+<label><span><?= esc(app_translate('IMAP port')) ?></span><input name="imap_port" type="number" min="1" max="65535" value="<?= esc($otpSettings['email']['imap_port']) ?>"></label>
+<label><span><?= esc(app_translate('IMAP encryption')) ?></span><select name="imap_encryption"><option value="ssl" <?= $otpSettings['email']['imap_encryption'] === 'ssl' ? 'selected' : '' ?>>SSL (993)</option><option value="tls" <?= $otpSettings['email']['imap_encryption'] === 'tls' ? 'selected' : '' ?>>STARTTLS (143)</option></select></label>
+<label><span><?= esc(app_translate('SMS provider')) ?></span><select name="sms_provider"><option value="textlocal">Textlocal</option></select></label>
+<label><span><?= esc(app_translate('SMS API key')) ?></span><input name="sms_api_key" type="password" autocomplete="new-password" placeholder="<?= esc(app_translate('Leave blank to keep saved secret')) ?>"></label>
+<label><span><?= esc(app_translate('SMS sender ID')) ?></span><input name="sms_sender_id" maxlength="6" value="<?= esc($otpSettings['sms']['sender_id']) ?>"></label>
+<label><span><?= esc(app_translate('DLT entity ID')) ?></span><input name="sms_entity_id" inputmode="numeric" value="<?= esc($otpSettings['sms']['entity_id']) ?>"></label>
+<label><span><?= esc(app_translate('DLT template ID')) ?></span><input name="sms_template_id" inputmode="numeric" value="<?= esc($otpSettings['sms']['template_id']) ?>"></label>
+<label class="full"><span><?= esc(app_translate('SMS endpoint (Textlocal HTTPS endpoint)')) ?></span><input name="sms_endpoint" type="url" value="<?= esc($otpSettings['sms']['endpoint']) ?>"></label>
+<button class="button primary full" type="submit"><?= esc(app_translate('Save OTP settings')) ?></button></form>
 </div>
 <?php endif; ?>
 <?php if ($activeAdminTab === 'database-migrations' && $isTopAdmin): ?>
