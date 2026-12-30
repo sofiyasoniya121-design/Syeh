@@ -167,7 +167,7 @@ if (in_array($action, ['create_coupon', 'update_coupon', 'deactivate_coupon', 'a
         $sellerError = 'The coupon could not be saved. Please try again.';
     }
 }
-if (in_array($action, ['add', 'import_workbook', 'import_product_url', 'save_imported_seller_product', 'edit', 'delete', 'update_store', 'update_bank_details', 'toggle_store', 'update_shipment', 'request_payout', 'approve_return', 'reject_return'], true)) {
+if (in_array($action, ['add', 'import_workbook', 'import_product_url', 'save_imported_seller_product', 'edit', 'delete', 'update_store', 'update_bank_details', 'toggle_store', 'update_shipment', 'request_payout', 'approve_return', 'reject_return', 'update_return_pickup'], true)) {
     require_csrf();
     try {
         $pdo = db();
@@ -273,6 +273,34 @@ if (in_array($action, ['add', 'import_workbook', 'import_product_url', 'save_imp
             }
             resolve_return_request($pdo, $returnId, $vendorId, (int)$user['id'], $returnStatus, trim((string)($_POST['resolution_note'] ?? '')));
             $sellerSuccess = $returnStatus === 'approved' ? 'Return approved for manual refund review.' : 'Return request rejected.';
+        } elseif ($action === 'update_return_pickup') {
+            $returnId = filter_var($_POST['id'] ?? null, FILTER_VALIDATE_INT);
+            $pickupStatus = (string)($_POST['pickup_status'] ?? '');
+            $pickupTrackingId = trim((string)($_POST['pickup_tracking_id'] ?? ''));
+            $pickupNote = trim((string)($_POST['pickup_note'] ?? ''));
+            $pickupScheduledAt = trim((string)($_POST['pickup_scheduled_at'] ?? ''));
+            if ($returnId === false || $returnId < 1
+                || !in_array($pickupStatus, ['scheduled', 'picked_up', 'received'], true)
+                || strlen($pickupTrackingId) > 100
+                || strlen($pickupNote) > 1000
+                || ($pickupStatus === 'scheduled' && !preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/', $pickupScheduledAt))) {
+                throw new InvalidArgumentException('Choose a valid pickup status, date, tracking ID, and note.');
+            }
+            $pdo->beginTransaction();
+            $returnLock = $pdo->prepare("SELECT id,status FROM return_requests WHERE id=? AND vendor_id=? FOR UPDATE");
+            $returnLock->execute([$returnId, $vendorId]);
+            $returnRequest = $returnLock->fetch(PDO::FETCH_ASSOC);
+            if (!$returnRequest || $returnRequest['status'] !== 'approved') {
+                throw new RuntimeException('Pickup updates are only available for approved return requests.');
+            }
+            $scheduledAt = $pickupStatus === 'scheduled'
+                ? str_replace('T', ' ', $pickupScheduledAt) . ':00'
+                : null;
+            $pickupUpdate = $pdo->prepare('UPDATE return_requests SET pickup_status=?,pickup_scheduled_at=?,pickup_tracking_id=?,pickup_note=? WHERE id=? AND vendor_id=?');
+            $pickupUpdate->execute([$pickupStatus, $scheduledAt, $pickupTrackingId !== '' ? $pickupTrackingId : null, $pickupNote !== '' ? $pickupNote : null, $returnId, $vendorId]);
+            $pdo->commit();
+            audit_log('return_pickup_updated', ['return_request_id' => $returnId, 'pickup_status' => $pickupStatus]);
+            $sellerSuccess = 'Return pickup updated.';
         } elseif ($action === 'request_payout') {
             $amount = filter_var($_POST['amount'] ?? null, FILTER_VALIDATE_FLOAT);
             if ($amount === false || $amount < 1 || $amount > 99999999.99) {
@@ -718,6 +746,24 @@ try {
     $returnRequestsStmt = $pdo->prepare("SELECT r.id,r.order_id,r.reason,r.status,r.created_at,o.order_number,u.name AS customer_name FROM return_requests r INNER JOIN orders o ON o.id=r.order_id INNER JOIN users u ON u.id=r.requested_by_user_id WHERE r.vendor_id=? ORDER BY (r.status='pending') DESC,r.created_at DESC LIMIT 50");
     $returnRequestsStmt->execute([$vendorId]);
     $sellerReturnRequests = $returnRequestsStmt->fetchAll(PDO::FETCH_ASSOC);
+    try {
+        $pickupStmt = $pdo->prepare("SELECT id,pickup_status,pickup_scheduled_at,pickup_tracking_id,pickup_note FROM return_requests WHERE vendor_id=?");
+        $pickupStmt->execute([$vendorId]);
+        $pickupByRequestId = [];
+        foreach ($pickupStmt->fetchAll(PDO::FETCH_ASSOC) as $pickupRequest) {
+            $pickupByRequestId[(int)$pickupRequest['id']] = $pickupRequest;
+        }
+        foreach ($sellerReturnRequests as &$sellerReturnRequest) {
+            $pickupRequest = $pickupByRequestId[(int)$sellerReturnRequest['id']] ?? [];
+            $sellerReturnRequest = array_merge($sellerReturnRequest, $pickupRequest);
+        }
+        unset($sellerReturnRequest);
+    } catch (PDOException $e) {
+        foreach ($sellerReturnRequests as &$sellerReturnRequest) {
+            $sellerReturnRequest['pickup_status'] = 'not_requested';
+        }
+        unset($sellerReturnRequest);
+    }
     $bankDetailsStmt = $pdo->prepare('SELECT encrypted_details FROM vendor_bank_accounts WHERE vendor_id=?');
     $bankDetailsStmt->execute([$vendorId]);
     $encryptedBankDetails = $bankDetailsStmt->fetchColumn();
@@ -955,7 +1001,7 @@ if ($activeSellerTab === 'products') {
 <?php endif; ?></div>
 <?php elseif ($activeSellerTab === 'returns'): ?>
 <div class="panel-card" id="seller-returns"><div class="panel-card-head"><h2><?= esc(app_translate('Return / refund requests')) ?></h2><p><?= esc(app_translate('Approved returns require a separate manual refund through the payment provider.')) ?></p></div>
-<?php if (!$sellerReturnRequests): ?><p><?= esc(app_translate('No return requests for your store.')) ?></p><?php else: ?><?php foreach ($sellerReturnRequests as $request): ?><div class="moderation-row"><div><strong><?= esc($request['order_number']) ?> · <?= esc($request['customer_name']) ?></strong><span><?= esc($request['reason']) ?> · <?= esc(app_translate(ucfirst($request['status']))) ?></span></div><?php if ($request['status'] === 'pending'): ?><form method="post" class="form-grid"><?= csrf_field() ?><input type="hidden" name="id" value="<?= (int)$request['id'] ?>"><input name="resolution_note" maxlength="1000" placeholder="<?= esc(app_translate('Decision note')) ?>"><button name="action" value="approve_return" type="submit"><?= esc(app_translate('Approve')) ?></button><button name="action" value="reject_return" type="submit"><?= esc(app_translate('Reject')) ?></button></form><?php endif; ?></div><?php endforeach; ?><?php endif; ?></div>
+<?php if (!$sellerReturnRequests): ?><p><?= esc(app_translate('No return requests for your store.')) ?></p><?php else: ?><?php foreach ($sellerReturnRequests as $request): ?><div class="moderation-row"><div><strong><?= esc($request['order_number']) ?> · <?= esc($request['customer_name']) ?></strong><span><?= esc($request['reason']) ?> · <?= esc(app_translate(ucfirst($request['status']))) ?> · <?= esc(app_translate(ucwords(str_replace('_', ' ', (string)($request['pickup_status'] ?? 'not_requested'))))) ?></span></div><?php if ($request['status'] === 'pending'): ?><form method="post" class="form-grid"><?= csrf_field() ?><input type="hidden" name="id" value="<?= (int)$request['id'] ?>"><input name="resolution_note" maxlength="1000" placeholder="<?= esc(app_translate('Decision note')) ?>"><button name="action" value="approve_return" type="submit"><?= esc(app_translate('Approve')) ?></button><button name="action" value="reject_return" type="submit"><?= esc(app_translate('Reject')) ?></button></form><?php elseif ($request['status'] === 'approved'): ?><form method="post" class="form-grid"><?= csrf_field() ?><input type="hidden" name="action" value="update_return_pickup"><input type="hidden" name="id" value="<?= (int)$request['id'] ?>"><label><span><?= esc(app_translate('Pickup status')) ?></span><select name="pickup_status" required><option value="scheduled"><?= esc(app_translate('Scheduled')) ?></option><option value="picked_up"><?= esc(app_translate('Picked up')) ?></option><option value="received"><?= esc(app_translate('Received')) ?></option></select></label><label><span><?= esc(app_translate('Pickup date')) ?></span><input name="pickup_scheduled_at" type="datetime-local" value="<?= esc($request['pickup_scheduled_at'] ? date('Y-m-d\\TH:i', strtotime((string)$request['pickup_scheduled_at'])) : '') ?>"></label><label><span><?= esc(app_translate('Pickup tracking ID')) ?></span><input name="pickup_tracking_id" maxlength="100" value="<?= esc($request['pickup_tracking_id'] ?? '') ?>"></label><label class="full"><span><?= esc(app_translate('Pickup note')) ?></span><input name="pickup_note" maxlength="1000" value="<?= esc($request['pickup_note'] ?? '') ?>"></label><button type="submit"><?= esc(app_translate('Update pickup')) ?></button></form><?php endif; ?></div><?php endforeach; ?><?php endif; ?></div>
 <?php elseif ($activeSellerTab === 'payouts'): ?>
 <div class="panel-card" id="seller-payouts"><div class="panel-card-head"><h2><?= esc(app_translate('Payout requests & history')) ?></h2><p><?= esc(app_translate('Available estimate:')) ?> <strong>₹<?= number_format($availablePayout, 2) ?></strong>. <?= esc(app_translate('Pending and approved requests are reserved.')) ?></p></div>
 <form method="post" class="form-grid"><?= csrf_field() ?><input type="hidden" name="action" value="request_payout"><label><span><?= esc(app_translate('Request amount')) ?></span><input type="number" name="amount" min="1" max="<?= esc(number_format($availablePayout, 2, '.', '')) ?>" step="0.01" required></label><button class="button primary" type="submit" <?= $availablePayout < 1 ? 'disabled' : '' ?>><?= esc(app_translate('Request payout')) ?></button></form>

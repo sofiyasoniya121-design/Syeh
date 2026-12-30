@@ -260,6 +260,7 @@
 - [PLANNED] Courier selection and fallback.
 - ✅ [PUSHED] Informational 24-hour dispatch due/overdue indicator for un-dispatched orders; automated late-dispatch scoring remains planned.
 - [PLANNED] Return pickup workflow.
+- ✅ [DONE] Approved seller returns now expose pickup scheduling, tracking ID, pickup note and picked-up/received status fields; provider-generated physical pickup remains blocked by courier credentials.
 - [PLANNED] Scheduled seller payouts.
 - [PLANNED] Coupon eligibility rules.
 - ✅ [DONE] Cashfree payment reconciliation code.
