@@ -1011,6 +1011,14 @@ function app_translate(string $text): string {
         'No customer accounts.' => 'कोई ग्राहक खाता नहीं है।',
         'No reviews awaiting moderation.' => 'समीक्षा के लिए कोई समीक्षा लंबित नहीं है।',
         'Product review moderation' => 'उत्पाद समीक्षा प्रबंधन',
+        'Exact Shiprocket AWB' => 'सटीक Shiprocket AWB',
+        'Next shipment status' => 'शिपमेंट की अगली स्थिति',
+        'No orders have been placed.' => 'अभी कोई ऑर्डर नहीं दिया गया है।',
+        'Order management' => 'ऑर्डर प्रबंधन',
+        'Ref:' => 'संदर्भ:',
+        'Shipment' => 'शिपमेंट',
+        'Shiprocket AWB / tracking ID' => 'Shiprocket AWB / ट्रैकिंग आईडी',
+        'Transaction' => 'लेन-देन',
     ];
 
     return $translations[$text] ?? $text;

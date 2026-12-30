@@ -48,6 +48,7 @@ assertAppLanguageSame('क्या दुकान के सभी 3 लंब
 assertAppLanguageSame('खाताधारक:', app_translate('Account holder:'), 'Admin bank-account labels should translate to Hindi.');
 assertAppLanguageSame('स्वीकृति मैन्युअल रिफंड निर्णय दर्ज करती है; इससे पैसे नहीं भेजे जाते।', app_translate('Approval records a manual refund decision; it does not send money.'), 'Admin return guidance should preserve its manual-refund warning.');
 assertAppLanguageSame('क्या इस ग्राहक का खाता ब्लॉक करें?', app_translate('Block this customer account?'), 'Admin customer controls should translate confirmation prompts.');
+assertAppLanguageSame('ऑर्डर प्रबंधन', app_translate('Order management'), 'Admin order management should translate to Hindi.');
 assertAppLanguageSame('बहुत अधिक प्रयास हुए। 15 सेकंड बाद फिर प्रयास करें।', sprintf(app_translate('Too many attempts. Try again in %d seconds.'), 15), 'Security lockout feedback should include its duration in Hindi.');
 assertAppLanguageSame('Unknown label', app_translate('Unknown label'), 'Untranslated content should remain unchanged.');
 assertAppLanguageSame('hi', app_language('fr'), 'Unsupported languages must not replace the current locale.');
