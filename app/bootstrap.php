@@ -1117,6 +1117,18 @@ function app_translate(string $text): string {
         'Save inactive catalog draft' => 'निष्क्रिय कैटलॉग ड्राफ्ट सेव करें',
         'Short description' => 'संक्षिप्त विवरण',
         'The item saves as an inactive master-catalog draft, not a seller listing. Confirm factual accuracy, selling rights, and image permission before activation.' => 'यह आइटम विक्रेता लिस्टिंग नहीं, निष्क्रिय मास्टर-कैटलॉग ड्राफ्ट के रूप में सेव होता है। सक्रिय करने से पहले तथ्य, बिक्री अधिकार और तस्वीर अनुमति की पुष्टि करें।',
+        'Additional image URLs (one HTTPS URL per line, up to 8)' => 'अतिरिक्त तस्वीरों के URL (हर पंक्ति में एक HTTPS URL, अधिकतम 8)',
+        'Brand (optional)' => 'ब्रांड (वैकल्पिक)',
+        'For example: CC BY 4.0 with required attribution, or manufacturer permission' => 'उदाहरण: CC BY 4.0 के साथ आवश्यक श्रेय, या निर्माता की अनुमति',
+        'HTTPS image URL or approved local image path' => 'HTTPS तस्वीर URL या स्वीकृत स्थानीय तस्वीर पथ',
+        'Image source / attribution page (HTTPS)' => 'तस्वीर स्रोत / श्रेय पेज (HTTPS)',
+        'Long product description' => 'उत्पाद का विस्तृत विवरण',
+        'Make available to sellers' => 'विक्रेताओं के लिए उपलब्ध करें',
+        'Official manufacturer or authorized supplier page' => 'निर्माता का आधिकारिक पेज या अधिकृत आपूर्तिकर्ता पेज',
+        'Product facts / price source (HTTPS)' => 'उत्पाद तथ्य / कीमत स्रोत (HTTPS)',
+        'Product image URL' => 'उत्पाद तस्वीर URL',
+        'Short description (optional)' => 'संक्षिप्त विवरण (वैकल्पिक)',
+        'Suggested seller price (₹)' => 'सुझाई गई विक्रेता कीमत (₹)',
     ];
 
     return $translations[$text] ?? $text;
