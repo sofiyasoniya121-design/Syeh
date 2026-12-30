@@ -1033,6 +1033,19 @@ function app_translate(string $text): string {
         'Save / reorder' => 'सेव करें / क्रम बदलें',
         'There is no banner-count limit. Save a new display order to reposition a banner; only active, date-valid banners appear in the storefront slider.' => 'बैनर की संख्या पर कोई सीमा नहीं है। बैनर की जगह बदलने के लिए नया प्रदर्शन क्रम सेव करें; स्टोरफ्रंट स्लाइडर में केवल सक्रिय और तारीख के अनुसार मान्य बैनर दिखते हैं।',
         'total' => 'कुल',
+        'Admin' => 'एडमिन',
+        'Create staff account' => 'स्टाफ खाता बनाएँ',
+        'Developer' => 'डेवलपर',
+        'Email / login ID' => 'ईमेल / लॉगिन आईडी',
+        'Financer' => 'वित्त प्रबंधक',
+        'Initial password (12–72 characters)' => 'आरंभिक पासवर्ड (12–72 अक्षर)',
+        'Manage Admin, Manager, Salesman, Developer, and Financer access.' => 'एडमिन, मैनेजर, सेल्समैन, डेवलपर और वित्त प्रबंधक की पहुँच संभालें।',
+        'Manager' => 'मैनेजर',
+        'Role' => 'भूमिका',
+        'Salesman' => 'सेल्समैन',
+        'Save role' => 'भूमिका सेव करें',
+        'Staff role' => 'स्टाफ भूमिका',
+        'Suspend this account and revoke its sessions?' => 'क्या यह खाता निलंबित करके इसकी सभी लॉगिन सत्र रद्द करें?',
     ];
 
     return $translations[$text] ?? $text;
