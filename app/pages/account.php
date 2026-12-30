@@ -4,11 +4,11 @@ require_once __DIR__ . '/../login-rate-limit.php';
 require_once __DIR__ . '/../account-deletion.php';
 if (!$user) { header('Location: ' . app_url('login')); exit; }
 $accountSections = [
-    'profile' => 'Profile',
-    'security' => 'Security',
-    'addresses' => 'Addresses',
-    'notifications' => 'Notifications',
-    'privacy' => 'Privacy',
+    'profile' => app_translate('Profile'),
+    'security' => app_translate('Security'),
+    'addresses' => app_translate('Addresses'),
+    'notifications' => app_translate('Notifications'),
+    'privacy' => app_translate('Privacy'),
 ];
 $activeAccountSection = (string)($_GET['section'] ?? 'profile');
 if (!isset($accountSections[$activeAccountSection])) {
@@ -431,126 +431,126 @@ if (($_POST['logout'] ?? '') === '1') {
     exit;
 }
 ?>
-<section class="page-head"><div class="container"><p class="section-label">My account</p><h1>Hello, <?= esc($user['name']) ?></h1></div></section>
+<section class="page-head"><div class="container"><p class="section-label"><?= esc(app_translate('My account')) ?></p><h1><?= esc(app_translate('Hello,')) ?> <?= esc($user['name']) ?></h1></div></section>
 <section class="section"><div class="container account-grid">
-    <aside class="account-menu"><?php foreach ($accountSections as $section => $label): ?><a href="<?= esc(app_url('account', ['section' => $section])) ?>"<?= $activeAccountSection === $section ? ' class="active" aria-current="page"' : '' ?>><?= esc($label) ?></a><?php endforeach; ?><a href="<?= esc(app_url('orders')) ?>">Orders</a><?php if (($user['role'] ?? '') === 'customer'): ?><a href="<?= esc(app_url('wishlist')) ?>">Wishlist</a><a href="<?= esc(app_url('vendors')) ?>">Sell with us</a><?php elseif (($user['role'] ?? '') === 'seller'): ?><a href="<?= esc(app_url('seller-dashboard')) ?>">Seller dashboard</a><?php elseif (in_array(($user['role'] ?? ''), admin_panel_roles(), true)): ?><a href="<?= esc(app_url('admin-dashboard')) ?>">Admin panel</a><?php endif; ?><a href="<?= esc(app_url('change-password')) ?>">Change password</a></aside>
+    <aside class="account-menu"><?php foreach ($accountSections as $section => $label): ?><a href="<?= esc(app_url('account', ['section' => $section])) ?>"<?= $activeAccountSection === $section ? ' class="active" aria-current="page"' : '' ?>><?= esc($label) ?></a><?php endforeach; ?><a href="<?= esc(app_url('orders')) ?>"><?= esc(app_translate('Orders')) ?></a><?php if (($user['role'] ?? '') === 'customer'): ?><a href="<?= esc(app_url('wishlist')) ?>"><?= esc(app_translate('Wishlist')) ?></a><a href="<?= esc(app_url('vendors')) ?>"><?= esc(app_translate('Sell with us')) ?></a><?php elseif (($user['role'] ?? '') === 'seller'): ?><a href="<?= esc(app_url('seller-dashboard')) ?>"><?= esc(app_translate('Seller dashboard')) ?></a><?php elseif (in_array(($user['role'] ?? ''), admin_panel_roles(), true)): ?><a href="<?= esc(app_url('admin-dashboard')) ?>"><?= esc(app_translate('Admin panel')) ?></a><?php endif; ?><a href="<?= esc(app_url('change-password')) ?>"><?= esc(app_translate('Change password')) ?></a></aside>
     <div class="account-content">
     <?php if ($activeAccountSection === 'profile'): ?><div class="form-card">
-        <h2>Account details</h2>
-        <?php if ($updateSuccess): ?><p class="form-success"><?= esc($updateSuccess) ?></p><?php endif; ?>
-        <?php if ($updateError): ?><p class="form-error" role="alert"><?= esc($updateError) ?></p><?php endif; ?>
+        <h2><?= esc(app_translate('Account details')) ?></h2>
+        <?php if ($updateSuccess): ?><p class="form-success"><?= esc(app_translate($updateSuccess)) ?></p><?php endif; ?>
+        <?php if ($updateError): ?><p class="form-error" role="alert"><?= esc(app_translate($updateError)) ?></p><?php endif; ?>
         <form method="post" class="form-grid">
             <?= csrf_field() ?>
             <input type="hidden" name="update_profile" value="1">
-            <label><span>Full name</span><input name="name" value="<?= esc($user['name']) ?>" required></label>
-            <label><span>Email</span><input name="email" type="email" value="<?= esc($user['email'] ?: '') ?>"></label>
-            <label><span>Mobile number (10 digits; optional +91)</span><input name="mobile" type="tel" maxlength="20" placeholder="+91 98765 43210" value="<?= esc($user['mobile'] ?: '') ?>"></label>
-            <button class="button primary" type="submit">Update profile</button>
+            <label><span><?= esc(app_translate('Full name')) ?></span><input name="name" value="<?= esc($user['name']) ?>" required></label>
+            <label><span><?= esc(app_translate('Email')) ?></span><input name="email" type="email" value="<?= esc($user['email'] ?: '') ?>"></label>
+            <label><span><?= esc(app_translate('Mobile number (10 digits; optional +91)')) ?></span><input name="mobile" type="tel" maxlength="20" placeholder="+91 98765 43210" value="<?= esc($user['mobile'] ?: '') ?>"></label>
+            <button class="button primary" type="submit"><?= esc(app_translate('Update profile')) ?></button>
         </form>
         <hr>
-        <form method="post"><?= csrf_field() ?><input type="hidden" name="logout" value="1"><button class="button ghost" type="submit">Logout</button></form>
+        <form method="post"><?= csrf_field() ?><input type="hidden" name="logout" value="1"><button class="button ghost" type="submit"><?= esc(app_translate('Logout')) ?></button></form>
     </div><?php elseif ($activeAccountSection === 'security'): ?><div class="form-card">
-        <h2>Two-factor sign-in</h2>
-        <p>Two-factor sign-in is optional. If enabled, your authenticator app adds a code after your usual sign-in. You can keep using your account without enabling it.</p>
-        <?php if ($securityError !== ''): ?><p class="form-error" role="alert"><?= esc($securityError) ?></p><?php endif; ?>
-        <?php if ($securityNotice !== ''): ?><p class="form-success" role="status"><?= esc($securityNotice) ?></p><?php endif; ?>
+        <h2><?= esc(app_translate('Two-factor sign-in')) ?></h2>
+        <p><?= esc(app_translate('Two-factor sign-in is optional. If enabled, your authenticator app adds a code after your usual sign-in. You can keep using your account without enabling it.')) ?></p>
+        <?php if ($securityError !== ''): ?><p class="form-error" role="alert"><?= esc(app_translate($securityError)) ?></p><?php endif; ?>
+        <?php if ($securityNotice !== ''): ?><p class="form-success" role="status"><?= esc(app_translate($securityNotice)) ?></p><?php endif; ?>
         <?php if ($securityRecoveryCodes): ?>
             <div class="form-success" role="status">
-                <p>Save these one-time recovery codes somewhere private. They are shown only once.</p>
+                <p><?= esc(app_translate('Save these one-time recovery codes somewhere private. They are shown only once.')) ?></p>
                 <ul><?php foreach ($securityRecoveryCodes as $recoveryCode): ?><li><code><?= esc($recoveryCode) ?></code></li><?php endforeach; ?></ul>
             </div>
         <?php endif; ?>
         <?php if (!$securityAvailable): ?>
-            <p>Ask an administrator to apply migration 018 before enabling this option.</p>
+            <p><?= esc(app_translate('Ask an administrator to apply migration 018 before enabling this option.')) ?></p>
         <?php elseif ($securityRecord): ?>
-            <p><strong>Status: Enabled</strong></p>
-            <p>To disable two-factor sign-in, confirm a current authenticator code or an unused recovery code.</p>
-            <?php if ($securityLockSeconds > 0): ?><p class="form-error" role="status">Too many attempts. Try again in <?= (int)$securityLockSeconds ?> seconds.</p><?php endif; ?>
+            <p><strong><?= esc(app_translate('Status: Enabled')) ?></strong></p>
+            <p><?= esc(app_translate('To disable two-factor sign-in, confirm a current authenticator code or an unused recovery code.')) ?></p>
+            <?php if ($securityLockSeconds > 0): ?><p class="form-error" role="status"><?= esc(sprintf(app_translate('Too many attempts. Try again in %d seconds.'), (int)$securityLockSeconds)) ?></p><?php endif; ?>
             <form method="post" action="<?= esc(app_url('account', ['section' => 'security'])) ?>" class="form-grid">
                 <?= csrf_field() ?><input type="hidden" name="two_factor_action" value="disable">
-                <label class="full"><span>Authenticator or recovery code</span><input name="code" autocomplete="one-time-code" maxlength="32" required <?= $securityLockSeconds > 0 ? 'disabled' : '' ?>></label>
-                <button class="button ghost" type="submit" <?= $securityLockSeconds > 0 ? 'disabled' : '' ?>>Disable two-factor sign-in</button>
+                <label class="full"><span><?= esc(app_translate('Authenticator or recovery code')) ?></span><input name="code" autocomplete="one-time-code" maxlength="32" required <?= $securityLockSeconds > 0 ? 'disabled' : '' ?>></label>
+                <button class="button ghost" type="submit" <?= $securityLockSeconds > 0 ? 'disabled' : '' ?>><?= esc(app_translate('Disable two-factor sign-in')) ?></button>
             </form>
         <?php elseif (!$securitySetupReady): ?>
-            <p>Two-factor setup is not ready yet. Resolve the message above before trying again.</p>
+            <p><?= esc(app_translate('Two-factor setup is not ready yet. Resolve the message above before trying again.')) ?></p>
         <?php else: ?>
-            <p><strong>Status: Disabled</strong></p>
-            <?php if ($securityLockSeconds > 0): ?><p class="form-error" role="status">Setup is temporarily locked. Try again in <?= (int)$securityLockSeconds ?> seconds.</p><?php endif; ?>
-            <p>Scan this QR code in Google Authenticator, Microsoft Authenticator, 1Password, or another TOTP app. The QR is generated in this browser; the setup key is not sent to a QR service.</p>
-            <div class="two-factor-qr" data-two-factor-qr data-otpauth="<?= esc($securityProvisioningUri) ?>" role="img" aria-label="Authenticator setup QR code">
-                <span>Preparing your QR code…</span>
+            <p><strong><?= esc(app_translate('Status: Disabled')) ?></strong></p>
+            <?php if ($securityLockSeconds > 0): ?><p class="form-error" role="status"><?= esc(sprintf(app_translate('Setup is temporarily locked. Try again in %d seconds.'), (int)$securityLockSeconds)) ?></p><?php endif; ?>
+            <p><?= esc(app_translate('Scan this QR code in Google Authenticator, Microsoft Authenticator, 1Password, or another TOTP app. The QR is generated in this browser; the setup key is not sent to a QR service.')) ?></p>
+            <div class="two-factor-qr" data-two-factor-qr data-otpauth="<?= esc($securityProvisioningUri) ?>" role="img" aria-label="<?= esc(app_translate('Authenticator setup QR code')) ?>">
+                <span><?= esc(app_translate('Preparing your QR code…')) ?></span>
             </div>
-            <p>If scanning is unavailable, enter this setup key manually: <code><?= esc($securitySetupSecret) ?></code></p>
+            <p><?= esc(app_translate('If scanning is unavailable, enter this setup key manually:')) ?> <code><?= esc($securitySetupSecret) ?></code></p>
             <form method="post" action="<?= esc(app_url('account', ['section' => 'security'])) ?>" class="form-grid">
                 <?= csrf_field() ?><input type="hidden" name="two_factor_action" value="enable">
-                <label class="full"><span>6-digit code from your authenticator app</span><input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required <?= $securityLockSeconds > 0 ? 'disabled' : '' ?>></label>
-                <button class="button primary" type="submit" <?= $securityLockSeconds > 0 ? 'disabled' : '' ?>>Verify and enable</button>
+                <label class="full"><span><?= esc(app_translate('6-digit code from your authenticator app')) ?></span><input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required <?= $securityLockSeconds > 0 ? 'disabled' : '' ?>></label>
+                <button class="button primary" type="submit" <?= $securityLockSeconds > 0 ? 'disabled' : '' ?>><?= esc(app_translate('Verify and enable')) ?></button>
             </form>
         <?php endif; ?>
     </div><?php elseif ($activeAccountSection === 'addresses'): ?><div class="form-card">
-        <h2>Saved addresses</h2>
-        <?php if ($addressError): ?><p class="form-error" role="alert"><?= esc($addressError) ?></p><?php endif; ?>
-        <?php if ($addressSuccess): ?><p class="form-success" role="status"><?= esc($addressSuccess) ?></p><?php endif; ?>
+        <h2><?= esc(app_translate('Saved addresses')) ?></h2>
+        <?php if ($addressError): ?><p class="form-error" role="alert"><?= esc(app_translate($addressError)) ?></p><?php endif; ?>
+        <?php if ($addressSuccess): ?><p class="form-success" role="status"><?= esc(app_translate($addressSuccess)) ?></p><?php endif; ?>
         <?php if ($addresses): ?><div class="saved-address-list"><?php foreach ($addresses as $address): ?>
             <article class="saved-address">
-                <strong><?= esc($address['full_name']) ?> · <?= esc(ucfirst($address['address_type'])) ?><?= (int)$address['is_default'] === 1 ? ' · Default' : '' ?></strong>
+                <strong><?= esc($address['full_name']) ?> · <?= esc(app_translate(ucfirst((string)$address['address_type']))) ?><?= (int)$address['is_default'] === 1 ? ' · ' . esc(app_translate('Default')) : '' ?></strong>
                 <p><?= esc($address['address_line1']) ?><?= $address['address_line2'] ? ', ' . esc($address['address_line2']) : '' ?><br><?= esc($address['city']) ?>, <?= esc($address['state']) ?> <?= esc($address['pincode']) ?><br><?= esc($address['mobile']) ?></p>
-                <?php if ((int)$address['is_default'] !== 1): ?><form method="post"><?= csrf_field() ?><input type="hidden" name="address_action" value="default"><input type="hidden" name="address_id" value="<?= (int)$address['id'] ?>"><button type="submit">Make default</button></form><?php endif; ?>
-                <details><summary>Edit address</summary>
+                <?php if ((int)$address['is_default'] !== 1): ?><form method="post"><?= csrf_field() ?><input type="hidden" name="address_action" value="default"><input type="hidden" name="address_id" value="<?= (int)$address['id'] ?>"><button type="submit"><?= esc(app_translate('Make default')) ?></button></form><?php endif; ?>
+                <details><summary><?= esc(app_translate('Edit address')) ?></summary>
                     <form method="post" class="form-grid">
                         <?= csrf_field() ?>
                         <input type="hidden" name="address_action" value="edit">
                         <input type="hidden" name="address_id" value="<?= (int)$address['id'] ?>">
-                        <label><span>Type</span><select name="address_type"><option value="home" <?= $address['address_type'] === 'home' ? 'selected' : '' ?>>Home</option><option value="work" <?= $address['address_type'] === 'work' ? 'selected' : '' ?>>Work</option><option value="other" <?= $address['address_type'] === 'other' ? 'selected' : '' ?>>Other</option></select></label>
-                        <label><span>Recipient name</span><input name="full_name" maxlength="120" value="<?= esc($address['full_name']) ?>" required></label>
-                        <label><span>Mobile</span><input name="address_mobile" type="tel" pattern="[0-9]{10}" value="<?= esc($address['mobile']) ?>" required></label>
-                        <label><span>PIN code</span><input name="address_pincode" inputmode="numeric" pattern="[0-9]{6}" value="<?= esc($address['pincode']) ?>" required></label>
-                        <label class="full"><span>Address line 1</span><input name="address_line1" maxlength="255" value="<?= esc($address['address_line1']) ?>" required></label>
-                        <label class="full"><span>Address line 2</span><input name="address_line2" maxlength="255" value="<?= esc($address['address_line2'] ?? '') ?>"></label>
-                        <label><span>City</span><input name="city" maxlength="100" value="<?= esc($address['city']) ?>" required></label>
-                        <label><span>State</span><input name="state" maxlength="100" value="<?= esc($address['state']) ?>" required></label>
-                        <?php if ((int)$address['is_default'] !== 1): ?><label class="full default-address-checkbox"><input type="checkbox" name="is_default" value="1"><span>Make this the default address</span></label><?php endif; ?>
-                        <button class="button primary" type="submit">Save address changes</button>
+                        <label><span><?= esc(app_translate('Type')) ?></span><select name="address_type"><option value="home" <?= $address['address_type'] === 'home' ? 'selected' : '' ?>><?= esc(app_translate('Home')) ?></option><option value="work" <?= $address['address_type'] === 'work' ? 'selected' : '' ?>><?= esc(app_translate('Work')) ?></option><option value="other" <?= $address['address_type'] === 'other' ? 'selected' : '' ?>><?= esc(app_translate('Other')) ?></option></select></label>
+                        <label><span><?= esc(app_translate('Recipient name')) ?></span><input name="full_name" maxlength="120" value="<?= esc($address['full_name']) ?>" required></label>
+                        <label><span><?= esc(app_translate('Mobile')) ?></span><input name="address_mobile" type="tel" pattern="[0-9]{10}" value="<?= esc($address['mobile']) ?>" required></label>
+                        <label><span><?= esc(app_translate('PIN code')) ?></span><input name="address_pincode" inputmode="numeric" pattern="[0-9]{6}" value="<?= esc($address['pincode']) ?>" required></label>
+                        <label class="full"><span><?= esc(app_translate('Address line 1')) ?></span><input name="address_line1" maxlength="255" value="<?= esc($address['address_line1']) ?>" required></label>
+                        <label class="full"><span><?= esc(app_translate('Address line 2')) ?></span><input name="address_line2" maxlength="255" value="<?= esc($address['address_line2'] ?? '') ?>"></label>
+                        <label><span><?= esc(app_translate('City')) ?></span><input name="city" maxlength="100" value="<?= esc($address['city']) ?>" required></label>
+                        <label><span><?= esc(app_translate('State')) ?></span><input name="state" maxlength="100" value="<?= esc($address['state']) ?>" required></label>
+                        <?php if ((int)$address['is_default'] !== 1): ?><label class="full default-address-checkbox"><input type="checkbox" name="is_default" value="1"><span><?= esc(app_translate('Make this the default address')) ?></span></label><?php endif; ?>
+                        <button class="button primary" type="submit"><?= esc(app_translate('Save address changes')) ?></button>
                     </form>
                 </details>
-                <form method="post"><?= csrf_field() ?><input type="hidden" name="address_action" value="delete"><input type="hidden" name="address_id" value="<?= (int)$address['id'] ?>"><button type="submit" data-confirm="Remove this saved address?">Remove</button></form>
+                <form method="post"><?= csrf_field() ?><input type="hidden" name="address_action" value="delete"><input type="hidden" name="address_id" value="<?= (int)$address['id'] ?>"><button type="submit" data-confirm="<?= esc(app_translate('Remove this saved address?')) ?>"><?= esc(app_translate('Remove')) ?></button></form>
             </article>
-        <?php endforeach; ?></div><?php else: ?><p>No saved addresses yet.</p><?php endif; ?>
-        <h3>Add an address</h3>
+        <?php endforeach; ?></div><?php else: ?><p><?= esc(app_translate('No saved addresses yet.')) ?></p><?php endif; ?>
+        <h3><?= esc(app_translate('Add an address')) ?></h3>
         <form method="post" class="form-grid">
             <?= csrf_field() ?>
             <input type="hidden" name="address_action" value="add">
-            <label><span>Type</span><select name="address_type"><option value="home">Home</option><option value="work">Work</option><option value="other">Other</option></select></label>
-            <label><span>Recipient name</span><input name="full_name" maxlength="120" required></label>
-            <label><span>Mobile</span><input name="address_mobile" type="tel" pattern="[0-9]{10}" required></label>
-            <label><span>PIN code</span><input name="address_pincode" pattern="[0-9]{6}" required></label>
-            <label class="full"><span>Address line 1</span><input name="address_line1" maxlength="255" required></label>
-            <label class="full"><span>Address line 2</span><input name="address_line2" maxlength="255"></label>
-            <label><span>City</span><input name="city" maxlength="100" required></label>
-            <label><span>State</span><input name="state" maxlength="100" required></label>
-            <label class="full default-address-checkbox"><input type="checkbox" name="is_default" value="1"><span>Save as default address</span></label>
-            <button class="button primary" type="submit">Save address</button>
+            <label><span><?= esc(app_translate('Type')) ?></span><select name="address_type"><option value="home"><?= esc(app_translate('Home')) ?></option><option value="work"><?= esc(app_translate('Work')) ?></option><option value="other"><?= esc(app_translate('Other')) ?></option></select></label>
+            <label><span><?= esc(app_translate('Recipient name')) ?></span><input name="full_name" maxlength="120" required></label>
+            <label><span><?= esc(app_translate('Mobile')) ?></span><input name="address_mobile" type="tel" pattern="[0-9]{10}" required></label>
+            <label><span><?= esc(app_translate('PIN code')) ?></span><input name="address_pincode" pattern="[0-9]{6}" required></label>
+            <label class="full"><span><?= esc(app_translate('Address line 1')) ?></span><input name="address_line1" maxlength="255" required></label>
+            <label class="full"><span><?= esc(app_translate('Address line 2')) ?></span><input name="address_line2" maxlength="255"></label>
+            <label><span><?= esc(app_translate('City')) ?></span><input name="city" maxlength="100" required></label>
+            <label><span><?= esc(app_translate('State')) ?></span><input name="state" maxlength="100" required></label>
+            <label class="full default-address-checkbox"><input type="checkbox" name="is_default" value="1"><span><?= esc(app_translate('Save as default address')) ?></span></label>
+            <button class="button primary" type="submit"><?= esc(app_translate('Save address')) ?></button>
         </form>
     </div><?php elseif ($activeAccountSection === 'notifications'): ?><div class="form-card">
-        <h2>Notification preferences</h2>
-        <p>Choose whether to receive order-status updates by email. Account security and payment-service messages are not controlled by this setting.</p>
-        <?php if ($notificationError): ?><p class="form-error" role="alert"><?= esc($notificationError) ?></p><?php endif; ?>
-        <?php if ($notificationSuccess): ?><p class="form-success" role="status"><?= esc($notificationSuccess) ?></p><?php endif; ?>
+        <h2><?= esc(app_translate('Notification preferences')) ?></h2>
+        <p><?= esc(app_translate('Choose whether to receive order-status updates by email. Account security and payment-service messages are not controlled by this setting.')) ?></p>
+        <?php if ($notificationError): ?><p class="form-error" role="alert"><?= esc(app_translate($notificationError)) ?></p><?php endif; ?>
+        <?php if ($notificationSuccess): ?><p class="form-success" role="status"><?= esc(app_translate($notificationSuccess)) ?></p><?php endif; ?>
         <form method="post" action="<?= esc(app_url('account', ['section' => 'notifications'])) ?>" class="form-grid">
             <?= csrf_field() ?><input type="hidden" name="notification_action" value="save">
-            <label class="full"><span><input type="checkbox" name="order_email_enabled" value="1" <?= $orderEmailsEnabled === 1 ? 'checked' : '' ?> <?= $notificationError !== '' ? 'disabled' : '' ?>> Email me when an order status changes</span></label>
-            <button class="button primary" type="submit" <?= $notificationError !== '' ? 'disabled' : '' ?>>Save preferences</button>
+            <label class="full"><span><input type="checkbox" name="order_email_enabled" value="1" <?= $orderEmailsEnabled === 1 ? 'checked' : '' ?> <?= $notificationError !== '' ? 'disabled' : '' ?>> <?= esc(app_translate('Email me when an order status changes')) ?></span></label>
+            <button class="button primary" type="submit" <?= $notificationError !== '' ? 'disabled' : '' ?>><?= esc(app_translate('Save preferences')) ?></button>
         </form>
     </div><?php elseif ($activeAccountSection === 'privacy'): ?><div class="form-card">
-        <h2>Delete account</h2>
-        <p>This removes your profile contact details and personal data, blocks account access, and revokes your sessions. Your existing order records are retained for legal, payment, and support history.</p>
-        <?php if ($privacyError): ?><p class="form-error" role="alert"><?= esc($privacyError) ?></p><?php endif; ?>
+        <h2><?= esc(app_translate('Delete account')) ?></h2>
+        <p><?= esc(app_translate('This removes your profile contact details and personal data, blocks account access, and revokes your sessions. Your existing order records are retained for legal, payment, and support history.')) ?></p>
+        <?php if ($privacyError): ?><p class="form-error" role="alert"><?= esc(app_translate($privacyError)) ?></p><?php endif; ?>
         <form method="post" class="form-grid">
             <?= csrf_field() ?>
             <input type="hidden" name="delete_account" value="1">
-            <label class="full"><span>Current password</span><input name="delete_password" type="password" autocomplete="current-password" required></label>
-            <label class="full"><span>Type DELETE to confirm</span><input name="delete_confirmation" maxlength="6" pattern="DELETE" required></label>
-            <button class="button ghost" type="submit" data-confirm="Permanently delete this customer account and revoke all sessions?">Delete account</button>
+            <label class="full"><span><?= esc(app_translate('Current password')) ?></span><input name="delete_password" type="password" autocomplete="current-password" required></label>
+            <label class="full"><span><?= esc(app_translate('Type DELETE to confirm')) ?></span><input name="delete_confirmation" maxlength="6" pattern="DELETE" required></label>
+            <button class="button ghost" type="submit" data-confirm="<?= esc(app_translate('Permanently delete this customer account and revoke all sessions?')) ?>"><?= esc(app_translate('Delete account')) ?></button>
         </form>
     </div><?php endif; ?></div>
 </div></section>

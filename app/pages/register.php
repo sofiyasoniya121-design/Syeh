@@ -94,23 +94,23 @@ $registrationContentHtml = site_content_blocks_html(site_content_public_blocks($
 ?>
 <section class="auth-section">
     <div class="auth-card">
-        <p class="section-label">Join Alien Enterprise</p><h1>Create account</h1>
+        <p class="section-label"><?= esc(app_translate('Join Alien Enterprise')) ?></p><h1><?= esc(app_translate('Create account')) ?></h1>
         <?php if ($registrationContentHtml !== ''): ?><div class="auth-content-blocks"><?= $registrationContentHtml ?></div><?php endif; ?>
-        <?php if ($error): ?><p class="form-error"><?= esc($error) ?></p><?php endif; ?>
-        <?php if ($success): ?><p class="form-success"><?= esc($success) ?></p><?php endif; ?>
-        <?php if ($signupOtpSettingsError): ?><p class="form-error" role="alert"><?= esc($signupOtpSettingsError) ?></p><?php endif; ?>
-        <p class="auth-note">A one-time code is required to verify each new account. Delivery: <?= $signupOtpChannel === 'sms' ? 'Mobile / SMS' : ($signupOtpChannel === 'email' ? 'Email' : 'Unavailable') ?>. After verification, you can sign in with either your password or a one-time code.</p>
+        <?php if ($error): ?><p class="form-error"><?= esc(app_translate($error)) ?></p><?php endif; ?>
+        <?php if ($success): ?><p class="form-success"><?= esc(app_translate($success)) ?></p><?php endif; ?>
+        <?php if ($signupOtpSettingsError): ?><p class="form-error" role="alert"><?= esc(app_translate($signupOtpSettingsError)) ?></p><?php endif; ?>
+        <p class="auth-note"><?= esc(app_translate('A one-time code is required to verify each new account. Delivery:')) ?> <?= esc(app_translate($signupOtpChannel === 'sms' ? 'Mobile / SMS' : ($signupOtpChannel === 'email' ? 'Email' : 'Unavailable'))) ?><?= esc(app_translate('. After verification, you can sign in with either your password or a one-time code.')) ?></p>
         <form method="post">
             <?= csrf_field() ?>
             <input type="hidden" name="register" value="1">
             <?php if ($continueToSeller): ?><input type="hidden" name="next" value="seller"><?php endif; ?>
-            <label><span>Full name</span><input name="name" required></label>
-            <label><span>Email</span><input name="email" type="email" <?= $signupOtpChannel === 'email' ? 'required' : '' ?>></label>
-            <label><span>Mobile number</span><input name="mobile" type="tel" pattern="[0-9]{10}" <?= $signupOtpChannel === 'sms' ? 'required' : '' ?>></label>
-            <label><span>Password</span><input name="password" type="password" minlength="8" maxlength="72" required></label>
-            <label><span>Human check: <?= esc($registrationCaptchaPrompt) ?></span><input name="captcha_answer" type="number" inputmode="numeric" min="4" max="38" autocomplete="off" required></label>
-            <button class="button primary full" type="submit" <?= $signupOtpChannel === null ? 'disabled' : '' ?>>Create account and verify</button>
+            <label><span><?= esc(app_translate('Full name')) ?></span><input name="name" required></label>
+            <label><span><?= esc(app_translate('Email')) ?></span><input name="email" type="email" <?= $signupOtpChannel === 'email' ? 'required' : '' ?>></label>
+            <label><span><?= esc(app_translate('Mobile number')) ?></span><input name="mobile" type="tel" pattern="[0-9]{10}" <?= $signupOtpChannel === 'sms' ? 'required' : '' ?>></label>
+            <label><span><?= esc(app_translate('Password')) ?></span><input name="password" type="password" minlength="8" maxlength="72" required></label>
+            <label><span><?= esc(app_translate('Human check:')) ?> <?= esc($registrationCaptchaPrompt) ?></span><input name="captcha_answer" type="number" inputmode="numeric" min="4" max="38" autocomplete="off" required></label>
+            <button class="button primary full" type="submit" <?= $signupOtpChannel === null ? 'disabled' : '' ?>><?= esc(app_translate('Create account and verify')) ?></button>
         </form>
-        <p class="auth-switch">Already a customer? <a href="<?= esc(app_url('login', $continueToSeller ? ['next' => 'seller'] : [])) ?>">Login</a></p>
+        <p class="auth-switch"><?= esc(app_translate('Already a customer?')) ?> <a href="<?= esc(app_url('login', $continueToSeller ? ['next' => 'seller'] : [])) ?>"><?= esc(app_translate('Login')) ?></a></p>
     </div>
 </section>

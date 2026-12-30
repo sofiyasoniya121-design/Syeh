@@ -80,16 +80,16 @@ if ($wishlistProducts) {
     }
 }
 ?>
-<section class="page-head"><div class="container"><p class="section-label">My wishlist</p><h1>Saved products</h1></div></section>
+<section class="page-head"><div class="container"><p class="section-label"><?= esc(app_translate('My wishlist')) ?></p><h1><?= esc(app_translate('Saved products')) ?></h1></div></section>
 <section class="section"><div class="container">
-<?php if ($wishlistError): ?><p class="form-error" role="alert"><?= esc($wishlistError) ?></p><?php endif; ?>
-<?php if ($wishlistSuccess): ?><p class="form-success" role="status"><?= esc($wishlistSuccess) ?></p><?php endif; ?>
+<?php if ($wishlistError): ?><p class="form-error" role="alert"><?= esc(app_translate($wishlistError)) ?></p><?php endif; ?>
+<?php if ($wishlistSuccess): ?><p class="form-success" role="status"><?= esc(app_translate($wishlistSuccess)) ?></p><?php endif; ?>
 <?php if ($wishlistError): ?>
 <?php elseif (!$wishlistProducts): ?>
-    <div class="empty-state"><h2>Your wishlist is empty</h2><p>Save products you love to view them later.</p><a class="button primary" href="<?= esc(app_url('shop')) ?>">Browse products</a></div>
+    <div class="empty-state"><h2><?= esc(app_translate('Your wishlist is empty')) ?></h2><p><?= esc(app_translate('Save products you love to view them later.')) ?></p><a class="button primary" href="<?= esc(app_url('shop')) ?>"><?= esc(app_translate('Browse products')) ?></a></div>
 <?php else: ?>
-    <?php if ($wishlistShareError !== ''): ?><p class="form-error" role="status"><?= esc($wishlistShareError) ?></p><?php endif; ?>
-    <?php if ($wishlistShareUrl !== ''): ?><p class="wishlist-share"><a class="button primary" href="<?= esc($wishlistShareUrl) ?>" target="_blank" rel="noopener noreferrer">Share wishlist on WhatsApp</a></p><?php endif; ?>
+    <?php if ($wishlistShareError !== ''): ?><p class="form-error" role="status"><?= esc(app_translate($wishlistShareError)) ?></p><?php endif; ?>
+    <?php if ($wishlistShareUrl !== ''): ?><p class="wishlist-share"><a class="button primary" href="<?= esc($wishlistShareUrl) ?>" target="_blank" rel="noopener noreferrer"><?= esc(app_translate('Share wishlist on WhatsApp')) ?></a></p><?php endif; ?>
     <div class="product-grid">
     <?php foreach ($wishlistProducts as $product): ?>
         <?php $productImage = product_image_details($product); ?>
@@ -109,13 +109,13 @@ if ($wishlistProducts) {
                     <?= csrf_field() ?>
                     <input type="hidden" name="action" value="add">
                     <input type="hidden" name="id" value="<?= (int)$product['id'] ?>">
-                    <button type="submit" <?= (int)$product['stock'] < 1 ? 'disabled' : '' ?>>Add</button>
+                    <button type="submit" <?= (int)$product['stock'] < 1 ? 'disabled' : '' ?>><?= esc(app_translate('Add')) ?></button>
                 </form>
                 <form method="post">
                     <?= csrf_field() ?>
                     <input type="hidden" name="action" value="remove">
                     <input type="hidden" name="product_id" value="<?= (int)$product['id'] ?>">
-                    <button type="submit" class="text-button">Remove</button>
+                    <button type="submit" class="text-button"><?= esc(app_translate('Remove')) ?></button>
                 </form>
             </div>
         </article>

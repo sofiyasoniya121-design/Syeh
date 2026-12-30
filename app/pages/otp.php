@@ -226,30 +226,30 @@ $backToLogin = match ($roleScope) {
 ?>
 <section class="auth-section">
     <div class="auth-card">
-        <p class="section-label">Secure sign-in</p><h1>Login with OTP</h1>
-        <p>One-time codes are delivered using the method selected by the administrator. No password is required for this sign-in.</p>
-        <p class="auth-note">Two-factor sign-in is optional. If enabled in Account → Security, an authenticator code will be requested after the one-time code.</p>
-        <?php if (!$otpSigningReady): ?><p class="form-error" role="alert">OTP signing is not configured. Contact support.</p><?php endif; ?>
-        <?php if ($otpSettingsError): ?><p class="form-error" role="alert"><?= esc($otpSettingsError) ?></p><?php endif; ?>
-        <?php if ($deliveryMode === 'both'): ?><p class="auth-note">The same code is sent to the email address and mobile number registered on your account.</p><?php elseif ($deliveryMode === 'sms' && !$smsDeliveryReady): ?><p class="auth-note">SMS OTP is unavailable until Textlocal API, sender, DLT template, and encryption settings are configured.</p><?php elseif ($deliveryMode === 'email' && !$emailDeliveryReady): ?><p class="auth-note">Email OTP is unavailable until the secure SMTP mailbox, sender, and encryption settings are complete.</p><?php endif; ?>
-        <?php if ($error): ?><p class="form-error" role="alert"><?= esc($error) ?></p><?php endif; ?>
-        <?php if ($notice): ?><p class="form-success" role="status"><?= esc($notice) ?></p><?php endif; ?>
+        <p class="section-label"><?= esc(app_translate('Secure sign-in')) ?></p><h1><?= esc(app_translate('Login with OTP')) ?></h1>
+        <p><?= esc(app_translate('One-time codes are delivered using the method selected by the administrator. No password is required for this sign-in.')) ?></p>
+        <p class="auth-note"><?= esc(app_translate('Two-factor sign-in is optional. If enabled in Account → Security, an authenticator code will be requested after the one-time code.')) ?></p>
+        <?php if (!$otpSigningReady): ?><p class="form-error" role="alert"><?= esc(app_translate('OTP signing is not configured. Contact support.')) ?></p><?php endif; ?>
+        <?php if ($otpSettingsError): ?><p class="form-error" role="alert"><?= esc(app_translate($otpSettingsError)) ?></p><?php endif; ?>
+        <?php if ($deliveryMode === 'both'): ?><p class="auth-note"><?= esc(app_translate('The same code is sent to the email address and mobile number registered on your account.')) ?></p><?php elseif ($deliveryMode === 'sms' && !$smsDeliveryReady): ?><p class="auth-note"><?= esc(app_translate('SMS OTP is unavailable until Textlocal API, sender, DLT template, and encryption settings are configured.')) ?></p><?php elseif ($deliveryMode === 'email' && !$emailDeliveryReady): ?><p class="auth-note"><?= esc(app_translate('Email OTP is unavailable until the secure SMTP mailbox, sender, and encryption settings are complete.')) ?></p><?php endif; ?>
+        <?php if ($error): ?><p class="form-error" role="alert"><?= esc(app_translate($error)) ?></p><?php endif; ?>
+        <?php if ($notice): ?><p class="form-success" role="status"><?= esc(app_translate($notice)) ?></p><?php endif; ?>
         <form method="post">
             <?= csrf_field() ?>
             <input type="hidden" name="request_otp" value="1">
             <input type="hidden" name="role" value="<?= esc($roleScope) ?>">
-            <label><span>Email or mobile number</span><input name="identity" maxlength="190" autocomplete="username" required></label>
-            <p class="auth-note">Delivery: <?= esc(match ($deliveryMode) { 'email' => 'Email', 'sms' => 'Mobile / SMS', 'both' => 'Email and Mobile', default => 'Unavailable' }) ?></p>
-            <button class="button primary full" type="submit" <?= $requestOtpAvailable ? '' : 'disabled' ?>>Send one-time code</button>
+            <label><span><?= esc(app_translate('Email or mobile number')) ?></span><input name="identity" maxlength="190" autocomplete="username" required></label>
+            <p class="auth-note"><?= esc(app_translate('Delivery:')) ?> <?= esc(app_translate(match ($deliveryMode) { 'email' => 'Email', 'sms' => 'Mobile / SMS', 'both' => 'Email and Mobile', default => 'Unavailable' })) ?></p>
+            <button class="button primary full" type="submit" <?= $requestOtpAvailable ? '' : 'disabled' ?>><?= esc(app_translate('Send one-time code')) ?></button>
         </form>
         <?php if (!empty($_SESSION['otp_challenge_pending'])): ?>
         <form method="post">
             <?= csrf_field() ?>
             <input type="hidden" name="verify_otp" value="1">
-            <label><span>6-digit code</span><input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label>
-            <button class="button primary full" type="submit">Verify and login</button>
+            <label><span><?= esc(app_translate('6-digit code')) ?></span><input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label>
+            <button class="button primary full" type="submit"><?= esc(app_translate('Verify and login')) ?></button>
         </form>
         <?php endif; ?>
-        <p class="auth-switch"><a href="<?= esc($backToLogin) ?>">Back to password login</a></p>
+        <p class="auth-switch"><a href="<?= esc($backToLogin) ?>"><?= esc(app_translate('Back to password login')) ?></a></p>
     </div>
 </section>

@@ -277,17 +277,17 @@ $deliverySlotLabels = [
     'evening' => 'Evening (3:00 PM - 6:00 PM)',
 ];
 ?>
-<section class="page-head"><div class="container"><p class="section-label">My orders</p><h1>Track your orders</h1></div></section>
+<section class="page-head"><div class="container"><p class="section-label"><?= esc(app_translate('My orders')) ?></p><h1><?= esc(app_translate('Track your orders')) ?></h1></div></section>
 <section class="section">
     <div class="container orders-page">
-        <?php if ($orderActionMessage): ?><p class="<?= $orderActionSuccess ? 'form-success' : 'form-error' ?>" role="<?= $orderActionSuccess ? 'status' : 'alert' ?>"><?= esc($orderActionMessage) ?></p><?php endif; ?>
+        <?php if ($orderActionMessage): ?>        <p class="<?= $orderActionSuccess ? 'form-success' : 'form-error' ?>" role="<?= $orderActionSuccess ? 'status' : 'alert' ?>"><?= esc(app_translate($orderActionMessage)) ?></p><?php endif; ?>
         <?php if ($ordersError): ?>
-            <p class="form-error" role="alert"><?= esc($ordersError) ?></p>
+            <p class="form-error" role="alert"><?= esc(app_translate($ordersError)) ?></p>
         <?php elseif (!$orders): ?>
-            <div class="empty-state"><h2>No orders yet</h2><p>Your placed orders will appear here.</p><a class="button primary" href="<?= esc(app_url('shop')) ?>">Start shopping</a></div>
+            <div class="empty-state"><h2><?= esc(app_translate('No orders yet')) ?></h2><p><?= esc(app_translate('Your placed orders will appear here.')) ?></p><a class="button primary" href="<?= esc(app_url('shop')) ?>"><?= esc(app_translate('Start shopping')) ?></a></div>
         <?php else: ?>
-            <?php if ($orderTransactionsError): ?><p class="form-error" role="alert"><?= esc($orderTransactionsError) ?></p><?php endif; ?>
-            <?php if ($orderDeliveryPreferencesError): ?><p class="form-error" role="status"><?= esc($orderDeliveryPreferencesError) ?></p><?php endif; ?>
+            <?php if ($orderTransactionsError): ?><p class="form-error" role="alert"><?= esc(app_translate($orderTransactionsError)) ?></p><?php endif; ?>
+            <?php if ($orderDeliveryPreferencesError): ?><p class="form-error" role="status"><?= esc(app_translate($orderDeliveryPreferencesError)) ?></p><?php endif; ?>
             <?php foreach ($orders as $order): ?>
                 <?php
                 $legacyStatus = strtolower((string)$order['order_status']);
@@ -300,34 +300,34 @@ $deliverySlotLabels = [
                 ?>
                 <article class="order-card">
                     <div class="order-card-head">
-                        <div><small>ORDER ID</small><strong><?= esc($order['order_number']) ?></strong></div>
-                        <div><small>ORDER DATE</small><strong><?= esc(date('d M Y', strtotime((string)$order['created_at']))) ?></strong></div>
-                        <div><small>TOTAL</small><strong>₹<?= number_format((float)$order['total'], 2) ?></strong></div>
-                        <span class="status <?= $status === 'delivered' ? 'live' : 'pending' ?>"><?= esc(ucwords(str_replace('_', ' ', $status))) ?></span>
+                        <div><small><?= esc(app_translate('ORDER ID')) ?></small><strong><?= esc($order['order_number']) ?></strong></div>
+                        <div><small><?= esc(app_translate('ORDER DATE')) ?></small><strong><?= esc(date('d M Y', strtotime((string)$order['created_at']))) ?></strong></div>
+                        <div><small><?= esc(app_translate('TOTAL')) ?></small><strong>₹<?= number_format((float)$order['total'], 2) ?></strong></div>
+                        <span class="status <?= $status === 'delivered' ? 'live' : 'pending' ?>"><?= esc(app_translate(ucwords(str_replace('_', ' ', $status)))) ?></span>
                     </div>
-                    <?php if ($legacyStatus !== 'awaiting_payment'): ?><a class="button ghost invoice-link" href="<?= esc(app_url('invoice', ['order_id' => (int)$order['id']])) ?>">Print invoice</a><?php endif; ?>
-                    <?php if ($legacyStatus === 'awaiting_payment' && is_array($_SESSION['cashfree_checkout'] ?? null) && isset($_SESSION['cashfree_checkout']['order_id']) && (string)$_SESSION['cashfree_checkout']['order_id'] === (string)$order['order_number']): ?><a class="button primary" href="<?= esc(app_url('checkout')) ?>">Continue sandbox payment</a><?php endif; ?>
+                    <?php if ($legacyStatus !== 'awaiting_payment'): ?><a class="button ghost invoice-link" href="<?= esc(app_url('invoice', ['order_id' => (int)$order['id']])) ?>"><?= esc(app_translate('Print invoice')) ?></a><?php endif; ?>
+                    <?php if ($legacyStatus === 'awaiting_payment' && is_array($_SESSION['cashfree_checkout'] ?? null) && isset($_SESSION['cashfree_checkout']['order_id']) && (string)$_SESSION['cashfree_checkout']['order_id'] === (string)$order['order_number']): ?><a class="button primary" href="<?= esc(app_url('checkout')) ?>"><?= esc(app_translate('Continue sandbox payment')) ?></a><?php endif; ?>
                     <details class="order-details" open>
-                        <summary>Order details</summary>
-                        <h3>Items</h3>
+                        <summary><?= esc(app_translate('Order details')) ?></summary>
+                        <h3><?= esc(app_translate('Items')) ?></h3>
                     <?php foreach ($orderItems[$order['id']] ?? [] as $item): ?>
                         <div class="order-item-row">
                             <div class="order-placeholder" aria-hidden="true"><?= esc(strtoupper(substr((string)$item['product_name'], 0, 1))) ?></div>
                             <div><strong><?= esc($item['product_name']) ?></strong><small><?= esc($item['shop_name']) ?> · <?= esc($item['unit'] ?? '') ?> · <?= (int)$item['quantity'] ?> × ₹<?= number_format((float)$item['price'], 2) ?> = ₹<?= number_format((float)$item['subtotal'], 2) ?></small></div>
                         </div>
                     <?php endforeach; ?>
-                        <h3>Delivery address</h3>
+                        <h3><?= esc(app_translate('Delivery address')) ?></h3>
                         <p><?= esc($order['address']) ?><br><?= esc(trim((string)$order['city'] . ', ' . (string)$order['state'])) ?> <?= esc($order['pincode']) ?></p>
-                        <p><strong>Preferred time:</strong> <?= esc($deliverySlotLabels[$order['delivery_slot']] ?? 'Not specified') ?></p>
+                        <p><strong><?= esc(app_translate('Preferred time:')) ?></strong> <?= esc(app_translate($deliverySlotLabels[$order['delivery_slot']] ?? 'Not specified')) ?></p>
                         <?php $deliveryPreference = $orderDeliveryPreferences[(int)$order['id']] ?? null; ?>
                         <?php if ($deliveryPreference && ($deliveryPreference['gift_message'] !== '' || $deliveryPreference['requested_delivery_date'] !== null)): ?>
-                            <p><?php if ($deliveryPreference['gift_message'] !== ''): ?><strong>Gift message:</strong><br><?= nl2br(esc($deliveryPreference['gift_message'])) ?><?php endif; ?><?php if ($deliveryPreference['requested_delivery_date'] !== null): ?><br><strong>Preferred delivery date:</strong> <?= esc(date('d M Y', strtotime((string)$deliveryPreference['requested_delivery_date']))) ?><?php endif; ?></p>
+                            <p><?php if ($deliveryPreference['gift_message'] !== ''): ?><strong><?= esc(app_translate('Gift message:')) ?></strong><br><?= nl2br(esc($deliveryPreference['gift_message'])) ?><?php endif; ?><?php if ($deliveryPreference['requested_delivery_date'] !== null): ?><br><strong><?= esc(app_translate('Preferred delivery date:')) ?></strong> <?= esc(date('d M Y', strtotime((string)$deliveryPreference['requested_delivery_date']))) ?><?php endif; ?></p>
                         <?php endif; ?>
-                        <h3>Payment / transaction</h3>
-                        <p>Subtotal: ₹<?= number_format((float)$order['subtotal'], 2) ?><?php if ((float)$order['discount_amount'] > 0): ?> · Coupon <?= esc($order['coupon_code'] ?? '') ?>: -₹<?= number_format((float)$order['discount_amount'], 2) ?><?php endif; ?><br>Method: <?= esc(strtoupper((string)$order['payment_method'])) ?> · Amount: ₹<?= number_format((float)$order['total'], 2) ?> · Status: <?= esc(ucfirst((string)$order['payment_status'])) ?> · Order time: <?= esc(date('d M Y H:i', strtotime((string)$order['created_at']))) ?><br>Transaction reference: <?= esc($order['payment_reference'] ?: 'Not available (COD order)') ?></p>
-                        <?php foreach ($orderTransactions[(int)$order['id']] ?? [] as $transaction): ?><p>Cashfree transaction <?= esc($transaction['cf_payment_id']) ?> · <?= esc($transaction['payment_status']) ?> · <?= esc($transaction['payment_currency']) ?> <?= number_format((float)$transaction['payment_amount'], 2) ?><?php $transactionTime = $transaction['payment_completion_time'] ?: $transaction['payment_time']; ?><?php if ($transactionTime): ?> · <?= esc($transactionTime) ?><?php endif; ?></p><?php endforeach; ?>
-                        <h3>Shipment tracking</h3>
-                        <?php if ($shiprocketEventsError): ?><p class="form-error" role="status"><?= esc($shiprocketEventsError) ?></p><?php endif; ?>
+                        <h3><?= esc(app_translate('Payment / transaction')) ?></h3>
+                        <p><?= esc(app_translate('Subtotal')) ?>: ₹<?= number_format((float)$order['subtotal'], 2) ?><?php if ((float)$order['discount_amount'] > 0): ?> · <?= esc(app_translate('Coupon')) ?> <?= esc($order['coupon_code'] ?? '') ?>: -₹<?= number_format((float)$order['discount_amount'], 2) ?><?php endif; ?><br><?= esc(app_translate('Method:')) ?> <?= esc(strtoupper((string)$order['payment_method'])) ?> · <?= esc(app_translate('Amount:')) ?> ₹<?= number_format((float)$order['total'], 2) ?> · <?= esc(app_translate('Status:')) ?> <?= esc(app_translate(ucfirst((string)$order['payment_status']))) ?> · <?= esc(app_translate('Order time:')) ?> <?= esc(date('d M Y H:i', strtotime((string)$order['created_at']))) ?><br><?= esc(app_translate('Transaction reference:')) ?> <?= esc(app_translate($order['payment_reference'] ?: 'Not available (COD order)')) ?></p>
+                        <?php foreach ($orderTransactions[(int)$order['id']] ?? [] as $transaction): ?><p><?= esc(app_translate('Cashfree transaction')) ?> <?= esc($transaction['cf_payment_id']) ?> · <?= esc(app_translate(ucfirst((string)$transaction['payment_status']))) ?> · <?= esc($transaction['payment_currency']) ?> <?= number_format((float)$transaction['payment_amount'], 2) ?><?php $transactionTime = $transaction['payment_completion_time'] ?: $transaction['payment_time']; ?><?php if ($transactionTime): ?> · <?= esc($transactionTime) ?><?php endif; ?></p><?php endforeach; ?>
+                        <h3><?= esc(app_translate('Shipment tracking')) ?></h3>
+                        <?php if ($shiprocketEventsError): ?><p class="form-error" role="status"><?= esc(app_translate($shiprocketEventsError)) ?></p><?php endif; ?>
                         <?php $canCancel = in_array($legacyStatus, ['placed', 'confirmed'], true) && $order['payment_status'] !== 'paid' && !empty($orderCurrentShipments); ?>
                         <?php foreach ($orderCurrentShipments as $shipment): ?>
                             <?php
@@ -340,46 +340,46 @@ $deliverySlotLabels = [
                             }
                             ?>
                             <section class="shipment-card">
-                                <h4><?= esc($shipment['shop_name']) ?> · <?= esc(ucwords(str_replace('_', ' ', $shipmentStatus))) ?></h4>
-                                <p class="form-hint">Review the <a href="<?= esc(app_url('return-policy')) ?>">Return Policy</a> and <a href="<?= esc(app_url('refund-policy')) ?>">Refund Policy</a> before requesting a return or refund.</p>
-                                <?php if (!empty($shipment['tracking_id'])): ?><p><strong>AWB / Tracking ID:</strong> <?= esc($shipment['tracking_id']) ?></p><?php else: ?><p class="form-hint">The seller has not added a courier AWB yet.</p><?php endif; ?>
+                                <h4><?= esc($shipment['shop_name']) ?> · <?= esc(app_translate(ucwords(str_replace('_', ' ', $shipmentStatus)))) ?></h4>
+                                <p class="form-hint"><?= esc(app_translate('Before requesting a return or refund, read the')) ?> <a href="<?= esc(app_url('return-policy')) ?>"><?= esc(app_translate('Return Policy')) ?></a> <?= esc(app_translate('and')) ?> <a href="<?= esc(app_url('refund-policy')) ?>"><?= esc(app_translate('Refund Policy')) ?></a>.</p>
+                                <?php if (!empty($shipment['tracking_id'])): ?><p><strong><?= esc(app_translate('AWB / Tracking ID:')) ?></strong> <?= esc($shipment['tracking_id']) ?></p><?php else: ?><p class="form-hint"><?= esc(app_translate('The seller has not added a courier AWB yet.')) ?></p><?php endif; ?>
                                 <?php if (!empty($shipment['tracking_note'])): ?><p><?= esc($shipment['tracking_note']) ?></p><?php endif; ?>
                                 <?php if ($stageIndex !== false): ?>
                                     <div class="order-progress">
                                         <?php foreach ($shipmentStages as $index => $stage): ?>
-                                            <div class="<?= $index <= $stageIndex ? 'done' : '' ?>"><span><?= $index <= $stageIndex ? '✓' : (string)($index + 1) ?></span><strong><?= esc(ucwords(str_replace('_', ' ', $stage))) ?></strong></div>
+                                            <div class="<?= $index <= $stageIndex ? 'done' : '' ?>"><span><?= $index <= $stageIndex ? '✓' : (string)($index + 1) ?></span><strong><?= esc(app_translate(ucwords(str_replace('_', ' ', $stage)))) ?></strong></div>
                                         <?php endforeach; ?>
                                     </div>
                                 <?php endif; ?>
                                 <ol class="shipment-timeline">
                                     <?php foreach ($shipmentEvents[(int)$shipment['id']] ?? [] as $event): ?>
-                                        <li><strong><?= esc(ucwords(str_replace('_', ' ', (string)$event['status']))) ?></strong> · <?= esc(date('d M Y H:i', strtotime((string)$event['created_at']))) ?><?php if (!empty($event['note'])): ?><br><?= esc($event['note']) ?><?php endif; ?><?php if (!empty($event['tracking_id'])): ?><br>Tracking: <?= esc($event['tracking_id']) ?><?php endif; ?></li>
+                                        <li><strong><?= esc(app_translate(ucwords(str_replace('_', ' ', (string)$event['status'])))) ?></strong> · <?= esc(date('d M Y H:i', strtotime((string)$event['created_at']))) ?><?php if (!empty($event['note'])): ?><br><?= esc($event['note']) ?><?php endif; ?><?php if (!empty($event['tracking_id'])): ?><br><?= esc(app_translate('Tracking:')) ?> <?= esc($event['tracking_id']) ?><?php endif; ?></li>
                                     <?php endforeach; ?>
                                 </ol>
                                 <?php $courierEvents = $shiprocketEvents[(int)$shipment['id']] ?? []; ?>
                                 <?php if ($courierEvents): ?>
-                                    <h5>Live courier scans<?= !empty($courierEvents[array_key_last($courierEvents)]['courier_name']) ? ' · ' . esc($courierEvents[array_key_last($courierEvents)]['courier_name']) : '' ?></h5>
+                                    <h5><?= esc(app_translate('Live courier scans')) ?><?= !empty($courierEvents[array_key_last($courierEvents)]['courier_name']) ? ' · ' . esc($courierEvents[array_key_last($courierEvents)]['courier_name']) : '' ?></h5>
                                     <ol class="shipment-timeline">
                                         <?php foreach ($courierEvents as $event): ?>
                                             <li><strong><?= esc($event['status_label']) ?></strong><?php $eventTimeLabel = ShiprocketTracking::formatEventTime($event['event_at'] ?? null); ?><?php if ($eventTimeLabel !== null): ?> · <?= esc($eventTimeLabel) ?><?php endif; ?><br><?= esc($event['activity']) ?><?php if (!empty($event['location'])): ?><br><?= esc($event['location']) ?><?php endif; ?></li>
                                         <?php endforeach; ?>
                                     </ol>
                                 <?php elseif (!empty($shipment['tracking_id']) && !$shiprocketEventsError): ?>
-                                    <p class="form-hint">Live courier scans will appear here after Shiprocket sends an update for this AWB.</p>
+                                    <p class="form-hint"><?= esc(app_translate('Live courier scans will appear here after Shiprocket sends an update for this AWB.')) ?></p>
                                 <?php endif; ?>
                                 <?php $returnRequest = $orderReturnRequests[(int)$shipment['id']] ?? null; ?>
                                 <?php if ($returnRequest): ?>
-                                    <p class="return-status">Return request: <strong><?= esc(ucfirst($returnRequest['status'])) ?></strong><?php if (!empty($returnRequest['resolution_note'])): ?> · <?= esc($returnRequest['resolution_note']) ?><?php endif; ?></p>
+                                    <p class="return-status"><?= esc(app_translate('Return request:')) ?> <strong><?= esc(app_translate(ucfirst($returnRequest['status']))) ?></strong><?php if (!empty($returnRequest['resolution_note'])): ?> · <?= esc($returnRequest['resolution_note']) ?><?php endif; ?></p>
                                     <?php $canRequestReturn = !in_array($returnRequest['status'], ['pending', 'approved'], true); ?>
                                 <?php else: $canRequestReturn = true; endif; ?>
-                                <?php if ($shipmentStatus === 'delivered' && $canRequestReturn): ?><form method="post" class="return-request-form"><?= csrf_field() ?><input type="hidden" name="action" value="request_return"><input type="hidden" name="shipment_id" value="<?= (int)$shipment['id'] ?>"><label><span>Return reason</span><textarea name="reason" maxlength="1000" required></textarea></label><button class="button ghost" type="submit">Request return / refund review</button></form><?php endif; ?>
+                                <?php if ($shipmentStatus === 'delivered' && $canRequestReturn): ?><form method="post" class="return-request-form"><?= csrf_field() ?><input type="hidden" name="action" value="request_return"><input type="hidden" name="shipment_id" value="<?= (int)$shipment['id'] ?>"><label><span><?= esc(app_translate('Return reason')) ?></span><textarea name="reason" maxlength="1000" required></textarea></label><button class="button ghost" type="submit"><?= esc(app_translate('Request return / refund review')) ?></button></form><?php endif; ?>
                             </section>
                         <?php endforeach; ?>
                         <?php if ($totalOrderPages > 1): ?>
-                            <nav class="pagination" aria-label="Order history pages">
-                                <?php if ($ordersPage > 1): ?><a href="<?= esc(app_url('orders', ['p' => $ordersPage - 1])) ?>">Previous</a><?php endif; ?>
-                                <span>Page <?= (int)$ordersPage ?> of <?= (int)$totalOrderPages ?></span>
-                                <?php if ($ordersPage < $totalOrderPages): ?><a href="<?= esc(app_url('orders', ['p' => $ordersPage + 1])) ?>">Next</a><?php endif; ?>
+                            <nav class="pagination" aria-label="<?= esc(app_translate('Order history pages')) ?>">
+                                <?php if ($ordersPage > 1): ?><a href="<?= esc(app_url('orders', ['p' => $ordersPage - 1])) ?>"><?= esc(app_translate('Previous')) ?></a><?php endif; ?>
+                                <span><?= esc(app_translate('Page')) ?> <?= (int)$ordersPage ?> <?= esc(app_translate('of')) ?> <?= (int)$totalOrderPages ?></span>
+                                <?php if ($ordersPage < $totalOrderPages): ?><a href="<?= esc(app_url('orders', ['p' => $ordersPage + 1])) ?>"><?= esc(app_translate('Next')) ?></a><?php endif; ?>
                             </nav>
                         <?php endif; ?>
                     </details>
@@ -388,14 +388,14 @@ $deliverySlotLabels = [
                             <?= csrf_field() ?>
                             <input type="hidden" name="action" value="cancel_order">
                             <input type="hidden" name="order_id" value="<?= (int)$order['id'] ?>">
-                            <button class="button ghost" type="submit" data-confirm="Cancel this order? Available stock will be restored.">Cancel order</button>
+                            <button class="button ghost" type="submit" data-confirm="<?= esc(app_translate('Cancel this order? Available stock will be restored.')) ?>"><?= esc(app_translate('Cancel order')) ?></button>
                         </form>
                     <?php endif; ?>
                     <form method="post">
                         <?= csrf_field() ?>
                         <input type="hidden" name="action" value="reorder_order">
                         <input type="hidden" name="order_id" value="<?= (int)$order['id'] ?>">
-                        <button class="button ghost" type="submit">Order again</button>
+                        <button class="button ghost" type="submit"><?= esc(app_translate('Order again')) ?></button>
                     </form>
                 </article>
             <?php endforeach; ?>

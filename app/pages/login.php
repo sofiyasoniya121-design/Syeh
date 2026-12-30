@@ -30,7 +30,10 @@ if (!empty($_SESSION['access_denied'])) {
 $now = time();
 $_SESSION['login_attempts'] = $_SESSION['login_attempts'] ?? ['count' => 0, 'until' => 0];
 if ($_SESSION['login_attempts']['until'] > $now) {
-    $error = 'Too many login attempts. Please try again in ' . ceil(($_SESSION['login_attempts']['until'] - $now) / 60) . ' minutes.';
+    $error = sprintf(
+        app_translate('Too many login attempts. Please try again in %d minutes.'),
+        (int)ceil(($_SESSION['login_attempts']['until'] - $now) / 60)
+    );
 }
 if (($_POST['login'] ?? '') === '1') {
     require_csrf();
@@ -66,7 +69,10 @@ if (($_POST['login'] ?? '') === '1') {
                     }
                 }
                 if ($waitSeconds > 0) {
-                    $error = 'Too many failed attempts. Please try again in ' . max(1, (int)ceil($waitSeconds / 60)) . ' minutes.';
+                    $error = sprintf(
+                        app_translate('Too many failed attempts. Please try again in %d minutes.'),
+                        max(1, (int)ceil($waitSeconds / 60))
+                    );
                 } else {
                     $stmt = $pdo->prepare('SELECT * FROM users WHERE email=? OR mobile=?');
                     $stmt->execute([$loginIdentity, $loginIdentity]);
@@ -134,7 +140,10 @@ if (($_POST['login'] ?? '') === '1') {
                             $_SESSION['login_attempts']['count'] = 0;
                             $error = 'Too many failed attempts. Please try again in 15 minutes.';
                         } else {
-                            $error = 'Invalid login details. Attempts remaining: ' . (5 - $_SESSION['login_attempts']['count']);
+                            $error = sprintf(
+                                app_translate('Invalid login details. Attempts remaining: %d'),
+                                5 - (int)$_SESSION['login_attempts']['count']
+                            );
                         }
                     }
                 }
@@ -151,23 +160,23 @@ $loginContentHtml = $page === 'login'
 ?>
 <section class="auth-section">
     <div class="auth-card">
-        <p class="section-label">Welcome back</p><h1><?= esc($loginHeading) ?></h1>
+        <p class="section-label"><?= esc(app_translate('Welcome back')) ?></p><h1><?= esc(app_translate($loginHeading)) ?></h1>
         <?php if ($loginContentHtml !== ''): ?><div class="auth-content-blocks"><?= $loginContentHtml ?></div><?php endif; ?>
-        <?php if ($error): ?><p class="form-error"><?= esc($error) ?></p><?php endif; ?>
-        <?php if ($success): ?><p class="form-success" role="status"><?= esc($success) ?></p><?php endif; ?>
-        <?php if ($loginPortalLink): ?><p class="auth-switch"><a href="<?= esc($loginPortalLink[1]) ?>"><?= esc($loginPortalLink[0]) ?></a></p><?php endif; ?>
+        <?php if ($error): ?><p class="form-error"><?= esc(app_translate($error)) ?></p><?php endif; ?>
+        <?php if ($success): ?><p class="form-success" role="status"><?= esc(app_translate($success)) ?></p><?php endif; ?>
+        <?php if ($loginPortalLink): ?><p class="auth-switch"><a href="<?= esc($loginPortalLink[1]) ?>"><?= esc(app_translate($loginPortalLink[0])) ?></a></p><?php endif; ?>
         <form method="post">
             <?= csrf_field() ?>
             <input type="hidden" name="login" value="1">
             <?php if ($continueToSeller): ?><input type="hidden" name="next" value="seller"><?php endif; ?>
-            <label><span>Email or mobile number</span><input name="identity" required></label>
-            <label><span>Password</span><input name="password" type="password" required></label>
-            <p class="auth-switch"><a href="<?= esc(app_url('forgot-password')) ?>">Forgot password?</a></p>
-            <p class="auth-switch"><a href="<?= esc(app_url('otp', ['role' => $otpRole])) ?>">Login with one-time code</a></p>
-            <button class="button primary full" type="submit">Login</button>
+            <label><span><?= esc(app_translate('Email or mobile number')) ?></span><input name="identity" required></label>
+            <label><span><?= esc(app_translate('Password')) ?></span><input name="password" type="password" required></label>
+            <p class="auth-switch"><a href="<?= esc(app_url('forgot-password')) ?>"><?= esc(app_translate('Forgot password?')) ?></a></p>
+            <p class="auth-switch"><a href="<?= esc(app_url('otp', ['role' => $otpRole])) ?>"><?= esc(app_translate('Login with one-time code')) ?></a></p>
+            <button class="button primary full" type="submit"><?= esc(app_translate('Login')) ?></button>
         </form>
-        <p class="auth-note">Two-factor sign-in is optional. If you enable it in Account → Security, an authenticator code will be requested after your usual sign-in.</p>
-        <p class="auth-note">Use your email or mobile number and password, or choose one-time-code sign-in.</p>
-        <?php if ($page === 'login'): ?><p class="auth-switch">New here? <a href="<?= esc(app_url('register', $continueToSeller ? ['next' => 'seller'] : [])) ?>">Create account</a></p><?php endif; ?>
+        <p class="auth-note"><?= esc(app_translate('Two-factor sign-in is optional. If you enable it in Account → Security, an authenticator code will be requested after your usual sign-in.')) ?></p>
+        <p class="auth-note"><?= esc(app_translate('Use your email or mobile number and password, or choose one-time-code sign-in.')) ?></p>
+        <?php if ($page === 'login'): ?><p class="auth-switch"><?= esc(app_translate('New here?')) ?> <a href="<?= esc(app_url('register', $continueToSeller ? ['next' => 'seller'] : [])) ?>"><?= esc(app_translate('Create account')) ?></a></p><?php endif; ?>
     </div>
 </section>
