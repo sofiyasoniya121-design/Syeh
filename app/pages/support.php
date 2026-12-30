@@ -9,18 +9,18 @@ if ($supportStaff) {
 }
 
 $supportCategories = [
-    'order' => 'Order',
-    'payment' => 'Payment',
-    'account' => 'Account',
-    'returns' => 'Return or refund',
-    'seller' => 'Seller account',
-    'other' => 'Other',
+    'order' => app_translate('Order'),
+    'payment' => app_translate('Payment'),
+    'account' => app_translate('Account'),
+    'returns' => app_translate('Return or refund'),
+    'seller' => app_translate('Seller account'),
+    'other' => app_translate('Other'),
 ];
 $supportStatuses = [
-    'open' => 'Open',
-    'waiting_customer' => $supportStaff ? 'Waiting for customer' : 'Waiting for you',
-    'resolved' => 'Resolved',
-    'closed' => 'Closed',
+    'open' => app_translate('Open'),
+    'waiting_customer' => $supportStaff ? app_translate('Waiting for customer') : app_translate('Waiting for you'),
+    'resolved' => app_translate('Resolved'),
+    'closed' => app_translate('Closed'),
 ];
 $supportContentHtml = site_content_blocks_html(site_content_public_blocks($pdo, 'support') ?? []);
 $supportError = '';
@@ -235,50 +235,50 @@ try {
 }
 ?>
 <section class="page-head">
-    <div class="container"><p class="section-label"><?= $supportStaff ? 'Admin support inbox' : 'Customer care' ?></p><h1><?= $supportStaff ? 'Support tickets' : 'Support' ?></h1></div>
+    <div class="container"><p class="section-label"><?= esc(app_translate($supportStaff ? 'Admin support inbox' : 'Customer care')) ?></p><h1><?= esc(app_translate($supportStaff ? 'Support tickets' : 'Support')) ?></h1></div>
 </section>
 <section class="section">
     <div class="container">
         <?php if ($supportContentHtml !== ''): ?><div class="auth-content-blocks"><?= $supportContentHtml ?></div><?php endif; ?>
-        <?php if ($supportError !== ''): ?><p class="form-error" role="alert"><?= esc($supportError) ?></p><?php endif; ?>
-        <?php if ($supportSuccess !== ''): ?><p class="form-success" role="status"><?= esc($supportSuccess) ?></p><?php endif; ?>
-        <?php if ($supportLoadError !== ''): ?><p class="form-error" role="alert"><?= esc($supportLoadError) ?></p><?php endif; ?>
+        <?php if ($supportError !== ''): ?><p class="form-error" role="alert"><?= esc(app_translate($supportError)) ?></p><?php endif; ?>
+        <?php if ($supportSuccess !== ''): ?><p class="form-success" role="status"><?= esc(app_translate($supportSuccess)) ?></p><?php endif; ?>
+        <?php if ($supportLoadError !== ''): ?><p class="form-error" role="alert"><?= esc(app_translate($supportLoadError)) ?></p><?php endif; ?>
         <div class="support-layout">
             <div class="panel-card">
                 <?php if ($supportStaff): ?>
-                    <div class="panel-card-head"><h2>Inbox</h2><span>Latest 100 tickets</span></div>
-                    <nav class="pagination" aria-label="Filter support tickets">
-                        <?php foreach (['open' => 'Open', 'waiting_customer' => 'Waiting for customer', 'resolved' => 'Resolved', 'closed' => 'Closed', 'all' => 'All'] as $filter => $label): ?>
+                    <div class="panel-card-head"><h2><?= esc(app_translate('Inbox')) ?></h2><span><?= esc(app_translate('Latest 100 tickets')) ?></span></div>
+                    <nav class="pagination" aria-label="<?= esc(app_translate('Filter support tickets')) ?>">
+                        <?php foreach (['open' => app_translate('Open'), 'waiting_customer' => app_translate('Waiting for customer'), 'resolved' => app_translate('Resolved'), 'closed' => app_translate('Closed'), 'all' => app_translate('All')] as $filter => $label): ?>
                             <a href="<?= esc(app_url('support', ['status' => $filter])) ?>"<?= $ticketFilter === $filter ? ' aria-current="page"' : '' ?>><?= esc($label) ?></a>
                         <?php endforeach; ?>
                     </nav>
                 <?php elseif ($supportLoadError === ''): ?>
-                    <h2>Start a support request</h2>
-                    <p>Describe the issue without sharing passwords, OTPs, or full payment-card details.</p>
+                    <h2><?= esc(app_translate('Start a support request')) ?></h2>
+                    <p><?= esc(app_translate('Describe the issue without sharing passwords, OTPs, or full payment-card details.')) ?></p>
                     <form method="post" action="<?= esc(app_url('support')) ?>" class="form-grid">
                         <?= csrf_field() ?><input type="hidden" name="action" value="create_support_ticket">
-                        <label class="full"><span>Subject</span><input name="subject" maxlength="180" required></label>
-                        <label class="full"><span>Topic</span><select name="category" required><?php foreach ($supportCategories as $value => $label): ?><option value="<?= esc($value) ?>"><?= esc($label) ?></option><?php endforeach; ?></select></label>
+                        <label class="full"><span><?= esc(app_translate('Subject')) ?></span><input name="subject" maxlength="180" required></label>
+                        <label class="full"><span><?= esc(app_translate('Topic')) ?></span><select name="category" required><?php foreach ($supportCategories as $value => $label): ?><option value="<?= esc($value) ?>"><?= esc($label) ?></option><?php endforeach; ?></select></label>
                         <?php if (($user['role'] ?? '') === 'customer'): ?>
-                            <label class="full"><span>Related order (optional)</span><select name="order_id"><option value="">No specific order</option><?php foreach ($supportOrderOptions as $orderOption): ?><option value="<?= (int)$orderOption['id'] ?>"><?= esc($orderOption['order_number']) ?> · <?= esc(date('d M Y', strtotime((string)$orderOption['created_at']))) ?></option><?php endforeach; ?></select></label>
+                            <label class="full"><span><?= esc(app_translate('Related order (optional)')) ?></span><select name="order_id"><option value=""><?= esc(app_translate('No specific order')) ?></option><?php foreach ($supportOrderOptions as $orderOption): ?><option value="<?= (int)$orderOption['id'] ?>"><?= esc($orderOption['order_number']) ?> · <?= esc(date('d M Y', strtotime((string)$orderOption['created_at']))) ?></option><?php endforeach; ?></select></label>
                         <?php endif; ?>
-                        <label class="full"><span>Message</span><textarea name="message" rows="5" maxlength="5000" required></textarea></label>
-                        <button class="button primary" type="submit">Submit request</button>
+                        <label class="full"><span><?= esc(app_translate('Message')) ?></span><textarea name="message" rows="5" maxlength="5000" required></textarea></label>
+                        <button class="button primary" type="submit"><?= esc(app_translate('Submit request')) ?></button>
                     </form>
                 <?php endif; ?>
                 <?php if ($supportLoadError === ''): ?>
-                <?php if (!$supportTickets): ?><p>No support tickets yet.</p><?php else: ?>
+                <?php if (!$supportTickets): ?><p><?= esc(app_translate('No support tickets yet.')) ?></p><?php else: ?>
                     <div class="support-ticket-list">
                         <?php foreach ($supportTickets as $ticket): ?>
                             <article class="support-ticket-row">
                                 <div><strong><a href="<?= esc(app_url('support', ['ticket_id' => (int)$ticket['id'], 'status' => $ticketFilter])) ?>"><?= esc($ticket['ticket_number']) ?> · <?= esc($ticket['subject']) ?></a></strong>
-                                    <small><?= esc($supportCategories[$ticket['category']] ?? 'Other') ?> · <?= esc($supportStatuses[$ticket['status']] ?? 'Open') ?> · Updated <?= esc(date('d M Y H:i', strtotime((string)$ticket['updated_at']))) ?></small>
+                                    <small><?= esc(app_translate($supportCategories[$ticket['category']] ?? 'Other')) ?> · <?= esc(app_translate($supportStatuses[$ticket['status']] ?? 'Open')) ?> · <?= esc(app_translate('Updated')) ?> <?= esc(date('d M Y H:i', strtotime((string)$ticket['updated_at']))) ?></small>
                                     <?php if ($supportStaff): ?>
                                         <small><?= esc($ticket['requester_name']) ?> · <?= esc($ticket['requester_email'] ?? '') ?></small>
-                                        <?php if (!empty($ticket['order_number'])): ?><small>Related order: <?= esc($ticket['order_number']) ?></small><?php endif; ?>
-                                        <small>Assigned: <?= esc($ticket['assigned_staff_name'] ?? 'Unassigned') ?> · First response: <?= esc(ucfirst(support_ticket_first_response_sla_state($ticket['first_response_due_at'] ?? null, $ticket['first_support_reply_at'] ?? null))) ?></small>
+                                        <?php if (!empty($ticket['order_number'])): ?><small><?= esc(app_translate('Related order:')) ?> <?= esc($ticket['order_number']) ?></small><?php endif; ?>
+                                        <small><?= esc(app_translate('Assigned:')) ?> <?= esc(app_translate($ticket['assigned_staff_name'] ?? 'Unassigned')) ?> · <?= esc(app_translate('First response:')) ?> <?= esc(app_translate(ucfirst(support_ticket_first_response_sla_state($ticket['first_response_due_at'] ?? null, $ticket['first_support_reply_at'] ?? null)))) ?></small>
                                     <?php elseif (!empty($ticket['order_number'])): ?>
-                                        <small>Related order: <?= esc($ticket['order_number']) ?></small>
+                                        <small><?= esc(app_translate('Related order:')) ?> <?= esc($ticket['order_number']) ?></small>
                                     <?php endif; ?>
                                 </div>
                             </article>
@@ -291,20 +291,20 @@ try {
             <?php if ($selectedTicket): ?>
                 <div class="panel-card">
                     <div class="panel-card-head"><div><h2><?= esc($selectedTicket['subject']) ?></h2><small><?= esc($selectedTicket['ticket_number']) ?> · <?= esc($supportCategories[$selectedTicket['category']] ?? 'Other') ?></small></div><span class="status <?= in_array($selectedTicket['status'], ['resolved', 'closed'], true) ? 'live' : 'pending' ?>"><?= esc($supportStatuses[$selectedTicket['status']] ?? 'Open') ?></span></div>
-                    <?php if ($supportStaff): ?><p>Requester: <?= esc($selectedTicket['requester_name']) ?> · <?= esc($selectedTicket['requester_email'] ?? '') ?></p>
-                        <p>Assigned to: <?= esc($selectedTicket['assigned_staff_name'] ?? 'Unassigned') ?><?= ($selectedTicket['assigned_staff_status'] ?? 'active') !== 'active' ? ' (inactive)' : '' ?> · First response SLA: <?= esc(ucfirst(support_ticket_first_response_sla_state($selectedTicket['first_response_due_at'] ?? null, $selectedTicket['first_support_reply_at'] ?? null))) ?><?= ($selectedTicket['first_response_due_at'] ?? '') !== '' ? ' · due ' . esc(date('d M Y H:i', strtotime((string)$selectedTicket['first_response_due_at']))) : '' ?></p>
+                    <?php if ($supportStaff): ?><p><?= esc(app_translate('Requester:')) ?> <?= esc($selectedTicket['requester_name']) ?> · <?= esc($selectedTicket['requester_email'] ?? '') ?></p>
+                        <p><?= esc(app_translate('Assigned to:')) ?> <?= esc(app_translate($selectedTicket['assigned_staff_name'] ?? 'Unassigned')) ?><?= ($selectedTicket['assigned_staff_status'] ?? 'active') !== 'active' ? ' ' . esc(app_translate('(inactive)')) : '' ?> · <?= esc(app_translate('First response SLA:')) ?> <?= esc(app_translate(ucfirst(support_ticket_first_response_sla_state($selectedTicket['first_response_due_at'] ?? null, $selectedTicket['first_support_reply_at'] ?? null)))) ?><?= ($selectedTicket['first_response_due_at'] ?? '') !== '' ? ' · ' . esc(app_translate('due')) . ' ' . esc(date('d M Y H:i', strtotime((string)$selectedTicket['first_response_due_at']))) : '' ?></p>
                         <form method="post" action="<?= esc(app_url('support', ['ticket_id' => $selectedTicketId, 'status' => $ticketFilter])) ?>" class="form-grid">
                             <?= csrf_field() ?><input type="hidden" name="action" value="update_support_ticket"><input type="hidden" name="ticket_id" value="<?= (int)$selectedTicketId ?>">
-                            <label><span>Ticket status</span><select name="status"><?php foreach ($supportStatuses as $value => $label): ?><option value="<?= esc($value) ?>" <?= $selectedTicket['status'] === $value ? 'selected' : '' ?>><?= esc($label) ?></option><?php endforeach; ?></select></label>
-                            <button type="submit">Update status</button>
+                            <label><span><?= esc(app_translate('Ticket status')) ?></span><select name="status"><?php foreach ($supportStatuses as $value => $label): ?><option value="<?= esc($value) ?>" <?= $selectedTicket['status'] === $value ? 'selected' : '' ?>><?= esc($label) ?></option><?php endforeach; ?></select></label>
+                            <button type="submit"><?= esc(app_translate('Update status')) ?></button>
                         </form>
                         <form method="post" action="<?= esc(app_url('support', ['ticket_id' => $selectedTicketId, 'status' => $ticketFilter])) ?>" class="form-grid">
                             <?= csrf_field() ?><input type="hidden" name="action" value="assign_support_ticket"><input type="hidden" name="ticket_id" value="<?= (int)$selectedTicketId ?>">
-                            <label><span>Assign to support staff</span><select name="assigned_staff_user_id"><option value="">Unassigned</option><?php if (!empty($selectedTicket['assigned_staff_user_id']) && ($selectedTicket['assigned_staff_status'] ?? 'active') !== 'active'): ?><option value="" selected disabled>Current assignee <?= esc($selectedTicket['assigned_staff_name'] ?? '') ?> is inactive</option><?php endif; ?><?php foreach ($supportStaffOptions as $staffOption): ?><option value="<?= (int)$staffOption['id'] ?>" <?= (int)($selectedTicket['assigned_staff_user_id'] ?? 0) === (int)$staffOption['id'] ? 'selected' : '' ?>><?= esc($staffOption['name']) ?> · <?= esc(ucfirst((string)$staffOption['role'])) ?></option><?php endforeach; ?></select></label>
-                            <button type="submit">Save assignment</button>
+                            <label><span><?= esc(app_translate('Assign to support staff')) ?></span><select name="assigned_staff_user_id"><option value=""><?= esc(app_translate('Unassigned')) ?></option><?php if (!empty($selectedTicket['assigned_staff_user_id']) && ($selectedTicket['assigned_staff_status'] ?? 'active') !== 'active'): ?><option value="" selected disabled><?= esc(app_translate('Current assignee')) ?> <?= esc($selectedTicket['assigned_staff_name'] ?? '') ?> <?= esc(app_translate('is inactive')) ?></option><?php endif; ?><?php foreach ($supportStaffOptions as $staffOption): ?><option value="<?= (int)$staffOption['id'] ?>" <?= (int)($selectedTicket['assigned_staff_user_id'] ?? 0) === (int)$staffOption['id'] ? 'selected' : '' ?>><?= esc($staffOption['name']) ?> · <?= esc(app_translate(ucfirst((string)$staffOption['role']))) ?></option><?php endforeach; ?></select></label>
+                            <button type="submit"><?= esc(app_translate('Save assignment')) ?></button>
                         </form>
                     <?php endif; ?>
-                    <?php if (!empty($selectedTicket['order_number'])): ?><p>Related order: <?= esc($selectedTicket['order_number']) ?></p><?php endif; ?>
+                    <?php if (!empty($selectedTicket['order_number'])): ?><p><?= esc(app_translate('Related order:')) ?> <?= esc($selectedTicket['order_number']) ?></p><?php endif; ?>
                     <div class="support-messages">
                         <?php foreach ($ticketMessages as $ticketMessage): ?>
                             <article class="support-message"><div><strong><?= esc($ticketMessage['author_name']) ?></strong><small><?= esc(date('d M Y H:i', strtotime((string)$ticketMessage['created_at']))) ?></small></div><p><?= nl2br(esc($ticketMessage['message'])) ?></p></article>
@@ -314,21 +314,21 @@ try {
                         <form method="post" action="<?= esc(app_url('support', ['ticket_id' => $selectedTicketId, 'status' => $ticketFilter])) ?>" class="form-grid">
                             <?= csrf_field() ?><input type="hidden" name="action" value="reply_support_ticket"><input type="hidden" name="ticket_id" value="<?= (int)$selectedTicketId ?>">
                             <?php if ($supportStaff): ?>
-                                <div class="support-canned-replies full" aria-label="Canned support replies">
-                                    <span>Quick replies · choose a draft to edit before sending</span>
+                                <div class="support-canned-replies full" aria-label="<?= esc(app_translate('Canned support replies')) ?>">
+                                    <span><?= esc(app_translate('Quick replies · choose a draft to edit before sending')) ?></span>
                                     <button type="button" data-canned-reply="Hello, we are reviewing your request and will update this ticket shortly. Please do not share passwords, OTPs, or full payment-card details.">English · reviewing</button>
                                     <button type="button" data-canned-reply="नमस्ते, आपकी शिकायत की समीक्षा की जा रही है। हम जल्द ही इस टिकट पर अपडेट देंगे। कृपया पासवर्ड, OTP या पूरा कार्ड विवरण साझा न करें।">हिंदी · समीक्षा जारी</button>
                                     <button type="button" data-canned-reply="Please share your order number and a short description of the issue here so we can investigate. Do not share passwords, OTPs, or full payment-card details.">English · need order details</button>
                                     <button type="button" data-canned-reply="कृपया अपना ऑर्डर नंबर और समस्या का संक्षिप्त विवरण यहाँ साझा करें, ताकि हम जाँच कर सकें। पासवर्ड, OTP या पूरा कार्ड विवरण साझा न करें।">हिंदी · ऑर्डर विवरण</button>
                                 </div>
                             <?php endif; ?>
-                            <label class="full"><span><?= $supportStaff ? 'Reply to customer' : 'Your reply' ?></span><textarea name="message" rows="4" maxlength="5000" required></textarea></label>
-                            <button class="button primary" type="submit">Send reply</button>
+                            <label class="full"><span><?= esc(app_translate($supportStaff ? 'Reply to customer' : 'Your reply')) ?></span><textarea name="message" rows="4" maxlength="5000" required></textarea></label>
+                            <button class="button primary" type="submit"><?= esc(app_translate('Send reply')) ?></button>
                         </form>
-                    <?php else: ?><p>This ticket is closed. Create a new request if you need more help.</p><?php endif; ?>
+                    <?php else: ?><p><?= esc(app_translate('This ticket is closed. Create a new request if you need more help.')) ?></p><?php endif; ?>
                 </div>
             <?php elseif ($selectedTicketId !== null): ?>
-                <p class="form-error" role="alert">This support ticket is unavailable.</p>
+                <p class="form-error" role="alert"><?= esc(app_translate('This support ticket is unavailable.')) ?></p>
             <?php endif; ?>
         </div>
     </div>

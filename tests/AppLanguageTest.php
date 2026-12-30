@@ -58,6 +58,8 @@ assertAppLanguageSame('Cashfree ऑर्डर मिलान', app_translate(
 assertAppLanguageSame('URL से उत्पाद आयात करें', app_translate('Import product by URL'), 'Admin master-catalog import should translate to Hindi.');
 assertAppLanguageSame('विक्रेताओं के लिए उपलब्ध करें', app_translate('Make available to sellers'), 'Admin master-catalog availability controls should translate to Hindi.');
 assertAppLanguageSame('वर्कबुक समीक्षा पूर्वावलोकन', app_translate('Workbook review preview'), 'Admin workbook preview should translate to Hindi.');
+assertAppLanguageSame('सहायता अनुरोध शुरू करें', app_translate('Start a support request'), 'Support request controls should translate to Hindi.');
+assertAppLanguageSame('आपका सहायता अनुरोध भेज दिया गया है।', app_translate('Your support request has been submitted.'), 'Support feedback should translate to Hindi.');
 assertAppLanguageSame('बहुत अधिक प्रयास हुए। 15 सेकंड बाद फिर प्रयास करें।', sprintf(app_translate('Too many attempts. Try again in %d seconds.'), 15), 'Security lockout feedback should include its duration in Hindi.');
 assertAppLanguageSame('Unknown label', app_translate('Unknown label'), 'Untranslated content should remain unchanged.');
 assertAppLanguageSame('hi', app_language('fr'), 'Unsupported languages must not replace the current locale.');
