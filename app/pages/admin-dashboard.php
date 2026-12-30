@@ -1000,8 +1000,8 @@ if ($activeAdminTab === 'database-migrations' && $isTopAdmin) {
 <?php elseif ($seller['status'] === 'suspended'): ?><form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="reactivate_vendor"><input type="hidden" name="id" value="<?= (int)$seller['id'] ?>"><button type="submit" data-confirm="<?= esc(app_translate('Reactivate this seller for review?')) ?>"><?= esc(app_translate('Reactivate')) ?></button></form><?php endif; ?></div>
 <?php endforeach; ?>
 <?php endif; ?></div><?php endif; ?>
-<?php if ($activeAdminTab === 'seller-bank-accounts' && $adminCan('view_bank_accounts')): ?><div class="panel-card" id="seller-bank-accounts"><div class="panel-card-head"><h2>Seller bank accounts</h2></div>
-<?php if (!$sellerBankAccounts): ?><p>No sellers have added bank details.</p><?php else: ?>
+<?php if ($activeAdminTab === 'seller-bank-accounts' && $adminCan('view_bank_accounts')): ?><div class="panel-card" id="seller-bank-accounts"><div class="panel-card-head"><h2><?= esc(app_translate('Seller bank accounts')) ?></h2></div>
+<?php if (!$sellerBankAccounts): ?><p><?= esc(app_translate('No sellers have added bank details.')) ?></p><?php else: ?>
 <?php foreach ($sellerBankAccounts as $bankAccount): ?>
 <?php
 $bankDetails = null;
@@ -1012,11 +1012,11 @@ try {
     error_log('Seller bank detail decryption failed for vendor id ' . (int)$bankAccount['vendor_id'] . ': ' . $e->getMessage());
 }
 ?>
-<div class="seller-row"><div class="seller-avatar"><?= esc(strtoupper(substr((string)$bankAccount['shop_name'], 0, 2))) ?></div><div><strong><?= esc($bankAccount['shop_name']) ?></strong><small><?= esc($bankAccount['seller_name']) ?> · Updated <?= esc(date('d M Y', strtotime((string)$bankAccount['updated_at']))) ?></small>
+<div class="seller-row"><div class="seller-avatar"><?= esc(strtoupper(substr((string)$bankAccount['shop_name'], 0, 2))) ?></div><div><strong><?= esc($bankAccount['shop_name']) ?></strong><small><?= esc($bankAccount['seller_name']) ?> · <?= esc(app_translate('Updated')) ?> <?= esc(date('d M Y', strtotime((string)$bankAccount['updated_at']))) ?></small>
 <?php if ($bankDetails): ?>
-<small>Account holder: <?= esc($bankDetails['account_holder_name'] ?? '') ?> · <?= esc($bankDetails['bank_name'] ?? '') ?> (<?= esc(ucfirst((string)($bankDetails['account_type'] ?? ''))) ?>)</small>
-<small>Account number: <?= esc($bankDetails['account_number'] ?? '') ?> · IFSC: <?= esc($bankDetails['ifsc_code'] ?? '') ?></small>
-<?php else: ?><span class="form-error">Bank details cannot be decrypted. Verify the configured encryption key.</span><?php endif; ?>
+<small><?= esc(app_translate('Account holder:')) ?> <?= esc($bankDetails['account_holder_name'] ?? '') ?> · <?= esc($bankDetails['bank_name'] ?? '') ?> (<?= esc(app_translate(ucfirst((string)($bankDetails['account_type'] ?? '')))) ?>)</small>
+<small><?= esc(app_translate('Account number:')) ?> <?= esc($bankDetails['account_number'] ?? '') ?> · <?= esc(app_translate('IFSC:')) ?> <?= esc($bankDetails['ifsc_code'] ?? '') ?></small>
+<?php else: ?><span class="form-error"><?= esc(app_translate('Bank details cannot be decrypted. Verify the configured encryption key.')) ?></span><?php endif; ?>
 </div></div>
 <?php endforeach; ?>
 <?php endif; ?></div><?php endif; ?>

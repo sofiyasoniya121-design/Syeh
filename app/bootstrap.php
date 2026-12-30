@@ -987,6 +987,12 @@ function app_translate(string $text): string {
         'Review description, image, and product details' => 'विवरण, तस्वीर और उत्पाद जानकारी की समीक्षा करें',
         'not set' => 'सेट नहीं है',
         'generic storefront fallback' => 'सामान्य दुकान की डिफ़ॉल्ट तस्वीर',
+        'Account holder:' => 'खाताधारक:',
+        'Account number:' => 'खाता नंबर:',
+        'Bank details cannot be decrypted. Verify the configured encryption key.' => 'बैंक विवरण डिक्रिप्ट नहीं हो सके। कॉन्फ़िगर की गई एन्क्रिप्शन कुंजी जाँचें।',
+        'IFSC:' => 'IFSC:',
+        'No sellers have added bank details.' => 'किसी विक्रेता ने बैंक विवरण नहीं जोड़े हैं।',
+        'Updated' => 'अपडेट किया गया',
     ];
 
     return $translations[$text] ?? $text;
