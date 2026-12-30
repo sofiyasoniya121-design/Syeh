@@ -363,6 +363,7 @@
 - ✅ [LIVE-CODE] Admin and seller dashboard responses now use `no-store, private`; service-worker static cache advanced to `v5` to prevent stale option panels.
 - ✅ [DONE] Admin nested menu sections now remain open by default so new Catalog, Seller, Orders, Marketing and Staff options are directly visible.
 - ✅ [DONE] Support inbox now uses a full-width inbox-only layout when no ticket is selected, and PHP/database sessions use Asia/Kolkata local time.
+- ✅ [LIVE-CODE] Support filter buttons now use text-width wrapping controls and the live inbox layout is full-width with no empty second grid column.
 
 ## Pending migrations
 
