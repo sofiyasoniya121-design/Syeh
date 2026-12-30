@@ -1082,6 +1082,13 @@ function app_translate(string $text): string {
         'applied' => 'लागू',
         'pending' => 'लंबित',
         'require review' => 'समीक्षा आवश्यक',
+        'Actions are retained in the database and application logs.' => 'कार्रवाइयाँ डेटाबेस और एप्लिकेशन लॉग में सुरक्षित रहती हैं।',
+        'Actor' => 'कर्ता',
+        'Context' => 'संदर्भ',
+        'Event' => 'घटना',
+        'No audit events recorded yet.' => 'अभी कोई ऑडिट घटना दर्ज नहीं हुई है।',
+        'Recent audit events' => 'हाल की ऑडिट घटनाएँ',
+        'Time' => 'समय',
     ];
 
     return $translations[$text] ?? $text;

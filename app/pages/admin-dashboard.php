@@ -1208,7 +1208,7 @@ try {
     <?php endif; ?>
 </div>
 <?php endif; ?>
-<?php if ($activeAdminTab === 'audit-logs' && $adminCan('view_audit')): ?><div class="panel-card" id="audit-log"><div class="panel-card-head"><h2>Recent audit events</h2><p>Actions are retained in the database and application logs.</p></div>
-<?php if (!$auditLogs): ?><p>No audit events recorded yet.</p><?php else: ?><div class="table-wrap"><table><thead><tr><th>Time</th><th>Actor</th><th>Event</th><th>Context</th></tr></thead><tbody><?php foreach ($auditLogs as $log): ?><tr><td><?= esc(date('d M Y H:i', strtotime((string)$log['created_at']))) ?></td><td><?= esc($log['actor_name'] ?? 'System') ?></td><td><?= esc($log['event']) ?></td><td><code><?= esc($log['context_json']) ?></code></td></tr><?php endforeach; ?></tbody></table></div><?php endif; ?></div>
+<?php if ($activeAdminTab === 'audit-logs' && $adminCan('view_audit')): ?><div class="panel-card" id="audit-log"><div class="panel-card-head"><h2><?= esc(app_translate('Recent audit events')) ?></h2><p><?= esc(app_translate('Actions are retained in the database and application logs.')) ?></p></div>
+<?php if (!$auditLogs): ?><p><?= esc(app_translate('No audit events recorded yet.')) ?></p><?php else: ?><div class="table-wrap"><table><thead><tr><th><?= esc(app_translate('Time')) ?></th><th><?= esc(app_translate('Actor')) ?></th><th><?= esc(app_translate('Event')) ?></th><th><?= esc(app_translate('Context')) ?></th></tr></thead><tbody><?php foreach ($auditLogs as $log): ?><tr><td><?= esc(date('d M Y H:i', strtotime((string)$log['created_at']))) ?></td><td><?= esc(app_translate($log['actor_name'] ?? 'System')) ?></td><td><?= esc(app_translate($log['event'])) ?></td><td><code><?= esc($log['context_json']) ?></code></td></tr><?php endforeach; ?></tbody></table></div><?php endif; ?></div>
 <?php endif; ?>
 </main></div></section>
