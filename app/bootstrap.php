@@ -966,6 +966,16 @@ function app_translate(string $text): string {
         'Product pages' => 'उत्पाद पेज',
         'Page %d of %d' => 'पेज %d / %d',
         'Additional image URLs (one per line, max 8)' => 'अतिरिक्त तस्वीरों के URL (हर पंक्ति में एक, अधिकतम 8)',
+        'Open seller application form' => 'विक्रेता आवेदन फ़ॉर्म खोलें',
+        'No seller applications.' => 'कोई विक्रेता आवेदन नहीं है।',
+        'Reject this seller application?' => 'क्या यह विक्रेता आवेदन अस्वीकार करें?',
+        'Reopen review' => 'समीक्षा फिर खोलें',
+        'Suspend this seller and hide their products?' => 'क्या इस विक्रेता को निलंबित करके उनके उत्पाद छिपाएँ?',
+        'Suspend' => 'निलंबित करें',
+        "Block this seller's account?" => 'क्या इस विक्रेता का खाता ब्लॉक करें?',
+        'Block' => 'ब्लॉक करें',
+        'Reactivate this seller for review?' => 'क्या समीक्षा के लिए इस विक्रेता को फिर सक्रिय करें?',
+        'Reactivate' => 'फिर सक्रिय करें',
     ];
 
     return $translations[$text] ?? $text;
