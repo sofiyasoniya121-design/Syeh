@@ -307,6 +307,8 @@ if (($_POST['place_order'] ?? '') === '1') {
         $orderError = $buyerGstError;
     } elseif ($name === '' || strlen($name) > 120 || strlen($mobile) !== 10 || $address === '' || strlen($address) > 10000 || $city === '' || strlen($city) > 100 || $state === '' || strlen($state) > 100 || !preg_match('/^\d{6}$/', $pincode)) {
         $orderError = 'Please provide a name, valid 10-digit mobile number, address, city, state, and 6-digit PIN code.';
+    } elseif (!delivery_pincode_is_serviceable($pincode)) {
+        $orderError = 'Delivery is not currently available for this PIN code.';
     } elseif (!array_key_exists($deliverySlot, $deliverySlots)) {
         $orderError = 'Choose a valid preferred delivery time slot.';
     } elseif ($email !== '' && (strlen($email) > 190 || !filter_var($email, FILTER_VALIDATE_EMAIL))) {
@@ -598,7 +600,7 @@ if (($_POST['place_order'] ?? '') === '1') {
                         <label><span><?= esc(app_translate('Mobile number')) ?></span><input name="mobile" type="tel" pattern="[0-9]{10}" value="<?= esc($_POST['mobile'] ?? $defaultAddress['mobile'] ?? $user['mobile'] ?? '') ?>" required></label>
                         <label><span><?= esc(app_translate('Email')) ?></span><input name="email" type="email" value="<?= esc($_POST['email'] ?? $user['email'] ?? '') ?>"></label>
                         <label><span><?= esc(app_translate('PIN code')) ?></span><input name="pincode" pattern="[0-9]{6}" value="<?= esc($_POST['pincode'] ?? $defaultAddress['pincode'] ?? '') ?>" required></label>
-                        <p class="form-hint full"><?= esc(app_translate('Valid six-digit PIN codes are accepted across India. The selected delivery time is a preference, not a carrier-confirmed appointment.')) ?></p>
+                        <p class="form-hint full"><?= esc(app_translate('Valid six-digit PIN codes are checked for delivery coverage. The selected delivery time is a preference, not a carrier-confirmed appointment.')) ?></p>
                         <label><span><?= esc(app_translate('City')) ?></span><input name="city" maxlength="100" value="<?= esc($_POST['city'] ?? $defaultAddress['city'] ?? '') ?>" required></label>
                         <label><span><?= esc(app_translate('State')) ?></span><input name="state" maxlength="100" value="<?= esc($_POST['state'] ?? $defaultAddress['state'] ?? '') ?>" required></label>
                         <label><span><?= esc(app_translate('Preferred delivery time slot')) ?></span><select name="delivery_slot" required><option value=""><?= esc(app_translate('Select a time slot')) ?></option><?php foreach ($deliverySlots as $slotCode => $slotLabel): ?><option value="<?= esc($slotCode) ?>" <?= ($_POST['delivery_slot'] ?? '') === $slotCode ? 'selected' : '' ?>><?= esc(app_translate($slotLabel)) ?></option><?php endforeach; ?></select></label>

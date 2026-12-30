@@ -186,7 +186,7 @@
 - [PLANNED] GST e-invoice/e-way bill integration where required.
 - ✅ [PUSHED] Optional buyer GSTIN, business name and registered address are snapshotted into orders and shown on invoices; format only is checked, not government-verified. Migration `035` is pending.
 - [PLANNED] Seller-wise invoice aggregation for split sellers.
-- [PLANNED] PIN-code serviceability.
+- ✅ [DONE] Configurable PIN-code serviceability checks support exact allowlists and PIN-prefix allowlists; provider-verified live coverage remains blocked by courier credentials.
 - [PLANNED] Shipping fee by zone/distance.
 - ✅ [PUSHED] Printable seller-scoped packing slips include only that store's order items and delivery details; they are not carrier-issued labels.
 - [PLANNED] Carrier-issued dispatch label integration.

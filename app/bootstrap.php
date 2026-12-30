@@ -167,6 +167,7 @@ function app_translate(string $text): string {
         'Email' => 'ईमेल',
         'PIN code' => 'पिन कोड',
         'Valid six-digit PIN codes are accepted across India. The selected delivery time is a preference, not a carrier-confirmed appointment.' => 'भारत में छह अंकों के मान्य पिन कोड स्वीकार किए जाते हैं। चुना गया डिलीवरी समय आपकी पसंद है, कूरियर द्वारा पुष्ट समय नहीं।',
+        'Valid six-digit PIN codes are checked for delivery coverage. The selected delivery time is a preference, not a carrier-confirmed appointment.' => 'छह अंकों के मान्य पिन कोड डिलीवरी कवरेज के लिए जाँचें जाते हैं। चुना गया डिलीवरी समय आपकी पसंद है, कूरियर द्वारा पुष्ट समय नहीं।',
         'City' => 'शहर',
         'State' => 'राज्य',
         'Preferred delivery time slot' => 'पसंदीदा डिलीवरी समय',
@@ -1207,6 +1208,7 @@ function app_translate(string $text): string {
         'Ticket status updated.' => 'टिकट की स्थिति अपडेट हुई।',
         'Ticket unassigned.' => 'टिकट से सौंपा हटाया गया।',
         'Ticket assigned.' => 'टिकट सौंप दिया गया।',
+        'Delivery is not currently available for this PIN code.' => 'इस पिन कोड के लिए अभी डिलीवरी उपलब्ध नहीं है।',
         'Add a block' => 'ब्लॉक जोड़ें',
         'Add block' => 'ब्लॉक जोड़ें',
         'Admin tools' => 'एडमिन टूल',
@@ -1275,6 +1277,31 @@ function env_value(string $key, string $default = ''): string {
         return $processValue;
     }
     return $env[$key] ?? $default;
+}
+
+function delivery_pincode_is_serviceable(string $pincode): bool {
+    $pincode = trim($pincode);
+    if (!preg_match('/^\d{6}$/', $pincode)) {
+        return false;
+    }
+
+    $exactPincodes = env_value('DELIVERY_SERVICE_PINCODES');
+    $prefixes = env_value('DELIVERY_SERVICE_PIN_PREFIXES');
+    if ($exactPincodes === '' && $prefixes === '') {
+        return true;
+    }
+
+    foreach (preg_split('/[\s,]+/', $exactPincodes, -1, PREG_SPLIT_NO_EMPTY) ?: [] as $exactPincode) {
+        if ($exactPincode === $pincode) {
+            return true;
+        }
+    }
+    foreach (preg_split('/[\s,]+/', $prefixes, -1, PREG_SPLIT_NO_EMPTY) ?: [] as $prefix) {
+        if (preg_match('/^\d{1,5}$/', $prefix) && str_starts_with($pincode, $prefix)) {
+            return true;
+        }
+    }
+    return false;
 }
 
 function default_otp_provider_settings(): array {
