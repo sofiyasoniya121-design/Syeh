@@ -2,7 +2,7 @@
 
 ## Session Control
 
-**Last reorganized:** 2026-12-30 11:26 +05:30
+**Last reorganized:** 2026-12-30 11:38 +05:30
 **Repository:** `sofiyasoniya121-design/syeh`
 **GitHub account:** `sofiyasoniya121-design`
 **Git branch:** `main`
@@ -146,10 +146,11 @@
 
 - [MIGRATION-PENDING] Persistent cart migration `015-customer-cart-persistence.sql`.
 - [MIGRATION-PENDING] Gift/delivery-date migration `021-order-delivery-preferences.sql`.
-- ✅ [DONE] Added optional Hindi/English session-persisted language selection and translated shared navigation, homepage, shop/search, product details, cart, checkout, account settings, wishlist, order history, login, registration and OTP screens. Seller, admin and policy content remains planned.
+- ✅ [PUSHED] Added optional Hindi/English session-persisted language selection and translated shared navigation, homepage, shop/search, product details, cart, checkout, account settings, wishlist, order history, login, registration and OTP screens.
+- ✅ [DONE] Extended Hindi/English localization to seller registration and dashboard, including products and nutrition/ingredient fields, coupons, inventory suggestions, analytics, store/bank profiles, orders, returns, payouts and action feedback. Admin and policy content remains planned.
 - ✅ [PUSHED] Browser speech-to-text search in English or Hindi; requires a supported browser and explicit microphone permission.
 - [PLANNED] Image/barcode search.
-- [PLANNED] Trending and personalised product feed.
+- ✅ [PUSHED] Homepage popular products use view counts; signed-in customer recommendations use paid-order and wishlist category signals while excluding the popular products already shown.
 - ✅ [PUSHED] Accessible, dismissible toasts for success feedback.
 - ✅ [PUSHED] Shop filter, clear-filter and pagination navigation show accessible skeleton placeholders, respecting reduced-motion settings.
 - ✅ [PUSHED] Generic offline navigation shell; private and account pages are never cached.

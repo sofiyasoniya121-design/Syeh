@@ -30,6 +30,15 @@ assertAppLanguageSame('मेरे ऑर्डर', app_translate('My orders')
 assertAppLanguageSame('ऑर्डर दिया गया', app_translate('Order Placed'), 'Order status labels should translate to Hindi.');
 assertAppLanguageSame('ग्राहक लॉगिन', app_translate('Customer Login'), 'Customer sign-in should translate to Hindi.');
 assertAppLanguageSame('OTP से लॉगिन', app_translate('Login with OTP'), 'One-time-code sign-in should translate to Hindi.');
+assertAppLanguageSame('विक्रेता पंजीकरण', app_translate('Seller registration'), 'Seller onboarding should translate to Hindi.');
+assertAppLanguageSame('पूरे भारत में बेचें', app_translate('Sell across India'), 'Seller onboarding benefits should translate to Hindi.');
+assertAppLanguageSame('बेचने के लिए आवेदन करें', app_translate('Apply to sell'), 'Seller navigation should translate to Hindi.');
+assertAppLanguageSame('शिपमेंट ट्रैकिंग अपडेट हुई।', app_translate('Shipment tracking updated.'), 'Seller shipment feedback should translate to Hindi.');
+assertAppLanguageSame('%s की भौतिक गिनती सेव हुई: %d → %d।', app_translate('Physical count saved for %s: %d → %d.'), 'Parameterized seller inventory feedback should preserve its placeholders.');
+assertAppLanguageSame('कूपन सक्रिय हुआ।', app_translate('Coupon activated.'), 'Seller coupon feedback should translate to Hindi.');
+assertAppLanguageSame('छूट का प्रकार', app_translate('Discount type'), 'Seller coupon controls should translate to Hindi.');
+assertAppLanguageSame('पोषण जानकारी (वैकल्पिक)', app_translate('Nutrition facts (optional)'), 'Seller product nutrition controls should translate to Hindi.');
+assertAppLanguageSame('विक्रेता आवेदन की समीक्षा हो रही है', app_translate('Seller application under review'), 'Seller application status should translate to Hindi.');
 assertAppLanguageSame('बहुत अधिक प्रयास हुए। 15 सेकंड बाद फिर प्रयास करें।', sprintf(app_translate('Too many attempts. Try again in %d seconds.'), 15), 'Security lockout feedback should include its duration in Hindi.');
 assertAppLanguageSame('Unknown label', app_translate('Unknown label'), 'Untranslated content should remain unchanged.');
 assertAppLanguageSame('hi', app_language('fr'), 'Unsupported languages must not replace the current locale.');
