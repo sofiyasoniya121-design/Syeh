@@ -1069,6 +1069,19 @@ function app_translate(string $text): string {
         'SMTP sender email' => 'SMTP प्रेषक ईमेल',
         'Save OTP settings' => 'OTP सेटिंग सेव करें',
         'Saved passwords and API keys are encrypted at rest and never shown again. Leave secret fields blank to keep existing values. IMAP settings are optional and are not used to send OTP.' => 'सेव किए गए पासवर्ड और API कुंजियाँ एन्क्रिप्ट होकर रहती हैं और दोबारा नहीं दिखाई जातीं। मौजूदा मान बनाए रखने के लिए सीक्रेट फ़ील्ड खाली छोड़ें। IMAP सेटिंग वैकल्पिक हैं और OTP भेजने में उपयोग नहीं होतीं।',
+        'All recognized migrations are applied.' => 'सभी पहचान वाली माइग्रेशन लागू हो चुकी हैं।',
+        'Applied' => 'लागू',
+        'Applied at' => 'लागू करने का समय',
+        'Apply every pending database migration now?' => 'क्या सभी लंबित डेटाबेस माइग्रेशन अभी लागू करें?',
+        'Apply pending migrations' => 'लंबित माइग्रेशन लागू करें',
+        'Apply pending schema changes only after a verified restorable database backup. A failure or incomplete schema stops the batch; repair incomplete schemas manually before applying pending migrations.' => 'सत्यापित और बहाली योग्य डेटाबेस बैकअप के बाद ही लंबित स्कीमा बदलाव लागू करें। विफलता या अधूरी स्कीमा से पूरा बैच रुक जाएगा; माइग्रेशन लागू करने से पहले अधूरी स्कीमा हाथ से सुधारें।',
+        'Incomplete — manual review required' => 'अधूरा — मैन्युअल समीक्षा आवश्यक',
+        'Migration' => 'माइग्रेशन',
+        'One or more migrations have a partial schema. The batch is disabled to avoid treating an incomplete change as successful.' => 'एक या अधिक माइग्रेशन की स्कीमा अधूरी है। अधूरा बदलाव सफल मानने से बचने के लिए बैच बंद है।',
+        'Type APPLY to confirm' => 'पुष्टि के लिए APPLY लिखें',
+        'applied' => 'लागू',
+        'pending' => 'लंबित',
+        'require review' => 'समीक्षा आवश्यक',
     ];
 
     return $translations[$text] ?? $text;

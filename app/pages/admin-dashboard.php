@@ -1170,7 +1170,7 @@ try {
 <?php if ($activeAdminTab === 'database-migrations' && $isTopAdmin): ?>
 <div class="panel-card" id="database-migrations">
     <div class="panel-card-head">
-        <h2>Database migrations</h2>
+        <h2><?= esc(app_translate('Database migrations')) ?></h2>
         <?php
         $pendingMigrationCount = count(array_filter(
             $migrationStatuses,
@@ -1182,29 +1182,29 @@ try {
         ));
         $appliedMigrationCount = count($migrationStatuses) - $pendingMigrationCount - $incompleteMigrationCount;
         ?>
-        <p><?= (int)$pendingMigrationCount ?> pending · <?= (int)$appliedMigrationCount ?> applied · <?= (int)$incompleteMigrationCount ?> require review</p>
+        <p><?= (int)$pendingMigrationCount ?> <?= esc(app_translate('pending')) ?> · <?= (int)$appliedMigrationCount ?> <?= esc(app_translate('applied')) ?> · <?= (int)$incompleteMigrationCount ?> <?= esc(app_translate('require review')) ?></p>
     </div>
     <?php if ($migrationStatusError !== ''): ?><p class="form-error" role="alert"><?= esc($migrationStatusError) ?></p><?php endif; ?>
-    <p>Apply pending schema changes only after a verified restorable database backup. A failure or incomplete schema stops the batch; repair incomplete schemas manually before applying pending migrations.</p>
+    <p><?= esc(app_translate('Apply pending schema changes only after a verified restorable database backup. A failure or incomplete schema stops the batch; repair incomplete schemas manually before applying pending migrations.')) ?></p>
     <?php if ($migrationStatuses): ?>
-    <div class="table-wrap"><table><thead><tr><th>Migration</th><th>Status</th><th>Applied at</th></tr></thead><tbody>
+    <div class="table-wrap"><table><thead><tr><th><?= esc(app_translate('Migration')) ?></th><th><?= esc(app_translate('Status')) ?></th><th><?= esc(app_translate('Applied at')) ?></th></tr></thead><tbody>
     <?php foreach ($migrationStatuses as $migration): ?>
-    <?php $migrationStatusLabel = !empty($migration['applied']) ? 'Applied' : (!empty($migration['incomplete']) ? 'Incomplete — manual review required' : 'Pending'); ?>
+    <?php $migrationStatusLabel = !empty($migration['applied']) ? app_translate('Applied') : (!empty($migration['incomplete']) ? app_translate('Incomplete — manual review required') : app_translate('Pending')); ?>
     <tr><td><code><?= esc($migration['name']) ?></code></td><td><?= esc($migrationStatusLabel) ?></td><td><?= !empty($migration['applied_at']) ? esc(date('d M Y H:i', strtotime((string)$migration['applied_at']))) : '—' ?></td></tr>
     <?php endforeach; ?>
     </tbody></table></div>
     <?php endif; ?>
     <?php if ($incompleteMigrationCount > 0): ?>
-    <p class="form-error" role="alert">One or more migrations have a partial schema. The batch is disabled to avoid treating an incomplete change as successful.</p>
+    <p class="form-error" role="alert"><?= esc(app_translate('One or more migrations have a partial schema. The batch is disabled to avoid treating an incomplete change as successful.')) ?></p>
     <?php elseif ($pendingMigrationCount > 0): ?>
     <form method="post" class="form-grid">
         <?= csrf_field() ?>
         <input type="hidden" name="action" value="apply_pending_migrations">
-        <label class="full"><span>Type APPLY to confirm</span><input name="migration_confirmation" maxlength="5" pattern="APPLY" required></label>
-        <button class="button primary" type="submit" data-confirm="Apply every pending database migration now?">Apply pending migrations</button>
+        <label class="full"><span><?= esc(app_translate('Type APPLY to confirm')) ?></span><input name="migration_confirmation" maxlength="5" pattern="APPLY" required></label>
+        <button class="button primary" type="submit" data-confirm="<?= esc(app_translate('Apply every pending database migration now?')) ?>"><?= esc(app_translate('Apply pending migrations')) ?></button>
     </form>
     <?php else: ?>
-    <p class="form-success" role="status">All recognized migrations are applied.</p>
+    <p class="form-success" role="status"><?= esc(app_translate('All recognized migrations are applied.')) ?></p>
     <?php endif; ?>
 </div>
 <?php endif; ?>
