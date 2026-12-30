@@ -1,8 +1,9 @@
-const CACHE_NAME = 'alien-enterprise-static-v6';
+const CACHE_NAME = 'alien-enterprise-static-v7';
 const STATIC_ASSETS = [
   '/offline.html',
   '/assets/css/style.css',
   '/assets/css/form-feedback.css',
+  '/assets/css/support.css',
   '/assets/js/app.js',
   '/assets/js/qrcode-generator.js',
   '/assets/images/product-fallback.svg',

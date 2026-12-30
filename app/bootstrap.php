@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 
+date_default_timezone_set('Asia/Kolkata');
 require_once __DIR__ . '/portal-context.php';
 
 function app_language(?string $requestedLanguage = null): string {
@@ -1805,6 +1806,7 @@ function db(): PDO {
         PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
         PDO::ATTR_EMULATE_PREPARES => false,
         PDO::ATTR_TIMEOUT => 5,
+        PDO::MYSQL_ATTR_INIT_COMMAND => "SET time_zone='+05:30'",
     ]);
     return $pdo;
 }

@@ -23,11 +23,12 @@ if (!is_string($appJs) || !str_contains($appJs, "navigator.serviceWorker.registe
 if (!is_string($sw)
     || !str_contains($sw, 'CACHE_NAME')
     || !str_contains($sw, 'STATIC_ASSETS')
-    || !str_contains($sw, "'/assets/js/qrcode-generator.js'")) {
+    || !str_contains($sw, "'/assets/js/qrcode-generator.js'")
+    || !str_contains($sw, "'/assets/css/support.css'")) {
     throw new RuntimeException('The service worker must define static caching.');
 }
 if (!str_contains($index, 'style.css?v=20261230-1')
-    || !str_contains($sw, "CACHE_NAME = 'alien-enterprise-static-v6'")) {
+    || !str_contains($sw, "CACHE_NAME = 'alien-enterprise-static-v7'")) {
     throw new RuntimeException('Stylesheet changes must invalidate browser and service-worker caches.');
 }
 if (!str_contains($index, 'qrcode-generator.js?v=20261229-1')

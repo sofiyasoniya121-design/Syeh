@@ -3,6 +3,8 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../app/bootstrap.php';
 
+assertAppLanguageSame('Asia/Kolkata', date_default_timezone_get(), 'Website display time should use the local India timezone.');
+
 function assertAppLanguageSame($expected, $actual, string $message): void
 {
     if ($expected !== $actual) {

@@ -243,7 +243,7 @@ try {
         <?php if ($supportError !== ''): ?><p class="form-error" role="alert"><?= esc(app_translate($supportError)) ?></p><?php endif; ?>
         <?php if ($supportSuccess !== ''): ?><p class="form-success" role="status"><?= esc(app_translate($supportSuccess)) ?></p><?php endif; ?>
         <?php if ($supportLoadError !== ''): ?><p class="form-error" role="alert"><?= esc(app_translate($supportLoadError)) ?></p><?php endif; ?>
-        <div class="support-layout">
+        <div class="support-layout<?= $selectedTicket ? '' : ' support-layout-inbox-only' ?>">
             <div class="panel-card">
                 <?php if ($supportStaff): ?>
                     <div class="panel-card-head"><h2><?= esc(app_translate('Inbox')) ?></h2><span><?= esc(app_translate('Latest 100 tickets')) ?></span></div>
