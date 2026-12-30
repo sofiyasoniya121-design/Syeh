@@ -1067,11 +1067,11 @@ try {
 </details>
 </details><?php endif; ?>
 <?php $catalogItem = null; $catalogFormAction = 'create_master_catalog_item'; require __DIR__ . '/../parts/master-catalog-form.php'; ?>
-<?php if (!$masterCatalogItems): ?><p>No master catalog entries yet.</p><?php else: ?>
+<?php if (!$masterCatalogItems): ?><p><?= esc(app_translate('No master catalog entries yet.')) ?></p><?php else: ?>
 <?php foreach ($masterCatalogItems as $catalogItem): ?>
-<details class="catalog-row"><summary><?= esc(($catalogItem['brand'] ? $catalogItem['brand'] . ' · ' : '') . $catalogItem['name']) ?> · <?= esc($catalogItem['category']) ?> · <?= esc($catalogItem['unit']) ?> · <?= (int)$catalogItem['is_active'] === 1 ? 'Active' : 'Draft' ?></summary>
+<details class="catalog-row"><summary><?= esc(($catalogItem['brand'] ? $catalogItem['brand'] . ' · ' : '') . $catalogItem['name']) ?> · <?= esc(app_translate($catalogItem['category'])) ?> · <?= esc($catalogItem['unit']) ?> · <?= esc(app_translate((int)$catalogItem['is_active'] === 1 ? 'Active' : 'Draft')) ?></summary>
 <?php $catalogFormAction = 'update_master_catalog_item'; require __DIR__ . '/../parts/master-catalog-form.php'; ?>
-<form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="toggle_master_catalog_item"><input type="hidden" name="catalog_id" value="<?= (int)$catalogItem['id'] ?>"><button type="submit" data-confirm="<?= (int)$catalogItem['is_active'] === 1 ? 'Deactivate' : 'Activate' ?> this master catalog item?"><?= (int)$catalogItem['is_active'] === 1 ? 'Deactivate' : 'Activate' ?></button></form>
+<form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="toggle_master_catalog_item"><input type="hidden" name="catalog_id" value="<?= (int)$catalogItem['id'] ?>"><button type="submit" data-confirm="<?= esc(app_translate((int)$catalogItem['is_active'] === 1 ? 'Deactivate this master catalog item?' : 'Activate this master catalog item?')) ?>"><?= esc(app_translate((int)$catalogItem['is_active'] === 1 ? 'Deactivate' : 'Activate')) ?></button></form>
 </details>
 <?php endforeach; ?>
 <?php endif; ?>
