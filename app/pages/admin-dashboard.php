@@ -903,7 +903,7 @@ if ($activeAdminTab === 'database-migrations' && $isTopAdmin) {
 <?php foreach ($adminMenuSections as $sectionLabel => $sectionTabs): ?>
 <?php $visibleSectionTabs = array_values(array_filter($sectionTabs, $adminTabAllowed)); ?>
 <?php if ($visibleSectionTabs): ?>
-<details class="admin-menu-section" <?= in_array($activeAdminTab, $visibleSectionTabs, true) ? 'open' : '' ?>>
+<details class="admin-menu-section" open>
 <summary><?= esc(app_translate($sectionLabel)) ?></summary>
 <?php foreach ($visibleSectionTabs as $tab): ?>
 <?php [$label, $capability] = $adminTabs[$tab]; ?>

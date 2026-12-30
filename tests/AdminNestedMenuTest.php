@@ -7,6 +7,10 @@ $source = file_get_contents(__DIR__ . '/../app/pages/admin-dashboard.php');
 if ($source === false) {
     throw new RuntimeException('Admin dashboard source could not be read.');
 }
+
+if (!str_contains($source, '<details class="admin-menu-section" open>')) {
+    throw new RuntimeException('All Admin menu sections must be visible by default.');
+}
 foreach ([
     '$adminMenuSections',
     'Dashboard',
