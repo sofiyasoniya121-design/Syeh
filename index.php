@@ -32,6 +32,7 @@ require_once __DIR__ . '/app/admin-two-factor.php';
 require_once __DIR__ . '/app/registration-captcha.php';
 require_once __DIR__ . '/app/site-content.php';
 require_once __DIR__ . '/app/product-seo.php';
+$appLanguage = app_language(is_string($_GET['lang'] ?? null) ? $_GET['lang'] : null);
 $business = business_profile();
 
 $page = basename((string)($_GET['page'] ?? 'home'));
@@ -145,7 +146,7 @@ if (in_array($page, ['reset-password', 'admin-two-factor', 'content-manager'], t
 }
 ?>
 <!doctype html>
-<html lang="en">
+<html lang="<?= esc($appLanguage) ?>">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -170,7 +171,7 @@ if (in_array($page, ['reset-password', 'admin-two-factor', 'content-manager'], t
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="<?= esc($siteUrl) ?>assets/css/style.css?v=20261229-9">
+    <link rel="stylesheet" href="<?= esc($siteUrl) ?>assets/css/style.css?v=20261230-1">
     <link rel="stylesheet" href="<?= esc($siteUrl) ?>assets/css/form-feedback.css?v=20261229-1">
     <?php if ($page === 'support'): ?><link rel="stylesheet" href="<?= esc($siteUrl) ?>assets/css/support.css?v=20261229-1"><?php endif; ?>
     <script type="application/ld+json">
@@ -213,25 +214,30 @@ if (in_array($page, ['reset-password', 'admin-two-factor', 'content-manager'], t
         </a>
         <form class="search" action="<?= esc($siteUrl) ?>" method="get">
             <input type="hidden" name="page" value="shop">
-            <input name="q" value="<?= esc($_GET['q'] ?? '') ?>" placeholder="Search atta, rice, dal, snacks...">
-            <button type="submit" aria-label="Search">Search</button>
+            <input name="q" value="<?= esc($_GET['q'] ?? '') ?>" placeholder="<?= esc(app_translate('Search atta, rice, dal, snacks...')) ?>">
+            <button type="submit" aria-label="<?= esc(app_translate('Search')) ?>"><?= esc(app_translate('Search')) ?></button>
         </form>
         <nav class="nav-actions">
-            <a href="<?= esc(app_url('shop')) ?>">Shop</a>
-            <a href="<?= esc(app_url('about')) ?>">About Us</a>
-            <a href="<?= esc(app_url('contact')) ?>">Contact Us</a>
-            <a href="<?= esc($siteUrl) ?>?page=vendor-register">Sell</a>
+            <a href="<?= esc(app_url('shop')) ?>"><?= esc(app_translate('Shop')) ?></a>
+            <a href="<?= esc(app_url('about')) ?>"><?= esc(app_translate('About Us')) ?></a>
+            <a href="<?= esc(app_url('contact')) ?>"><?= esc(app_translate('Contact Us')) ?></a>
+            <a href="<?= esc(app_url('vendor-register')) ?>"><?= esc(app_translate('Sell')) ?></a>
             <?php if ($user && ($user['role'] ?? '') === 'seller'): ?>
-                <a href="<?= esc(app_url('seller-dashboard')) ?>">Seller dashboard</a>
+                <a href="<?= esc(app_url('seller-dashboard')) ?>"><?= esc(app_translate('Seller dashboard')) ?></a>
             <?php elseif ($user && in_array(($user['role'] ?? ''), admin_panel_roles(), true)): ?>
-                <a href="<?= esc(app_url('admin-dashboard')) ?>">Admin panel</a>
+                <a href="<?= esc(app_url('admin-dashboard')) ?>"><?= esc(app_translate('Admin panel')) ?></a>
             <?php endif; ?>
             <?php if ($user): ?>
-                <a href="<?= esc($siteUrl) ?>?page=account">Hi, <?= esc($user['name']) ?></a>
+                <a href="<?= esc(app_url('account')) ?>"><?= esc(app_translate('Hi,')) ?> <?= esc($user['name']) ?></a>
             <?php else: ?>
-                <a href="<?= esc($siteUrl) ?>?page=login">Login</a>
+                <a href="<?= esc(app_url('login')) ?>"><?= esc(app_translate('Login')) ?></a>
             <?php endif; ?>
-            <a class="cart-link" href="<?= esc($siteUrl) ?>?page=cart">Cart <span><?= cart_count() ?></span></a>
+            <a class="cart-link" href="<?= esc(app_url('cart')) ?>"><?= esc(app_translate('Cart')) ?> <span><?= cart_count() ?></span></a>
+            <?php $languageQuery = $_GET; unset($languageQuery['lang']); ?>
+            <div class="language-switch" role="group" aria-label="<?= esc(app_translate('Language')) ?>">
+                <a href="<?= esc(app_url($page, array_merge($languageQuery, ['lang' => 'en']))) ?>" lang="en" <?= $appLanguage === 'en' ? 'aria-current="true"' : '' ?>>EN</a>
+                <a href="<?= esc(app_url($page, array_merge($languageQuery, ['lang' => 'hi']))) ?>" lang="hi" <?= $appLanguage === 'hi' ? 'aria-current="true"' : '' ?>>हिन्दी</a>
+            </div>
         </nav>
     </div>
 </header>
@@ -249,16 +255,16 @@ require __DIR__ . '/app/pages/' . $page . '.php';
                 <span class="brand-mark">A</span>
                 <span><strong>ALIEN</strong><small>ENTERPRISE</small></span>
             </a>
-            <p>India's growing grocery marketplace.</p>
+            <p><?= esc(app_translate("India's growing grocery marketplace.")) ?></p>
         </div>
         <div>
-            <h3>Contact</h3>
+            <h3><?= esc(app_translate('Contact')) ?></h3>
             <p><strong><?= esc($business['name']) ?></strong></p>
             <a href="tel:<?= esc($business['phone']) ?>"><?= esc($business['phone']) ?></a>
             <a href="mailto:<?= esc($business['email']) ?>"><?= esc($business['email']) ?></a>
         </div>
         <div>
-            <h3>Address</h3>
+            <h3><?= esc(app_translate('Address')) ?></h3>
             <p><?= esc($business['address']) ?></p>
         </div>
         <div>
@@ -266,7 +272,7 @@ require __DIR__ . '/app/pages/' . $page . '.php';
             <p><?= esc($business['gstin']) ?></p>
         </div>
         <div class="footer-pages">
-            <h3>Information</h3>
+            <h3><?= esc(app_translate('Information')) ?></h3>
             <a href="<?= esc(app_url('about')) ?>">About Us</a>
             <a href="<?= esc(app_url('contact')) ?>">Contact Us</a>
             <a href="<?= esc(app_url('privacy-policy')) ?>">Privacy Policy</a>
@@ -281,14 +287,14 @@ require __DIR__ . '/app/pages/' . $page . '.php';
     </div>
     <div class="container footer-bottom">
         <p>© <?= date('Y') ?> Alien Enterprise</p>
-        <p>Secure payments · COD · Seller support</p>
+        <p><?= esc(app_translate('Secure payments · COD · Seller support')) ?></p>
     </div>
 </footer>
 <nav class="mobile-nav" aria-label="Mobile navigation">
-    <a href="<?= esc($siteUrl) ?>?page=home"><span>⌂</span><small>Home</small></a>
-    <a href="<?= esc($siteUrl) ?>?page=shop"><span>⌕</span><small>Shop</small></a>
-    <a href="<?= esc($siteUrl) ?>?page=cart"><span>▢</span><small>Cart</small></a>
-    <a href="<?= esc($siteUrl) ?>?<?= $user ? 'page=account' : 'page=login' ?>"><span>◎</span><small><?= $user ? 'Account' : 'Login' ?></small></a>
+    <a href="<?= esc(app_url('home')) ?>"><span>⌂</span><small><?= esc(app_translate('Home')) ?></small></a>
+    <a href="<?= esc(app_url('shop')) ?>"><span>⌕</span><small><?= esc(app_translate('Shop')) ?></small></a>
+    <a href="<?= esc(app_url('cart')) ?>"><span>▢</span><small><?= esc(app_translate('Cart')) ?></small></a>
+    <a href="<?= esc(app_url($user ? 'account' : 'login')) ?>"><span>◎</span><small><?= esc(app_translate($user ? 'Account' : 'Login')) ?></small></a>
 </nav>
 <?php if ($page === 'account'
     && ($_GET['section'] ?? '') === 'security'

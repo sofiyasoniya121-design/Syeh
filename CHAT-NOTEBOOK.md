@@ -2,7 +2,7 @@
 
 ## Session Control
 
-**Last reorganized:** 2026-12-29 23:22 +05:30
+**Last reorganized:** 2026-12-30 11:21 +05:30
 **Repository:** `sofiyasoniya121-design/syeh`
 **GitHub account:** `sofiyasoniya121-design`
 **Git branch:** `main`
@@ -146,7 +146,7 @@
 
 - [MIGRATION-PENDING] Persistent cart migration `015-customer-cart-persistence.sql`.
 - [MIGRATION-PENDING] Gift/delivery-date migration `021-order-delivery-preferences.sql`.
-- [PLANNED] Hindi and regional language switch.
+- ✅ [DONE] Added optional Hindi/English session-persisted language selection and translated shared navigation, homepage, shop/search, product details, cart and checkout. Translation of remaining customer, seller, admin and policy content is still planned.
 - ✅ [PUSHED] Browser speech-to-text search in English or Hindi; requires a supported browser and explicit microphone permission.
 - [PLANNED] Image/barcode search.
 - [PLANNED] Trending and personalised product feed.

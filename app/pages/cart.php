@@ -110,41 +110,41 @@ if ($cartItems && $hasUnavailableItems) {
     }
 }
 ?>
-<section class="page-head"><div class="container"><p class="section-label">Your basket</p><h1>Shopping cart</h1></div></section>
+<section class="page-head"><div class="container"><p class="section-label"><?= esc(app_translate('Your basket')) ?></p><h1><?= esc(app_translate('Shopping cart')) ?></h1></div></section>
 <section class="section">
     <div class="container">
-        <?php if ($cartError): ?><p class="form-error" role="alert"><?= esc($cartError) ?></p><?php endif; ?>
-        <?php if ($cartSuccess): ?><p class="form-success" role="status"><?= esc($cartSuccess) ?></p><?php endif; ?>
-        <?php if ($cartPersistenceNotice): ?><p class="form-error" role="status"><?= esc($cartPersistenceNotice) ?></p><?php endif; ?>
+        <?php if ($cartError): ?><p class="form-error" role="alert"><?= esc(app_translate($cartError)) ?></p><?php endif; ?>
+        <?php if ($cartSuccess): ?><p class="form-success" role="status"><?= esc(app_translate($cartSuccess)) ?></p><?php endif; ?>
+        <?php if ($cartPersistenceNotice): ?><p class="form-error" role="status"><?= esc(app_translate($cartPersistenceNotice)) ?></p><?php endif; ?>
         <?php if (!$cart): ?>
-            <div class="empty-state"><h2>Your cart is empty</h2><p>Add groceries to begin checkout.</p><a class="button primary" href="<?= esc(app_url('shop')) ?>">Shop now</a></div>
+            <div class="empty-state"><h2><?= esc(app_translate('Your cart is empty')) ?></h2><p><?= esc(app_translate('Add groceries to begin checkout.')) ?></p><a class="button primary" href="<?= esc(app_url('shop')) ?>"><?= esc(app_translate('Shop now')) ?></a></div>
         <?php else: ?>
-            <?php if ($hasUnavailableItems): ?><p class="form-error" role="alert">Some items are unavailable or exceed current stock. Update their quantities or remove them before checkout.</p><?php endif; ?>
-            <?php if ($hasExpiredItems): ?><p class="form-error" role="alert">Expired products cannot be purchased. Remove these items or choose an available alternative.</p><?php endif; ?>
-            <?php if ($cartSubstitutionError !== ''): ?><p class="form-error" role="status"><?= esc($cartSubstitutionError) ?></p><?php endif; ?>
+            <?php if ($hasUnavailableItems): ?><p class="form-error" role="alert"><?= esc(app_translate('Some items are unavailable or exceed current stock. Update their quantities or remove them before checkout.')) ?></p><?php endif; ?>
+            <?php if ($hasExpiredItems): ?><p class="form-error" role="alert"><?= esc(app_translate('Expired products cannot be purchased. Remove these items or choose an available alternative.')) ?></p><?php endif; ?>
+            <?php if ($cartSubstitutionError !== ''): ?><p class="form-error" role="status"><?= esc(app_translate($cartSubstitutionError)) ?></p><?php endif; ?>
             <div class="cart-grid">
                 <div class="cart-list">
                     <?php foreach ($cartItems as $item): ?>
                         <?php $productImage = product_image_details($item); ?>
                         <article class="cart-item">
                             <?php if (empty($productImage['hidden'])): ?><img src="<?= esc($productImage['url']) ?>"<?= !empty($productImage['srcset']) ? ' srcset="' . esc($productImage['srcset']) . '" sizes="96px"' : '' ?> alt="<?= esc(!empty($productImage['representative']) ? $item['category'] . ' representative image' : $item['name']) ?>" loading="lazy"><?php endif; ?>
-                            <div><h3><?= esc($item['name']) ?></h3><p><?= esc($item['unit']) ?><?= !empty($item['shop_name']) && !(int)$item['store_open'] ? ' · Store closed' : '' ?></p><?php require __DIR__ . '/../parts/product-image-caption.php'; ?><?php if (!empty($item['expired'])): ?><p class="form-error">Expired — cannot purchase</p><?php elseif (!$item['available']): ?><p class="form-error">Unavailable, store closed, or insufficient stock</p><?php endif; ?></div>
+                            <div><h3><?= esc($item['name']) ?></h3><p><?= esc($item['unit']) ?><?= !empty($item['shop_name']) && !(int)$item['store_open'] ? ' · ' . esc(app_translate('Store closed')) : '' ?></p><?php require __DIR__ . '/../parts/product-image-caption.php'; ?><?php if (!empty($item['expired'])): ?><p class="form-error"><?= esc(app_translate('Expired — cannot purchase')) ?></p><?php elseif (!$item['available']): ?><p class="form-error"><?= esc(app_translate('Unavailable, store closed, or insufficient stock')) ?></p><?php endif; ?></div>
                             <strong>₹<?= number_format((float)$item['price'] * (int)$item['qty'], 2) ?></strong>
                             <?php if ($item['available']): ?>
-                            <form method="post" class="cart-quantity-form"><?= csrf_field() ?><input type="hidden" name="action" value="update"><input type="hidden" name="id" value="<?= (int)$item['id'] ?>"><label><span class="sr-only">Quantity</span><input type="number" name="qty" value="<?= (int)$item['qty'] ?>" min="1" max="<?= min(20, (int)$item['stock']) ?>"><button type="submit">Update</button></label></form>
+                            <form method="post" class="cart-quantity-form"><?= csrf_field() ?><input type="hidden" name="action" value="update"><input type="hidden" name="id" value="<?= (int)$item['id'] ?>"><label><span class="sr-only"><?= esc(app_translate('Quantity')) ?></span><input type="number" name="qty" value="<?= (int)$item['qty'] ?>" min="1" max="<?= min(20, (int)$item['stock']) ?>"><button type="submit"><?= esc(app_translate('Update')) ?></button></label></form>
                             <?php endif; ?>
-                            <form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="remove"><input type="hidden" name="id" value="<?= (int)$item['id'] ?>"><button class="text-button" type="submit">Remove</button></form>
+                            <form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="remove"><input type="hidden" name="id" value="<?= (int)$item['id'] ?>"><button class="text-button" type="submit"><?= esc(app_translate('Remove')) ?></button></form>
                             <?php foreach ($cartSubstitutions[(int)$item['id']] ?? [] as $alternative): ?>
-                                <form method="post" class="cart-substitution"><?= csrf_field() ?><input type="hidden" name="action" value="add"><input type="hidden" name="id" value="<?= (int)$alternative['id'] ?>"><input type="hidden" name="qty" value="1"><span>Alternative: <a href="<?= esc(app_url('product', ['id' => (int)$alternative['id']])) ?>"><?= esc($alternative['name']) ?></a> · <?= esc($alternative['unit']) ?> · ₹<?= number_format((float)$alternative['price'], 2) ?> · <?= esc($alternative['shop_name']) ?></span><button type="submit">Add alternative</button></form>
+                                <form method="post" class="cart-substitution"><?= csrf_field() ?><input type="hidden" name="action" value="add"><input type="hidden" name="id" value="<?= (int)$alternative['id'] ?>"><input type="hidden" name="qty" value="1"><span><?= esc(app_translate('Alternative:')) ?> <a href="<?= esc(app_url('product', ['id' => (int)$alternative['id']])) ?>"><?= esc($alternative['name']) ?></a> · <?= esc($alternative['unit']) ?> · ₹<?= number_format((float)$alternative['price'], 2) ?> · <?= esc($alternative['shop_name']) ?></span><button type="submit"><?= esc(app_translate('Add alternative')) ?></button></form>
                             <?php endforeach; ?>
                         </article>
                     <?php endforeach; ?>
                 </div>
                 <aside class="summary">
-                    <h2>Order summary</h2>
-                    <div><span>Subtotal</span><strong>₹<?= number_format($subtotal, 2) ?></strong></div>
-                    <div><span>Delivery</span><strong>Calculated at checkout</strong></div>
-                    <?php if ($hasUnavailableItems): ?><p class="form-error" role="status">Checkout is unavailable until you update or remove every unavailable item.</p><?php else: ?><a class="button primary full" href="<?= esc(app_url('checkout')) ?>">Proceed to checkout</a><?php endif; ?>
+                    <h2><?= esc(app_translate('Order summary')) ?></h2>
+                    <div><span><?= esc(app_translate('Subtotal')) ?></span><strong>₹<?= number_format($subtotal, 2) ?></strong></div>
+                    <div><span><?= esc(app_translate('Delivery')) ?></span><strong><?= esc(app_translate('Calculated at checkout')) ?></strong></div>
+                    <?php if ($hasUnavailableItems): ?><p class="form-error" role="status"><?= esc(app_translate('Checkout is unavailable until you update or remove every unavailable item.')) ?></p><?php else: ?><a class="button primary full" href="<?= esc(app_url('checkout')) ?>"><?= esc(app_translate('Proceed to checkout')) ?></a><?php endif; ?>
                 </aside>
             </div>
         <?php endif; ?>

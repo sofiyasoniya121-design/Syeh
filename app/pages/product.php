@@ -31,10 +31,10 @@ try {
     $productError = 'Product details are temporarily unavailable.';
 }
 if ($productError) {
-    echo '<section class="section"><div class="container"><p class="form-error" role="alert">' . esc($productError) . '</p></div></section>';
+    echo '<section class="section"><div class="container"><p class="form-error" role="alert">' . esc(app_translate($productError)) . '</p></div></section>';
     return;
 }
-if (!$product) { http_response_code(404); echo '<section class="section"><div class="container"><h1>Product not found</h1><a class="button primary" href="' . esc(app_url('shop')) . '">Back to shop</a></div></section>'; return; }
+if (!$product) { http_response_code(404); echo '<section class="section"><div class="container"><h1>' . esc(app_translate('Product not found')) . '</h1><a class="button primary" href="' . esc(app_url('shop')) . '">' . esc(app_translate('Back to shop')) . '</a></div></section>'; return; }
 $productImage = product_image_details($product);
 $productGallery = product_gallery_urls($product);
 $productExpired = product_is_expired($product['expiry_date'] ?? null);
@@ -176,15 +176,15 @@ try {
             <p class="section-label"><?= esc($product['category']) ?></p>
             <h1><?= esc($product['name']) ?></h1>
             <p class="detail-unit"><?= esc($product['unit']) ?></p>
-            <p class="product-rating" aria-label="Average rating <?= esc(number_format((float)$product['rating_avg'], 1)) ?> out of 5">★ <?= number_format((float)$product['rating_avg'], 1) ?> / 5 · <?= (int)$product['review_count'] ?> reviews</p>
-            <p class="unit">Sold by <a href="<?= esc(app_url('shop', ['seller' => (int)$product['seller_id']])) ?>"><?= esc($product['seller_name']) ?></a> · <?= !empty($product['seller_open']) ? 'Store open' : 'Store currently closed' ?></p>
-            <?php if ((int)$product['stock'] < 1): ?><p class="stock-badge stock-out">Out of stock</p><?php elseif ((int)$product['stock'] <= 5): ?><p class="stock-badge stock-low">Only <?= (int)$product['stock'] ?> left</p><?php endif; ?>
+            <p class="product-rating" aria-label="<?= esc(app_translate('Average rating')) ?> <?= esc(number_format((float)$product['rating_avg'], 1)) ?> out of 5">★ <?= number_format((float)$product['rating_avg'], 1) ?> / 5 · <?= (int)$product['review_count'] ?> <?= esc(app_translate('reviews')) ?></p>
+            <p class="unit"><?= esc(app_translate('Sold by')) ?> <a href="<?= esc(app_url('shop', ['seller' => (int)$product['seller_id']])) ?>"><?= esc($product['seller_name']) ?></a> · <?= esc(app_translate(!empty($product['seller_open']) ? 'Store open' : 'Store currently closed')) ?></p>
+            <?php if ((int)$product['stock'] < 1): ?><p class="stock-badge stock-out"><?= esc(app_translate('Out of stock')) ?></p><?php elseif ((int)$product['stock'] <= 5): ?><p class="stock-badge stock-low"><?= esc(app_translate('Only')) ?> <?= (int)$product['stock'] ?> <?= esc(app_translate('left')) ?></p><?php endif; ?>
             <div class="detail-price"><strong>₹<?= number_format((float)$product['price'], 2) ?></strong>
                 <?php if ((float)($product['mrp'] ?? 0) > (float)$product['price']): ?><del>₹<?= number_format((float)$product['mrp'], 2) ?></del><?php endif; ?>
             </div>
             <?php if (count($productVariants) > 1): ?>
-                <nav class="product-variants" aria-label="Available pack sizes">
-                    <strong>Available pack sizes</strong>
+                <nav class="product-variants" aria-label="<?= esc(app_translate('Available pack sizes')) ?>">
+                    <strong><?= esc(app_translate('Available pack sizes')) ?></strong>
                     <div><?php foreach ($productVariants as $variant): ?>
                         <?php if ((int)$variant['id'] === (int)$product['id']): ?>
                             <span class="product-variant-option" aria-current="page"><?= esc($variant['variant_label']) ?> · ₹<?= number_format((float)$variant['price'], 2) ?></span>
@@ -194,23 +194,23 @@ try {
                     <?php endforeach; ?></div>
                 </nav>
             <?php endif; ?>
-            <p><?= esc(product_description_for_display($product, $productImage) ?: 'No description available.') ?></p>
-            <?php if ($productExpired): ?><p class="form-error" role="status">This product has expired and cannot be purchased.</p><?php elseif ((int)$product['stock'] < 1): ?><p class="form-error" role="status">Currently out of stock.</p><?php endif; ?>
+            <p><?= esc(product_description_for_display($product, $productImage) ?: app_translate('No description available.')) ?></p>
+            <?php if ($productExpired): ?><p class="form-error" role="status"><?= esc(app_translate('This product has expired and cannot be purchased.')) ?></p><?php elseif ((int)$product['stock'] < 1): ?><p class="form-error" role="status"><?= esc(app_translate('Currently out of stock.')) ?></p><?php endif; ?>
             <form action="<?= esc(app_url('cart')) ?>" method="post" class="detail-actions">
                 <?= csrf_field() ?>
                 <input type="hidden" name="action" value="add">
                 <input type="hidden" name="id" value="<?= (int)$product['id'] ?>">
-                <input type="number" name="qty" value="1" min="1" max="<?= min(20, (int)$product['stock']) ?>" aria-label="Quantity" <?= (int)$product['stock'] < 1 ? 'disabled' : '' ?>>
-                <button class="button primary" type="submit" <?= $productExpired || (int)$product['stock'] < 1 || empty($product['seller_open']) ? 'disabled' : '' ?>><?= $productExpired ? 'Expired' : (empty($product['seller_open']) ? 'Store closed' : 'Add to cart') ?></button>
+                <input type="number" name="qty" value="1" min="1" max="<?= min(20, (int)$product['stock']) ?>" aria-label="<?= esc(app_translate('Quantity')) ?>" <?= (int)$product['stock'] < 1 ? 'disabled' : '' ?>>
+                <button class="button primary" type="submit" <?= $productExpired || (int)$product['stock'] < 1 || empty($product['seller_open']) ? 'disabled' : '' ?>><?= esc(app_translate($productExpired ? 'Expired' : (empty($product['seller_open']) ? 'Store closed' : 'Add to cart'))) ?></button>
             </form>
-            <div class="detail-trust">✓ Secure checkout &nbsp; · &nbsp; ✓ COD available &nbsp; · &nbsp; ✓ Seller managed delivery</div>
-            <p class="form-hint">Check this product's description for any product-specific return terms before ordering. Returns are limited to wrong or damaged items where the product is marked return-eligible. <a href="<?= esc(app_url('return-policy')) ?>">Read the Return Policy</a>.</p>
+            <div class="detail-trust">✓ <?= esc(app_translate('Secure checkout')) ?> &nbsp; · &nbsp; ✓ <?= esc(app_translate('COD available')) ?> &nbsp; · &nbsp; ✓ <?= esc(app_translate('Seller managed delivery')) ?></div>
+            <p class="form-hint"><?= esc(app_translate("Check this product's description for any product-specific return terms before ordering. Returns are limited to wrong or damaged items where the product is marked return-eligible.")) ?> <a href="<?= esc(app_url('return-policy')) ?>"><?= esc(app_translate('Read the Return Policy')) ?></a>.</p>
             <?php if ($nutritionRows): ?>
                 <section class="product-nutrition" aria-labelledby="product-nutrition-heading">
-                    <h2 id="product-nutrition-heading">Nutrition information</h2>
-                    <p><?php if (($product['nutrition_basis'] ?? '') === 'per_serving'): ?>Per serving<?= !empty($product['serving_size']) ? ' (' . esc($product['serving_size']) . ')' : '' ?><?php else: ?>Per 100 g/ml<?= !empty($product['serving_size']) ? ' · Suggested serving size: ' . esc($product['serving_size']) : '' ?><?php endif; ?></p>
+                    <h2 id="product-nutrition-heading"><?= esc(app_translate('Nutrition information')) ?></h2>
+                    <p><?php if (($product['nutrition_basis'] ?? '') === 'per_serving'): ?><?= esc(app_translate('Per serving')) ?><?= !empty($product['serving_size']) ? ' (' . esc($product['serving_size']) . ')' : '' ?><?php else: ?><?= esc(app_translate('Per 100 g/ml')) ?><?= !empty($product['serving_size']) ? ' · ' . esc(app_translate('Suggested serving size:')) . ' ' . esc($product['serving_size']) : '' ?><?php endif; ?></p>
                     <dl><?php foreach ($nutritionRows as $nutritionRow): ?><div><dt><?= esc($nutritionRow['label']) ?></dt><dd><?= esc($nutritionRow['value']) ?> <?= esc($nutritionRow['unit']) ?></dd></div><?php endforeach; ?></dl>
-                    <small>Seller-provided information. Check the package label for the latest details.</small>
+                    <small><?= esc(app_translate('Seller-provided information. Check the package label for the latest details.')) ?></small>
                 </section>
             <?php endif; ?>
             <?php require __DIR__ . '/../parts/product-rich-attributes-display.php'; ?>
@@ -220,7 +220,7 @@ try {
 <?php if ($relatedProducts): ?>
 <section class="section">
     <div class="container">
-        <div class="section-heading"><div><p class="section-label">More choices</p><h2>Related products</h2></div></div>
+        <div class="section-heading"><div><p class="section-label"><?= esc(app_translate('More choices')) ?></p><h2><?= esc(app_translate('Related products')) ?></h2></div></div>
         <div class="product-grid">
             <?php foreach ($relatedProducts as $relatedProduct) require __DIR__ . '/../parts/product-card.php'; ?>
         </div>
@@ -229,28 +229,28 @@ try {
 <?php endif; ?>
 <section class="section product-reviews" id="reviews">
     <div class="container">
-        <div class="section-heading"><div><p class="section-label">Customer feedback</p><h2>Product reviews</h2></div></div>
-        <?php if ($reviewError): ?><p class="form-error" role="alert"><?= esc($reviewError) ?></p><?php endif; ?>
-        <?php if ($reviewSuccess): ?><p class="form-success" role="status"><?= esc($reviewSuccess) ?></p><?php endif; ?>
+        <div class="section-heading"><div><p class="section-label"><?= esc(app_translate('Customer feedback')) ?></p><h2><?= esc(app_translate('Product reviews')) ?></h2></div></div>
+        <?php if ($reviewError): ?><p class="form-error" role="alert"><?= esc(app_translate($reviewError)) ?></p><?php endif; ?>
+        <?php if ($reviewSuccess): ?><p class="form-success" role="status"><?= esc(app_translate($reviewSuccess)) ?></p><?php endif; ?>
         <?php if ($user && ($user['role'] ?? '') === 'customer' && $eligibleReviewOrders): ?>
             <form method="post" class="review-form">
                 <?= csrf_field() ?>
                 <input type="hidden" name="action" value="submit_review">
-                <h3>Review a delivered purchase</h3>
-                <label><span>Delivered order</span><select name="order_id" required><?php foreach ($eligibleReviewOrders as $eligibleOrder): ?><option value="<?= (int)$eligibleOrder['id'] ?>"><?= esc($eligibleOrder['order_number']) ?></option><?php endforeach; ?></select></label>
-                <label><span>Rating</span><select name="rating" required><option value="">Choose stars</option><?php for ($stars = 5; $stars >= 1; $stars--): ?><option value="<?= $stars ?>"><?= $stars ?> star<?= $stars === 1 ? '' : 's' ?></option><?php endfor; ?></select></label>
-                <label><span>Title</span><input name="title" maxlength="200" required></label>
-                <label><span>Your review</span><textarea name="comment" maxlength="4000" rows="4" required></textarea></label>
-                <button class="button primary" type="submit">Submit review</button>
-                <small>Only verified delivered purchases are accepted. Reviews appear after moderation.</small>
+                <h3><?= esc(app_translate('Review a delivered purchase')) ?></h3>
+                <label><span><?= esc(app_translate('Delivered order')) ?></span><select name="order_id" required><?php foreach ($eligibleReviewOrders as $eligibleOrder): ?><option value="<?= (int)$eligibleOrder['id'] ?>"><?= esc($eligibleOrder['order_number']) ?></option><?php endforeach; ?></select></label>
+                <label><span><?= esc(app_translate('Rating')) ?></span><select name="rating" required><option value=""><?= esc(app_translate('Choose stars')) ?></option><?php for ($stars = 5; $stars >= 1; $stars--): ?><option value="<?= $stars ?>"><?= $stars ?> <?= esc(app_translate($stars === 1 ? 'star' : 'stars')) ?></option><?php endfor; ?></select></label>
+                <label><span><?= esc(app_translate('Title')) ?></span><input name="title" maxlength="200" required></label>
+                <label><span><?= esc(app_translate('Your review')) ?></span><textarea name="comment" maxlength="4000" rows="4" required></textarea></label>
+                <button class="button primary" type="submit"><?= esc(app_translate('Submit review')) ?></button>
+                <small><?= esc(app_translate('Only verified delivered purchases are accepted. Reviews appear after moderation.')) ?></small>
             </form>
         <?php elseif (!$user): ?>
-            <p><a href="<?= esc(app_url('login')) ?>">Sign in</a> as a customer to review this item after delivery.</p>
+            <p><a href="<?= esc(app_url('login')) ?>"><?= esc(app_translate('Sign in')) ?></a> <?= esc(app_translate('Sign in with a customer account to review a purchased product.')) ?></p>
         <?php endif; ?>
-        <?php if (!$approvedReviews): ?><p>No approved reviews yet.</p><?php else: ?>
+        <?php if (!$approvedReviews): ?><p><?= esc(app_translate('No approved reviews yet.')) ?></p><?php else: ?>
             <div class="review-list">
                 <?php foreach ($approvedReviews as $review): ?>
-                    <article class="review-card"><p class="review-stars" aria-label="<?= (int)$review['rating'] ?> out of 5 stars"><?= str_repeat('★', (int)$review['rating']) ?><?= str_repeat('☆', 5 - (int)$review['rating']) ?></p><h3><?= esc($review['title']) ?></h3><p><?= nl2br(esc($review['comment'])) ?></p><small><?= esc($review['display_name']) ?><?= (int)$review['verified_purchase'] === 1 ? ' · Verified purchase' : '' ?> · <?= esc(date('d M Y', strtotime((string)$review['created_at']))) ?></small></article>
+                    <article class="review-card"><p class="review-stars" aria-label="<?= (int)$review['rating'] ?> <?= esc(app_translate('out of 5 stars')) ?>"><?= str_repeat('★', (int)$review['rating']) ?><?= str_repeat('☆', 5 - (int)$review['rating']) ?></p><h3><?= esc($review['title']) ?></h3><p><?= nl2br(esc($review['comment'])) ?></p><small><?= esc($review['display_name']) ?><?= (int)$review['verified_purchase'] === 1 ? ' · ' . esc(app_translate('Verified purchase')) : '' ?> · <?= esc(date('d M Y', strtotime((string)$review['created_at']))) ?></small></article>
                 <?php endforeach; ?>
             </div>
         <?php endif; ?>

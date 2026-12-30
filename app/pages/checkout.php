@@ -533,19 +533,19 @@ if (($_POST['place_order'] ?? '') === '1') {
     }
 }
 ?>
-<section class="page-head"><div class="container"><p class="section-label">Secure checkout</p><h1>Delivery & payment</h1></div></section>
+<section class="page-head"><div class="container"><p class="section-label"><?= esc(app_translate('Secure checkout')) ?></p><h1><?= esc(app_translate('Delivery & payment')) ?></h1></div></section>
 <section class="section">
     <div class="container">
         <?php if ($success): ?>
-            <div class="empty-state success"><h2>Order placed successfully</h2><p>Order <?= esc($orderNumber) ?> has been received. Payment is due on delivery.</p><?php if ($orderNotificationWarning): ?><p class="form-error" role="status">We could not email this order update. You can still track the order from your account.</p><?php endif; ?><?php if ($user): ?><a class="button primary" href="<?= esc(app_url('orders')) ?>">Track order</a><?php endif; ?> <a class="button ghost" href="<?= esc(app_url('shop')) ?>">Continue shopping</a></div>
+            <div class="empty-state success"><h2><?= esc(app_translate('Order placed successfully')) ?></h2><p><?= esc(app_translate('Order')) ?> <?= esc($orderNumber) ?> <?= esc(app_translate('has been received. Payment is due on delivery.')) ?></p><?php if ($orderNotificationWarning): ?><p class="form-error" role="status"><?= esc(app_translate('We could not email this order update. You can still track the order from your account.')) ?></p><?php endif; ?><?php if ($user): ?><a class="button primary" href="<?= esc(app_url('orders')) ?>"><?= esc(app_translate('Track order')) ?></a><?php endif; ?> <a class="button ghost" href="<?= esc(app_url('shop')) ?>"><?= esc(app_translate('Continue shopping')) ?></a></div>
         <?php elseif ($cashfreeNotice !== ''): ?>
-            <div class="empty-state <?= str_contains($cashfreeNotice, 'verified') ? 'success' : '' ?>"><h2>Payment status</h2><p><?= esc($cashfreeNotice) ?></p><?php if ($cashfreeCheckout && $cashfreeAvailable): ?><a class="button primary" href="<?= esc(app_url('checkout')) ?>">Return to payment</a><?php endif; ?><?php if ($user): ?> <a class="button ghost" href="<?= esc(app_url('orders')) ?>">View orders</a><?php endif; ?> <a class="button ghost" href="<?= esc(app_url('shop')) ?>">Continue shopping</a></div>
+            <div class="empty-state <?= str_contains($cashfreeNotice, 'verified') ? 'success' : '' ?>"><h2><?= esc(app_translate('Payment status')) ?></h2><p><?= esc(app_translate($cashfreeNotice)) ?></p><?php if ($cashfreeCheckout && $cashfreeAvailable): ?><a class="button primary" href="<?= esc(app_url('checkout')) ?>"><?= esc(app_translate('Return to payment')) ?></a><?php endif; ?><?php if ($user): ?> <a class="button ghost" href="<?= esc(app_url('orders')) ?>"><?= esc(app_translate('View orders')) ?></a><?php endif; ?> <a class="button ghost" href="<?= esc(app_url('shop')) ?>"><?= esc(app_translate('Continue shopping')) ?></a></div>
         <?php elseif ($cashfreeCheckout && $cashfreeAvailable && !empty($cashfreeCheckout['payment_session_id'])): ?>
             <div class="empty-state">
-                <h2>Complete sandbox payment</h2>
-                <p>Order <?= esc($cashfreeCheckout['order_id'] ?? '') ?> is awaiting payment. It will not be sent to a seller unless Cashfree confirms payment.</p>
-                <button class="button primary" type="button" id="cashfree-checkout-button">Continue to Cashfree sandbox</button>
-                <p id="cashfree-checkout-error" class="form-error" role="alert" hidden>Cashfree checkout could not be opened. Please retry shortly.</p>
+                <h2><?= esc(app_translate('Complete sandbox payment')) ?></h2>
+                <p><?= esc(app_translate('Order')) ?> <?= esc($cashfreeCheckout['order_id'] ?? '') ?> <?= esc(app_translate('is awaiting payment. It will not be sent to a seller unless Cashfree confirms payment.')) ?></p>
+                <button class="button primary" type="button" id="cashfree-checkout-button"><?= esc(app_translate('Continue to Cashfree sandbox')) ?></button>
+                <p id="cashfree-checkout-error" class="form-error" role="alert" hidden><?= esc(app_translate('Cashfree checkout could not be opened. Please retry shortly.')) ?></p>
             </div>
             <script src="https://sdk.cashfree.com/js/v3/cashfree.js"></script>
             <script>
@@ -571,69 +571,69 @@ if (($_POST['place_order'] ?? '') === '1') {
             </script>
         <?php elseif ($cashfreeCheckout): ?>
             <div class="empty-state">
-                <h2>Sandbox payment unavailable</h2>
-                <p>Your pending order is not confirmed. Restore the local Cashfree sandbox configuration or wait for its session to expire.</p>
+                <h2><?= esc(app_translate('Sandbox payment unavailable')) ?></h2>
+                <p><?= esc(app_translate('Your pending order is not confirmed. Restore the local Cashfree sandbox configuration or wait for its session to expire.')) ?></p>
             </div>
         <?php elseif (!$cart): ?>
-            <div class="empty-state"><h2>No items in checkout</h2><a class="button primary" href="<?= esc(app_url('shop')) ?>">Shop now</a></div>
+            <div class="empty-state"><h2><?= esc(app_translate('No items in checkout')) ?></h2><a class="button primary" href="<?= esc(app_url('shop')) ?>"><?= esc(app_translate('Shop now')) ?></a></div>
         <?php else: ?>
-            <?php if ($orderError): ?><p class="form-error" role="alert"><?= esc($orderError) ?></p><?php endif; ?>
-            <?php if ($couponError): ?><p class="form-error" role="alert"><?= esc($couponError) ?></p><?php endif; ?>
-            <?php if ($couponMessage): ?><p class="form-success" role="status"><?= esc($couponMessage) ?></p><?php endif; ?>
+            <?php if ($orderError): ?><p class="form-error" role="alert"><?= esc(app_translate($orderError)) ?></p><?php endif; ?>
+            <?php if ($couponError): ?><p class="form-error" role="alert"><?= esc(app_translate($couponError)) ?></p><?php endif; ?>
+            <?php if ($couponMessage): ?><p class="form-success" role="status"><?= esc(app_translate($couponMessage)) ?></p><?php endif; ?>
             <?php if ($hasUnavailableItems): ?>
-                <a class="button ghost" href="<?= esc(app_url('cart')) ?>">Review cart</a>
+                <a class="button ghost" href="<?= esc(app_url('cart')) ?>"><?= esc(app_translate('Review cart')) ?></a>
             <?php else: ?>
             <form method="post" class="coupon-apply-form">
                 <?= csrf_field() ?>
-                <label><span>Coupon code</span><input name="coupon_code" maxlength="40" value="<?= esc($appliedCouponCode) ?>" placeholder="Enter code"></label>
-                <button class="button ghost" type="submit" name="action" value="apply_coupon">Apply coupon</button>
-                <?php if ($appliedCouponCode !== ''): ?><button class="button ghost" type="submit" name="action" value="remove_coupon">Remove coupon</button><?php endif; ?>
+                <label><span><?= esc(app_translate('Coupon code')) ?></span><input name="coupon_code" maxlength="40" value="<?= esc($appliedCouponCode) ?>" placeholder="<?= esc(app_translate('Enter code')) ?>"></label>
+                <button class="button ghost" type="submit" name="action" value="apply_coupon"><?= esc(app_translate('Apply coupon')) ?></button>
+                <?php if ($appliedCouponCode !== ''): ?><button class="button ghost" type="submit" name="action" value="remove_coupon"><?= esc(app_translate('Remove coupon')) ?></button><?php endif; ?>
             </form>
             <form method="post" class="checkout-grid">
                 <?= csrf_field() ?>
                 <div class="form-card">
-                    <h2>Delivery information</h2>
+                    <h2><?= esc(app_translate('Delivery information')) ?></h2>
                     <div class="form-grid">
-                        <label><span>Full name</span><input name="name" value="<?= esc($_POST['name'] ?? $defaultAddress['full_name'] ?? $user['name'] ?? '') ?>" required></label>
-                        <label><span>Mobile number</span><input name="mobile" type="tel" pattern="[0-9]{10}" value="<?= esc($_POST['mobile'] ?? $defaultAddress['mobile'] ?? $user['mobile'] ?? '') ?>" required></label>
-                        <label><span>Email</span><input name="email" type="email" value="<?= esc($_POST['email'] ?? $user['email'] ?? '') ?>"></label>
-                        <label><span>PIN code</span><input name="pincode" pattern="[0-9]{6}" value="<?= esc($_POST['pincode'] ?? $defaultAddress['pincode'] ?? '') ?>" required></label>
-                        <p class="form-hint full">Valid six-digit PIN codes are accepted across India. The selected delivery time is a preference, not a carrier-confirmed appointment.</p>
-                        <label><span>City</span><input name="city" maxlength="100" value="<?= esc($_POST['city'] ?? $defaultAddress['city'] ?? '') ?>" required></label>
-                        <label><span>State</span><input name="state" maxlength="100" value="<?= esc($_POST['state'] ?? $defaultAddress['state'] ?? '') ?>" required></label>
-                        <label><span>Preferred delivery time slot</span><select name="delivery_slot" required><option value="">Select a time slot</option><?php foreach ($deliverySlots as $slotCode => $slotLabel): ?><option value="<?= esc($slotCode) ?>" <?= ($_POST['delivery_slot'] ?? '') === $slotCode ? 'selected' : '' ?>><?= esc($slotLabel) ?></option><?php endforeach; ?></select></label>
-                        <label class="full"><span>Gift message (optional, up to 500 characters)</span><textarea name="gift_message" rows="3" maxlength="500"><?= esc($giftMessageFormValue) ?></textarea></label>
-                        <label><span>Preferred delivery date (optional)</span><input name="requested_delivery_date" type="date" min="<?= esc((new DateTimeImmutable('today'))->format('Y-m-d')) ?>" max="<?= esc((new DateTimeImmutable('today'))->modify('+180 days')->format('Y-m-d')) ?>" value="<?= esc($requestedDeliveryDateFormValue) ?>"></label>
-                        <p class="form-hint full">These preferences are visible to sellers assigned to your order and are not a delivery guarantee. Standard delivery timelines still apply.</p>
+                        <label><span><?= esc(app_translate('Full name')) ?></span><input name="name" value="<?= esc($_POST['name'] ?? $defaultAddress['full_name'] ?? $user['name'] ?? '') ?>" required></label>
+                        <label><span><?= esc(app_translate('Mobile number')) ?></span><input name="mobile" type="tel" pattern="[0-9]{10}" value="<?= esc($_POST['mobile'] ?? $defaultAddress['mobile'] ?? $user['mobile'] ?? '') ?>" required></label>
+                        <label><span><?= esc(app_translate('Email')) ?></span><input name="email" type="email" value="<?= esc($_POST['email'] ?? $user['email'] ?? '') ?>"></label>
+                        <label><span><?= esc(app_translate('PIN code')) ?></span><input name="pincode" pattern="[0-9]{6}" value="<?= esc($_POST['pincode'] ?? $defaultAddress['pincode'] ?? '') ?>" required></label>
+                        <p class="form-hint full"><?= esc(app_translate('Valid six-digit PIN codes are accepted across India. The selected delivery time is a preference, not a carrier-confirmed appointment.')) ?></p>
+                        <label><span><?= esc(app_translate('City')) ?></span><input name="city" maxlength="100" value="<?= esc($_POST['city'] ?? $defaultAddress['city'] ?? '') ?>" required></label>
+                        <label><span><?= esc(app_translate('State')) ?></span><input name="state" maxlength="100" value="<?= esc($_POST['state'] ?? $defaultAddress['state'] ?? '') ?>" required></label>
+                        <label><span><?= esc(app_translate('Preferred delivery time slot')) ?></span><select name="delivery_slot" required><option value=""><?= esc(app_translate('Select a time slot')) ?></option><?php foreach ($deliverySlots as $slotCode => $slotLabel): ?><option value="<?= esc($slotCode) ?>" <?= ($_POST['delivery_slot'] ?? '') === $slotCode ? 'selected' : '' ?>><?= esc(app_translate($slotLabel)) ?></option><?php endforeach; ?></select></label>
+                        <label class="full"><span><?= esc(app_translate('Gift message (optional, up to 500 characters)')) ?></span><textarea name="gift_message" rows="3" maxlength="500"><?= esc($giftMessageFormValue) ?></textarea></label>
+                        <label><span><?= esc(app_translate('Preferred delivery date (optional)')) ?></span><input name="requested_delivery_date" type="date" min="<?= esc((new DateTimeImmutable('today'))->format('Y-m-d')) ?>" max="<?= esc((new DateTimeImmutable('today'))->modify('+180 days')->format('Y-m-d')) ?>" value="<?= esc($requestedDeliveryDateFormValue) ?>"></label>
+                        <p class="form-hint full"><?= esc(app_translate('These preferences are visible to sellers assigned to your order and are not a delivery guarantee. Standard delivery timelines still apply.')) ?></p>
                         <?php
                         $defaultAddressText = $defaultAddress ? trim(implode("\n", array_filter([
                             $defaultAddress['address_line1'],
                             $defaultAddress['address_line2'],
                         ]))) : '';
                         ?>
-                        <label class="full"><span>Full address</span><textarea name="address" rows="4" required><?= esc($_POST['address'] ?? $defaultAddressText) ?></textarea></label>
+                        <label class="full"><span><?= esc(app_translate('Full address')) ?></span><textarea name="address" rows="4" required><?= esc($_POST['address'] ?? $defaultAddressText) ?></textarea></label>
                     </div>
-                    <h2>GST invoice details (optional)</h2>
-                    <p class="form-hint">Only enter these for a business invoice. GSTIN format is checked, but it is not verified against a government registry.</p>
+                    <h2><?= esc(app_translate('GST invoice details (optional)')) ?></h2>
+                    <p class="form-hint"><?= esc(app_translate('Only enter these for a business invoice. GSTIN format is checked, but it is not verified against a government registry.')) ?></p>
                     <div class="form-grid">
-                        <label class="full"><span>Buyer GSTIN</span><input name="buyer_gstin" maxlength="15" pattern="[0-9]{2}[A-Za-z]{5}[0-9]{4}[A-Za-z][1-9A-Za-z][Zz][0-9A-Za-z]" value="<?= esc($buyerGstFormValues['buyer_gstin']) ?>" autocomplete="off"></label>
-                        <label class="full"><span>Business name</span><input name="buyer_business_name" maxlength="180" value="<?= esc($buyerGstFormValues['buyer_business_name']) ?>" autocomplete="organization"></label>
-                        <label class="full"><span>Registered business address</span><textarea name="buyer_business_address" rows="3" maxlength="1000" autocomplete="street-address"><?= esc($buyerGstFormValues['buyer_business_address']) ?></textarea></label>
+                        <label class="full"><span><?= esc(app_translate('Buyer GSTIN')) ?></span><input name="buyer_gstin" maxlength="15" pattern="[0-9]{2}[A-Za-z]{5}[0-9]{4}[A-Za-z][1-9A-Za-z][Zz][0-9A-Za-z]" value="<?= esc($buyerGstFormValues['buyer_gstin']) ?>" autocomplete="off"></label>
+                        <label class="full"><span><?= esc(app_translate('Business name')) ?></span><input name="buyer_business_name" maxlength="180" value="<?= esc($buyerGstFormValues['buyer_business_name']) ?>" autocomplete="organization"></label>
+                        <label class="full"><span><?= esc(app_translate('Registered business address')) ?></span><textarea name="buyer_business_address" rows="3" maxlength="1000" autocomplete="street-address"><?= esc($buyerGstFormValues['buyer_business_address']) ?></textarea></label>
                     </div>
-                    <h2>Payment method</h2>
-                    <label class="payment-option"><input type="radio" name="payment" value="cod" checked><span><strong>Cash on delivery</strong><small>Pay when your order is delivered</small></span></label>
-                    <?php if ($cashfreeAvailable): ?><label class="payment-option"><input type="radio" name="payment" value="cashfree" <?= ($_POST['payment'] ?? '') === 'cashfree' ? 'checked' : '' ?>><span><strong>Cashfree sandbox</strong><small>Test payment only; verified before order confirmation</small></span></label><?php endif; ?>
+                    <h2><?= esc(app_translate('Payment method')) ?></h2>
+                    <label class="payment-option"><input type="radio" name="payment" value="cod" checked><span><strong><?= esc(app_translate('Cash on delivery')) ?></strong><small><?= esc(app_translate('Pay when your order is delivered')) ?></small></span></label>
+                    <?php if ($cashfreeAvailable): ?><label class="payment-option"><input type="radio" name="payment" value="cashfree" <?= ($_POST['payment'] ?? '') === 'cashfree' ? 'checked' : '' ?>><span><strong><?= esc(app_translate('Cashfree sandbox')) ?></strong><small><?= esc(app_translate('Test payment only; verified before order confirmation')) ?></small></span></label><?php endif; ?>
                 </div>
                 <aside class="summary">
-                    <h2>Payable</h2>
-                    <div><span>Subtotal</span><strong>₹<?= number_format($subtotal, 2) ?></strong></div>
-                    <?php if ($couponDiscount > 0): ?><div><span>Discount (<?= esc($appliedCouponCode) ?>)</span><strong>-₹<?= number_format($couponDiscount, 2) ?></strong></div><?php endif; ?>
-                    <div><span>Delivery</span><strong>Free</strong></div>
+                    <h2><?= esc(app_translate('Payable')) ?></h2>
+                    <div><span><?= esc(app_translate('Subtotal')) ?></span><strong>₹<?= number_format($subtotal, 2) ?></strong></div>
+                    <?php if ($couponDiscount > 0): ?><div><span><?= esc(app_translate('Discount')) ?> (<?= esc($appliedCouponCode) ?>)</span><strong>-₹<?= number_format($couponDiscount, 2) ?></strong></div><?php endif; ?>
+                    <div><span><?= esc(app_translate('Delivery')) ?></span><strong><?= esc(app_translate('Free')) ?></strong></div>
                     <hr>
-                    <div><span>Total</span><strong>₹<?= number_format(max(0, $subtotal - $couponDiscount), 2) ?></strong></div>
-                    <p class="form-hint">Before ordering, please read our <a href="<?= esc(app_url('terms')) ?>">Terms &amp; Conditions</a>, <a href="<?= esc(app_url('privacy-policy')) ?>">Privacy Policy</a>, <a href="<?= esc(app_url('cancellation-policy')) ?>">Cancellation Policy</a>, <a href="<?= esc(app_url('return-policy')) ?>">Return Policy</a> and <a href="<?= esc(app_url('shipping-policy')) ?>">Shipping Policy</a>. See the <a href="<?= esc(app_url('refund-policy')) ?>">Refund Policy</a> for refund details.</p>
+                    <div><span><?= esc(app_translate('Total')) ?></span><strong>₹<?= number_format(max(0, $subtotal - $couponDiscount), 2) ?></strong></div>
+                    <p class="form-hint"><?= esc(app_translate('Before ordering, please read our')) ?> <a href="<?= esc(app_url('terms')) ?>"><?= esc(app_translate('Terms & Conditions')) ?></a>, <a href="<?= esc(app_url('privacy-policy')) ?>"><?= esc(app_translate('Privacy Policy')) ?></a>, <a href="<?= esc(app_url('cancellation-policy')) ?>"><?= esc(app_translate('Cancellation Policy')) ?></a>, <a href="<?= esc(app_url('return-policy')) ?>"><?= esc(app_translate('Return Policy')) ?></a> <?= esc(app_translate('and')) ?> <a href="<?= esc(app_url('shipping-policy')) ?>"><?= esc(app_translate('Shipping Policy')) ?></a>. <?= esc(app_translate('See the')) ?> <a href="<?= esc(app_url('refund-policy')) ?>"><?= esc(app_translate('Refund Policy')) ?></a> <?= esc(app_translate('for refund details.')) ?></p>
                     <input type="hidden" name="place_order" value="1">
-                    <button class="button primary full" type="submit">Place order</button>
+                    <button class="button primary full" type="submit"><?= esc(app_translate('Place order')) ?></button>
                 </aside>
             </form>
             <?php endif; ?>

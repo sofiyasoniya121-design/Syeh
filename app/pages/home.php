@@ -95,19 +95,19 @@ $homeContentHtml = is_array($homeContentBlocks) ? site_content_blocks_html($home
 <section class="hero">
     <div class="container hero-grid">
         <div class="hero-copy">
-            <p class="eyebrow"><span></span> India grocery marketplace</p>
-            <h1>Daily essentials,<br><em>delivered with trust.</em></h1>
-            <p>Buy groceries from trusted sellers or open your own store on Alien Enterprise.</p>
+            <p class="eyebrow"><span></span> <?= esc(app_translate('India grocery marketplace')) ?></p>
+            <h1><?= app_translate('Daily essentials,<br><em>delivered with trust.</em>') ?></h1>
+            <p><?= esc(app_translate('Buy groceries from trusted sellers or open your own store on Alien Enterprise.')) ?></p>
             <div class="hero-actions">
-                <a class="button primary" href="<?= esc(app_url('shop')) ?>">Shop groceries</a>
-                <a class="button ghost" href="<?= esc(app_url('vendor-register')) ?>">Become a seller</a>
+                <a class="button primary" href="<?= esc(app_url('shop')) ?>"><?= esc(app_translate('Shop groceries')) ?></a>
+                <a class="button ghost" href="<?= esc(app_url('vendor-register')) ?>"><?= esc(app_translate('Become a seller')) ?></a>
             </div>
         </div>
         <div class="hero-basket">
             <div class="basket-ring"></div>
-            <?php if (empty($heroProductImage['hidden'])): ?><img src="<?= esc($heroProductImage['url']) ?>" alt="<?= esc(!empty($heroProductImage['representative']) ? 'Grocery category representative image' : ($products[0]['name'] ?? 'Fresh grocery essentials')) ?>"><?php endif; ?>
+            <?php if (empty($heroProductImage['hidden'])): ?><img src="<?= esc($heroProductImage['url']) ?>" alt="<?= esc(!empty($heroProductImage['representative']) ? app_translate('Grocery category representative image') : ($products[0]['name'] ?? app_translate('Fresh grocery essentials'))) ?>"><?php endif; ?>
             <?php $productImage = $heroProductImage; require __DIR__ . '/../parts/product-image-caption.php'; ?>
-            <div class="hero-price"><span>Shop groceries</span><strong>Daily needs</strong></div>
+            <div class="hero-price"><span><?= esc(app_translate('Shop groceries')) ?></span><strong><?= esc(app_translate('Daily needs')) ?></strong></div>
         </div>
     </div>
 </section>
@@ -119,9 +119,9 @@ $homeContentHtml = is_array($homeContentBlocks) ? site_content_blocks_html($home
 <?php endif; ?>
 
 <?php if ($homepageBanners): ?>
-<section class="home-banners" aria-label="Marketplace offers">
+<section class="home-banners" aria-label="<?= esc(app_translate('Marketplace offers')) ?>">
     <div class="container">
-        <div class="home-banner-carousel" data-banner-carousel role="region" aria-roledescription="carousel" aria-label="Marketplace offers">
+        <div class="home-banner-carousel" data-banner-carousel role="region" aria-roledescription="carousel" aria-label="<?= esc(app_translate('Marketplace offers')) ?>">
             <div class="home-banner-grid">
                 <?php foreach ($homepageBanners as $index => $banner): ?>
                     <article class="home-banner" data-banner-slide aria-roledescription="slide" aria-label="<?= (int)$index + 1 ?> of <?= count($homepageBanners) ?>">
@@ -133,10 +133,10 @@ $homeContentHtml = is_array($homeContentBlocks) ? site_content_blocks_html($home
                 <?php endforeach; ?>
             </div>
             <div class="home-banner-controls" data-banner-controls hidden>
-                <button type="button" data-banner-previous aria-label="Previous banner">Previous</button>
-                <div class="home-banner-dots" data-banner-dots aria-label="Choose a banner"></div>
-                <button type="button" data-banner-toggle aria-label="Pause automatic banner rotation">Pause</button>
-                <button type="button" data-banner-next aria-label="Next banner">Next</button>
+                <button type="button" data-banner-previous aria-label="<?= esc(app_translate('Previous banner')) ?>"><?= esc(app_translate('Previous')) ?></button>
+                <div class="home-banner-dots" data-banner-dots aria-label="<?= esc(app_translate('Choose a banner')) ?>"></div>
+                <button type="button" data-banner-toggle aria-label="<?= esc(app_translate('Pause automatic banner rotation')) ?>"><?= esc(app_translate('Pause')) ?></button>
+                <button type="button" data-banner-next aria-label="<?= esc(app_translate('Next banner')) ?>"><?= esc(app_translate('Next')) ?></button>
             </div>
         </div>
     </div>
@@ -148,8 +148,8 @@ $homeContentHtml = is_array($homeContentBlocks) ? site_content_blocks_html($home
     <div class="container">
         <details class="category-disclosure" open>
             <summary class="category-toggle">
-                <span>Shop by category</span>
-                <span class="category-toggle-count"><?= count($categories) ?> categories</span>
+                <span><?= esc(app_translate('Shop by category')) ?></span>
+                <span class="category-toggle-count"><?= count($categories) ?> <?= esc(app_translate('categories')) ?></span>
             </summary>
             <div class="category-row">
                 <?php foreach ($categories as $category): ?>
@@ -167,13 +167,13 @@ $homeContentHtml = is_array($homeContentBlocks) ? site_content_blocks_html($home
 <section class="section">
     <div class="container">
         <div class="section-heading">
-            <div><p class="section-label">Popular essentials</p><h2>Everyday grocery deals</h2></div>
-            <a href="<?= esc(app_url('shop')) ?>">View all products →</a>
+            <div><p class="section-label"><?= esc(app_translate('Popular essentials')) ?></p><h2><?= esc(app_translate('Everyday grocery deals')) ?></h2></div>
+            <a href="<?= esc(app_url('shop')) ?>"><?= esc(app_translate('View all products →')) ?></a>
         </div>
         <?php if ($homeError): ?>
             <p class="form-error" role="alert"><?= esc($homeError) ?></p>
         <?php elseif (!$products): ?>
-            <div class="empty-state"><h2>Products coming soon</h2><p>Approved seller products will appear here.</p></div>
+            <div class="empty-state"><h2><?= esc(app_translate('Products coming soon')) ?></h2><p><?= esc(app_translate('Approved seller products will appear here.')) ?></p></div>
         <?php else: ?>
             <div class="product-grid">
                 <?php foreach ($products as $product): ?>
@@ -188,10 +188,10 @@ $homeContentHtml = is_array($homeContentBlocks) ? site_content_blocks_html($home
 <section class="section personalized-products">
     <div class="container">
         <div class="section-heading">
-            <div><p class="section-label">Based on your orders and saved items</p><h2>Picked for you</h2></div>
-            <a href="<?= esc(app_url('shop')) ?>">Explore more →</a>
+            <div><p class="section-label"><?= esc(app_translate('Based on your orders and saved items')) ?></p><h2><?= esc(app_translate('Picked for you')) ?></h2></div>
+            <a href="<?= esc(app_url('shop')) ?>"><?= esc(app_translate('Explore more →')) ?></a>
         </div>
-        <?php if ($personalizedCategories): ?><p>Categories you shop: <?= esc(implode(', ', $personalizedCategories)) ?></p><?php endif; ?>
+        <?php if ($personalizedCategories): ?><p><?= esc(app_translate('Categories you shop:')) ?> <?= esc(implode(', ', $personalizedCategories)) ?></p><?php endif; ?>
         <div class="product-grid">
             <?php foreach ($personalizedProducts as $product): ?>
                 <?php require __DIR__ . '/../parts/product-card.php'; ?>
@@ -204,12 +204,12 @@ $homeContentHtml = is_array($homeContentBlocks) ? site_content_blocks_html($home
 <section class="seller-banner">
     <div class="container seller-grid">
         <div>
-            <p class="section-label light">Grow with us</p>
-            <h2>Have a product?<br><em>Start selling today.</em></h2>
+            <p class="section-label light"><?= esc(app_translate('Grow with us')) ?></p>
+            <h2><?= app_translate('Have a product?<br><em>Start selling today.</em>') ?></h2>
         </div>
         <div>
-            <p>Register your grocery shop, manage products, receive orders and grow across India.</p>
-            <a class="button orange" href="<?= esc(app_url('vendor-register')) ?>">Open your store</a>
+            <p><?= esc(app_translate('Register your grocery shop, manage products, receive orders and grow across India.')) ?></p>
+            <a class="button orange" href="<?= esc(app_url('vendor-register')) ?>"><?= esc(app_translate('Open your store')) ?></a>
         </div>
     </div>
 </section>
