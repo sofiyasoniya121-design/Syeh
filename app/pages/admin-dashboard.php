@@ -898,45 +898,45 @@ if ($activeAdminTab === 'database-migrations' && $isTopAdmin) {
 }
 ?>
 <section class="panel-page admin-panel"><div class="container panel-layout">
-<details class="panel-sidebar panel-sidebar-drawer" open><summary>Admin Panel navigation</summary>
-<strong>Admin Panel</strong>
+<details class="panel-sidebar panel-sidebar-drawer" open><summary><?= esc(app_translate('Admin Panel navigation')) ?></summary>
+<strong><?= esc(app_translate('Admin Panel')) ?></strong>
 <?php foreach ($adminMenuSections as $sectionLabel => $sectionTabs): ?>
 <?php $visibleSectionTabs = array_values(array_filter($sectionTabs, $adminTabAllowed)); ?>
 <?php if ($visibleSectionTabs): ?>
 <details class="admin-menu-section" <?= in_array($activeAdminTab, $visibleSectionTabs, true) ? 'open' : '' ?>>
-<summary><?= esc($sectionLabel) ?></summary>
+<summary><?= esc(app_translate($sectionLabel)) ?></summary>
 <?php foreach ($visibleSectionTabs as $tab): ?>
 <?php [$label, $capability] = $adminTabs[$tab]; ?>
-<a data-admin-nav-link href="<?= esc(app_url('admin-dashboard', ['tab' => $tab])) ?>"<?= $activeAdminTab === $tab ? ' class="active" aria-current="page"' : '' ?>><?= esc($label) ?></a>
+<a data-admin-nav-link href="<?= esc(app_url('admin-dashboard', ['tab' => $tab])) ?>"<?= $activeAdminTab === $tab ? ' class="active" aria-current="page"' : '' ?>><?= esc(app_translate($label)) ?></a>
 <?php endforeach; ?>
 </details>
 <?php endif; ?>
 <?php endforeach; ?>
-<?php if ($adminCan('manage_support')): ?><a data-admin-nav-link href="<?= esc(app_url('support')) ?>">Support inbox</a><?php endif; ?>
-<?php if (in_array((string)($user['role'] ?? ''), ['admin', 'super_admin'], true)): ?><a data-admin-nav-link href="<?= esc(app_url('', ['page' => 'content-manager'])) ?>">Page content</a><?php endif; ?>
-<?php if ($adminCan('view_audit')): ?><a data-admin-nav-link href="<?= esc(app_url('', ['page' => 'link-watchdog'])) ?>">Link Watchdog</a><?php endif; ?>
-<?php if ($adminCan('export_orders')): ?><a href="<?= esc(app_url('admin-dashboard', ['export' => 'orders'])) ?>">Export orders CSV</a><?php endif; ?>
+<?php if ($adminCan('manage_support')): ?><a data-admin-nav-link href="<?= esc(app_url('support')) ?>"><?= esc(app_translate('Support inbox')) ?></a><?php endif; ?>
+<?php if (in_array((string)($user['role'] ?? ''), ['admin', 'super_admin'], true)): ?><a data-admin-nav-link href="<?= esc(app_url('', ['page' => 'content-manager'])) ?>"><?= esc(app_translate('Page content')) ?></a><?php endif; ?>
+<?php if ($adminCan('view_audit')): ?><a data-admin-nav-link href="<?= esc(app_url('', ['page' => 'link-watchdog'])) ?>"><?= esc(app_translate('Link Watchdog')) ?></a><?php endif; ?>
+<?php if ($adminCan('export_orders')): ?><a href="<?= esc(app_url('admin-dashboard', ['export' => 'orders'])) ?>"><?= esc(app_translate('Export orders CSV')) ?></a><?php endif; ?>
 </details>
-<main id="admin-content" data-active-admin-tab="<?= esc($activeAdminTab) ?>"><div class="panel-heading"><div><p>Marketplace control</p><h1><?= esc($adminTabs[$activeAdminTab][0]) ?></h1></div><div><a class="button ghost" href="<?= esc(app_url('account')) ?>">Edit profile</a><?php if ($adminCan('export_orders')): ?> <a class="button primary" href="<?= esc(app_url('admin-dashboard', ['export' => 'orders'])) ?>">Export orders CSV</a><?php endif; ?></div></div>
-<?php if ($adminError): ?><p class="form-error" role="alert"><?= esc($adminError) ?></p><?php endif; ?>
-<?php if ($adminSuccess): ?><p class="form-success" role="status"><?= esc($adminSuccess) ?></p><?php endif; ?>
+<main id="admin-content" data-active-admin-tab="<?= esc($activeAdminTab) ?>"><div class="panel-heading"><div><p><?= esc(app_translate('Marketplace control')) ?></p><h1><?= esc(app_translate($adminTabs[$activeAdminTab][0])) ?></h1></div><div><a class="button ghost" href="<?= esc(app_url('account')) ?>"><?= esc(app_translate('Edit profile')) ?></a><?php if ($adminCan('export_orders')): ?> <a class="button primary" href="<?= esc(app_url('admin-dashboard', ['export' => 'orders'])) ?>"><?= esc(app_translate('Export orders CSV')) ?></a><?php endif; ?></div></div>
+<?php if ($adminError): ?><p class="form-error" role="alert"><?= esc(app_translate($adminError)) ?></p><?php endif; ?>
+<?php if ($adminSuccess): ?><p class="form-success" role="status"><?= esc(app_translate($adminSuccess)) ?></p><?php endif; ?>
 <?php if ($activeAdminTab === 'overview'): ?>
 <?php if ($adminCan('manage_sellers') || $adminCan('manage_products') || $adminCan('manage_orders') || $adminCan('manage_customers') || $adminCan('view_financials')): ?>
 <div class="stat-grid">
-<?php if ($adminCan('manage_sellers')): ?><article><span>Active sellers</span><strong><?= $activeSellerCount ?></strong><small><?= $pendingSellerCount ?> pending</small></article><?php endif; ?>
-<?php if ($adminCan('manage_products')): ?><article><span>Active listings</span><strong><?= $productCount ?></strong><small>Approved products</small></article><?php endif; ?>
-<?php if ($adminCan('manage_orders')): ?><article><span>Orders</span><strong><?= $orderCount ?></strong><small>All recorded orders</small></article><?php endif; ?>
-<?php if ($adminCan('manage_customers')): ?><article><span>Customers</span><strong><?= $customerCount ?></strong><small>Customer accounts</small></article><?php endif; ?>
-<?php if ($adminCan('view_financials')): ?><article><span>Paid GMV</span><strong>₹<?= number_format($paidGmv, 2) ?></strong><small>Orders marked paid</small></article><?php endif; ?>
+<?php if ($adminCan('manage_sellers')): ?><article><span><?= esc(app_translate('Active sellers')) ?></span><strong><?= $activeSellerCount ?></strong><small><?= sprintf(app_translate('%d pending'), $pendingSellerCount) ?></small></article><?php endif; ?>
+<?php if ($adminCan('manage_products')): ?><article><span><?= esc(app_translate('Active listings')) ?></span><strong><?= $productCount ?></strong><small><?= esc(app_translate('Approved products')) ?></small></article><?php endif; ?>
+<?php if ($adminCan('manage_orders')): ?><article><span><?= esc(app_translate('Orders')) ?></span><strong><?= $orderCount ?></strong><small><?= esc(app_translate('All recorded orders')) ?></small></article><?php endif; ?>
+<?php if ($adminCan('manage_customers')): ?><article><span><?= esc(app_translate('Customers')) ?></span><strong><?= $customerCount ?></strong><small><?= esc(app_translate('Customer accounts')) ?></small></article><?php endif; ?>
+<?php if ($adminCan('view_financials')): ?><article><span><?= esc(app_translate('Paid GMV')) ?></span><strong>₹<?= number_format($paidGmv, 2) ?></strong><small><?= esc(app_translate('Orders marked paid')) ?></small></article><?php endif; ?>
 </div>
 <?php endif; ?>
-<?php if ($adminCan('manage_support')): ?><div class="panel-card admin-quick-action"><div class="panel-card-head"><h2>Customer support</h2><a class="button primary" href="<?= esc(app_url('support')) ?>">Open support inbox</a></div><p>Review and reply to customer and seller support tickets.</p></div><?php endif; ?>
-<?php if ($adminCan('view_audit')): ?><div class="panel-card admin-quick-action"><div class="panel-card-head"><h2>Link Watchdog</h2><div>
-<form method="post" action="<?= esc(app_url('', ['page' => 'link-watchdog'])) ?>"><?= csrf_field() ?><button class="button primary" name="action" value="run_full">Run Watchdog Now</button></form>
-<form method="post" action="<?= esc(app_url('', ['page' => 'link-watchdog'])) ?>"><?= csrf_field() ?><button class="button ghost" name="action" value="test_error_capture">Test error capture</button></form>
-<a class="button ghost" href="<?= esc(app_url('', ['page' => 'link-watchdog', 'view' => 'errors'])) ?>">Show all</a>
-<a class="button ghost" href="<?= esc(app_url('', ['page' => 'link-watchdog'])) ?>">Link Watchdog</a>
-</div></div><p>Scan registered pages and internal links; review scheduled audits and errors.</p></div><?php endif; ?>
+<?php if ($adminCan('manage_support')): ?><div class="panel-card admin-quick-action"><div class="panel-card-head"><h2><?= esc(app_translate('Customer support')) ?></h2><a class="button primary" href="<?= esc(app_url('support')) ?>"><?= esc(app_translate('Open support inbox')) ?></a></div><p><?= esc(app_translate('Review and reply to customer and seller support tickets.')) ?></p></div><?php endif; ?>
+<?php if ($adminCan('view_audit')): ?><div class="panel-card admin-quick-action"><div class="panel-card-head"><h2><?= esc(app_translate('Link Watchdog')) ?></h2><div>
+<form method="post" action="<?= esc(app_url('', ['page' => 'link-watchdog'])) ?>"><?= csrf_field() ?><button class="button primary" name="action" value="run_full"><?= esc(app_translate('Run Watchdog Now')) ?></button></form>
+<form method="post" action="<?= esc(app_url('', ['page' => 'link-watchdog'])) ?>"><?= csrf_field() ?><button class="button ghost" name="action" value="test_error_capture"><?= esc(app_translate('Test error capture')) ?></button></form>
+<a class="button ghost" href="<?= esc(app_url('', ['page' => 'link-watchdog', 'view' => 'errors'])) ?>"><?= esc(app_translate('Show all')) ?></a>
+<a class="button ghost" href="<?= esc(app_url('', ['page' => 'link-watchdog'])) ?>"><?= esc(app_translate('Link Watchdog')) ?></a>
+</div></div><p><?= esc(app_translate('Scan registered pages and internal links; review scheduled audits and errors.')) ?></p></div><?php endif; ?>
 <?php endif; ?>
 <?php if (in_array($activeAdminTab, ['seller-applications', 'seller-bank-accounts', 'products', 'product-moderation'], true)): ?>
 <div class="admin-grid"><?php if ($activeAdminTab === 'products' && $adminCan('manage_products')): ?><div class="panel-card admin-products-panel" id="admin-products"><div class="panel-card-head"><h2>All store products</h2><span><?= number_format($adminProductCount) ?> product(s)</span></div>

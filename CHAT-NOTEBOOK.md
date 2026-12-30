@@ -148,6 +148,7 @@
 - [MIGRATION-PENDING] Gift/delivery-date migration `021-order-delivery-preferences.sql`.
 - ✅ [PUSHED] Added optional Hindi/English session-persisted language selection and translated shared navigation, homepage, shop/search, product details, cart, checkout, account settings, wishlist, order history, login, registration and OTP screens.
 - ✅ [DONE] Extended Hindi/English localization to seller registration and dashboard, including products and nutrition/ingredient fields, coupons, inventory suggestions, analytics, store/bank profiles, orders, returns, payouts and action feedback. Admin and policy content remains planned.
+- ✅ [DONE] Localized the Admin dashboard sidebar, tab labels, overview metrics and quick actions in Hindi; other Admin management screens and policy content remain planned.
 - ✅ [PUSHED] Browser speech-to-text search in English or Hindi; requires a supported browser and explicit microphone permission.
 - [PLANNED] Image/barcode search.
 - ✅ [PUSHED] Homepage popular products use view counts; signed-in customer recommendations use paid-order and wishlist category signals while excluding the popular products already shown.
