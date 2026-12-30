@@ -167,7 +167,7 @@ if (in_array($action, ['create_coupon', 'update_coupon', 'deactivate_coupon', 'a
         $sellerError = 'The coupon could not be saved. Please try again.';
     }
 }
-if (in_array($action, ['add', 'import_workbook', 'import_product_url', 'save_imported_seller_product', 'edit', 'delete', 'update_store', 'update_bank_details', 'toggle_store', 'update_shipment', 'request_payout', 'approve_return', 'reject_return', 'update_return_pickup'], true)) {
+if (in_array($action, ['add', 'import_workbook', 'import_product_url', 'save_imported_seller_product', 'edit', 'delete', 'update_store', 'update_bank_details', 'toggle_store', 'update_shipment', 'request_payout', 'approve_return', 'reject_return', 'update_return_pickup', 'update_payout_schedule'], true)) {
     require_csrf();
     try {
         $pdo = db();
@@ -408,6 +408,19 @@ if (in_array($action, ['add', 'import_workbook', 'import_product_url', 'save_imp
                 'counted_stock' => $cycleCount['counted_stock'],
             ]);
             $sellerSuccess = sprintf(app_translate('Physical count saved for %s: %d → %d.'), (string)$countedProduct['name'], $previousStock, $cycleCount['counted_stock']);
+        } elseif ($action === 'update_payout_schedule') {
+            $scheduleEnabled = filter_var($_POST['payout_schedule_enabled'] ?? null, FILTER_VALIDATE_INT);
+            $minimum = filter_var($_POST['payout_schedule_minimum'] ?? null, FILTER_VALIDATE_FLOAT);
+            $day = filter_var($_POST['payout_schedule_day'] ?? null, FILTER_VALIDATE_INT);
+            if ($scheduleEnabled === false || !in_array($scheduleEnabled, [0, 1], true)
+                || $minimum === false || $minimum < 1 || $minimum > 99999999.99
+                || $day === false || $day < 1 || $day > 28) {
+                throw new InvalidArgumentException('Choose a valid payout schedule, minimum amount, and day from 1 to 28.');
+            }
+            $scheduleUpdate = $pdo->prepare("UPDATE vendors SET payout_schedule_enabled=?,payout_schedule_minimum=?,payout_schedule_day=? WHERE id=? AND user_id=? AND status='approved'");
+            $scheduleUpdate->execute([$scheduleEnabled, round($minimum, 2), $day, $vendorId, (int)$user['id']]);
+            audit_log('seller_payout_schedule_updated', ['vendor_id' => $vendorId, 'enabled' => $scheduleEnabled, 'minimum' => round($minimum, 2), 'day' => $day]);
+            $sellerSuccess = 'Payout schedule preferences saved.';
         } elseif ($action === 'toggle_store') {
             $storeOpen = filter_var($_POST['store_open'] ?? null, FILTER_VALIDATE_INT);
             if ($storeOpen === false || !in_array($storeOpen, [0, 1], true)) {
@@ -701,6 +714,15 @@ try {
     $storeStmt = $pdo->prepare('SELECT shop_name,shop_description,phone,address,city,state,pincode,store_open FROM vendors WHERE id=? AND user_id=?');
     $storeStmt->execute([$vendorId, (int)$user['id']]);
     $storeProfile = $storeStmt->fetch(PDO::FETCH_ASSOC) ?: [];
+    try {
+        $payoutScheduleStmt = $pdo->prepare('SELECT payout_schedule_enabled,payout_schedule_minimum,payout_schedule_day FROM vendors WHERE id=? AND user_id=?');
+        $payoutScheduleStmt->execute([$vendorId, (int)$user['id']]);
+        $storeProfile = array_merge($storeProfile, $payoutScheduleStmt->fetch(PDO::FETCH_ASSOC) ?: []);
+    } catch (PDOException $e) {
+        $storeProfile['payout_schedule_enabled'] = 0;
+        $storeProfile['payout_schedule_minimum'] = 1000;
+        $storeProfile['payout_schedule_day'] = 1;
+    }
 
     $paidSalesStmt = $pdo->prepare("SELECT COALESCE(SUM(oi.subtotal),0) FROM orders o INNER JOIN order_items oi ON oi.order_id=o.id INNER JOIN order_shipments s ON s.order_id=o.id AND s.vendor_id=oi.vendor_id AND s.status='delivered' WHERE oi.vendor_id=? AND o.payment_status='paid'");
     $paidSalesStmt->execute([$vendorId]);
@@ -1004,6 +1026,7 @@ if ($activeSellerTab === 'products') {
 <?php if (!$sellerReturnRequests): ?><p><?= esc(app_translate('No return requests for your store.')) ?></p><?php else: ?><?php foreach ($sellerReturnRequests as $request): ?><div class="moderation-row"><div><strong><?= esc($request['order_number']) ?> · <?= esc($request['customer_name']) ?></strong><span><?= esc($request['reason']) ?> · <?= esc(app_translate(ucfirst($request['status']))) ?> · <?= esc(app_translate(ucwords(str_replace('_', ' ', (string)($request['pickup_status'] ?? 'not_requested'))))) ?></span></div><?php if ($request['status'] === 'pending'): ?><form method="post" class="form-grid"><?= csrf_field() ?><input type="hidden" name="id" value="<?= (int)$request['id'] ?>"><input name="resolution_note" maxlength="1000" placeholder="<?= esc(app_translate('Decision note')) ?>"><button name="action" value="approve_return" type="submit"><?= esc(app_translate('Approve')) ?></button><button name="action" value="reject_return" type="submit"><?= esc(app_translate('Reject')) ?></button></form><?php elseif ($request['status'] === 'approved'): ?><form method="post" class="form-grid"><?= csrf_field() ?><input type="hidden" name="action" value="update_return_pickup"><input type="hidden" name="id" value="<?= (int)$request['id'] ?>"><label><span><?= esc(app_translate('Pickup status')) ?></span><select name="pickup_status" required><option value="scheduled"><?= esc(app_translate('Scheduled')) ?></option><option value="picked_up"><?= esc(app_translate('Picked up')) ?></option><option value="received"><?= esc(app_translate('Received')) ?></option></select></label><label><span><?= esc(app_translate('Pickup date')) ?></span><input name="pickup_scheduled_at" type="datetime-local" value="<?= esc($request['pickup_scheduled_at'] ? date('Y-m-d\\TH:i', strtotime((string)$request['pickup_scheduled_at'])) : '') ?>"></label><label><span><?= esc(app_translate('Pickup tracking ID')) ?></span><input name="pickup_tracking_id" maxlength="100" value="<?= esc($request['pickup_tracking_id'] ?? '') ?>"></label><label class="full"><span><?= esc(app_translate('Pickup note')) ?></span><input name="pickup_note" maxlength="1000" value="<?= esc($request['pickup_note'] ?? '') ?>"></label><button type="submit"><?= esc(app_translate('Update pickup')) ?></button></form><?php endif; ?></div><?php endforeach; ?><?php endif; ?></div>
 <?php elseif ($activeSellerTab === 'payouts'): ?>
 <div class="panel-card" id="seller-payouts"><div class="panel-card-head"><h2><?= esc(app_translate('Payout requests & history')) ?></h2><p><?= esc(app_translate('Available estimate:')) ?> <strong>₹<?= number_format($availablePayout, 2) ?></strong>. <?= esc(app_translate('Pending and approved requests are reserved.')) ?></p></div>
+<form method="post" class="form-grid"><?= csrf_field() ?><input type="hidden" name="action" value="update_payout_schedule"><label><span><?= esc(app_translate('Enable payout schedule')) ?></span><select name="payout_schedule_enabled"><option value="1" <?= ((int)($storeProfile['payout_schedule_enabled'] ?? 0) === 1) ? 'selected' : '' ?>><?= esc(app_translate('Enabled')) ?></option><option value="0" <?= ((int)($storeProfile['payout_schedule_enabled'] ?? 0) !== 1) ? 'selected' : '' ?>><?= esc(app_translate('Disabled')) ?></option></select></label><label><span><?= esc(app_translate('Minimum payout amount')) ?></span><input name="payout_schedule_minimum" type="number" min="1" max="99999999.99" step="0.01" value="<?= esc($storeProfile['payout_schedule_minimum'] ?? '1000.00') ?>" required></label><label><span><?= esc(app_translate('Preferred payout day')) ?></span><input name="payout_schedule_day" type="number" min="1" max="28" step="1" value="<?= esc($storeProfile['payout_schedule_day'] ?? '1') ?>" required></label><button class="button ghost" type="submit"><?= esc(app_translate('Save payout schedule')) ?></button></form>
 <form method="post" class="form-grid"><?= csrf_field() ?><input type="hidden" name="action" value="request_payout"><label><span><?= esc(app_translate('Request amount')) ?></span><input type="number" name="amount" min="1" max="<?= esc(number_format($availablePayout, 2, '.', '')) ?>" step="0.01" required></label><button class="button primary" type="submit" <?= $availablePayout < 1 ? 'disabled' : '' ?>><?= esc(app_translate('Request payout')) ?></button></form>
 <h3><?= esc(app_translate('Download earnings and payout statement')) ?></h3><p><?= esc(app_translate('Includes paid orders delivered in the selected dates, allocated coupon discounts, commission using your current rate, and payout requests made in that period. Historical commission rates are not stored, so past earnings are estimates.')) ?></p>
 <form method="get" action="<?= esc(app_url('seller-dashboard')) ?>" class="form-grid"><input type="hidden" name="tab" value="payouts"><input type="hidden" name="export" value="settlement_csv"><label><span><?= esc(app_translate('From')) ?></span><input type="date" name="from" value="<?= esc($defaultSalesReportRange['from']) ?>" required></label><label><span><?= esc(app_translate('To')) ?></span><input type="date" name="to" value="<?= esc($defaultSalesReportRange['to']) ?>" required></label><button class="button primary" type="submit"><?= esc(app_translate('Download settlement CSV')) ?></button></form>

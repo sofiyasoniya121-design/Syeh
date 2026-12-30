@@ -262,6 +262,7 @@
 - [PLANNED] Return pickup workflow.
 - ✅ [DONE] Approved seller returns now expose pickup scheduling, tracking ID, pickup note and picked-up/received status fields; provider-generated physical pickup remains blocked by courier credentials.
 - [PLANNED] Scheduled seller payouts.
+- ✅ [DONE] Seller payout schedule preferences are configurable for enabled/disabled state, minimum amount and preferred monthly day; automatic provider execution remains blocked by payout-provider credentials and scheduling infrastructure.
 - [PLANNED] Coupon eligibility rules.
 - ✅ [DONE] Cashfree payment reconciliation code.
 - [PLANNED] Unified payment settlement ledger.

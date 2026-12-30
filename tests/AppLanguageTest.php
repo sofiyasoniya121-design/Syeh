@@ -61,6 +61,7 @@ assertAppLanguageSame('वर्कबुक समीक्षा पूर्�
 assertAppLanguageSame('सहायता अनुरोध शुरू करें', app_translate('Start a support request'), 'Support request controls should translate to Hindi.');
 assertAppLanguageSame('इस पिन कोड के लिए अभी डिलीवरी उपलब्ध नहीं है।', app_translate('Delivery is not currently available for this PIN code.'), 'Checkout serviceability feedback should translate to Hindi.');
 assertAppLanguageSame('पिकअप स्थिति', app_translate('Pickup status'), 'Return pickup controls should translate to Hindi.');
+assertAppLanguageSame('भुगतान शेड्यूल सेव करें', app_translate('Save payout schedule'), 'Seller payout schedule controls should translate to Hindi.');
 assertAppLanguageSame('पेज सामग्री', app_translate('Page content'), 'Page Content CMS should translate to Hindi.');
 assertAppLanguageSame('आपका सहायता अनुरोध भेज दिया गया है।', app_translate('Your support request has been submitted.'), 'Support feedback should translate to Hindi.');
 assertAppLanguageSame('बहुत अधिक प्रयास हुए। 15 सेकंड बाद फिर प्रयास करें।', sprintf(app_translate('Too many attempts. Try again in %d seconds.'), 15), 'Security lockout feedback should include its duration in Hindi.');
