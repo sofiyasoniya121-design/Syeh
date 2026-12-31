@@ -26,6 +26,8 @@ jobs:
         run: php tests/AdminExportAuthorizationTest.php
       - name: Validate seller sales reports and analytics
         run: php tests/SellerSalesReportTest.php
+      - name: Validate seller inventory workbook updates
+        run: php tests/SellerInventoryImportTest.php
       - name: Validate seller settlement statements
         run: php tests/SellerSettlementStatementTest.php
       - name: Validate customer cart persistence
@@ -52,6 +54,8 @@ jobs:
         run: php tests/AdminNestedMenuTest.php
       - name: Validate admin migration runner
         run: php tests/AdminMigrationTest.php
+      - name: Validate product temperature logs
+        run: php tests/ProductTemperatureLogTest.php
       - name: Validate Link Watchdog
         run: php tests/LinkWatchdogTest.php
       - name: Validate admin two-factor authentication

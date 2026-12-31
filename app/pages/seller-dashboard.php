@@ -3,6 +3,8 @@ require_once __DIR__ . '/../parts/seller-product-xlsx.php';
 require_once __DIR__ . '/../product-images.php';
 require_once __DIR__ . '/../order-delivery-preferences.php';
 require_once __DIR__ . '/../inventory-cycle-counts.php';
+require_once __DIR__ . '/../inventory-temperature-logs.php';
+require_once __DIR__ . '/../seller-inventory-import.php';
 
 if (!$user || (string)($user['role'] ?? '') !== 'seller') {
     require_role(['seller'], 'seller-login');
@@ -167,11 +169,20 @@ if (in_array($action, ['create_coupon', 'update_coupon', 'deactivate_coupon', 'a
         $sellerError = 'The coupon could not be saved. Please try again.';
     }
 }
-if (in_array($action, ['add', 'import_workbook', 'import_product_url', 'save_imported_seller_product', 'edit', 'delete', 'update_store', 'update_bank_details', 'toggle_store', 'update_shipment', 'request_payout', 'approve_return', 'reject_return', 'update_return_pickup', 'update_payout_schedule'], true)) {
+if (in_array($action, ['add', 'import_workbook', 'import_product_url', 'save_imported_seller_product', 'edit', 'delete', 'update_store', 'update_bank_details', 'toggle_store', 'update_shipment', 'request_payout', 'approve_return', 'reject_return', 'update_return_pickup', 'update_payout_schedule', 'record_product_temperature'], true)) {
     require_csrf();
     try {
         $pdo = db();
-        if ($action === 'import_product_url') {
+        if ($action === 'record_product_temperature') {
+            $temperatureReading = normalize_product_temperature_log($_POST);
+            record_seller_product_temperature($pdo, $vendorId, (int)$user['id'], $temperatureReading);
+            audit_log('seller_product_temperature_logged', [
+                'vendor_id' => $vendorId,
+                'product_id' => $temperatureReading['product_id'],
+                'temperature_c' => $temperatureReading['temperature_c'],
+            ]);
+            $sellerSuccess = 'Temperature reading saved.';
+        } elseif ($action === 'import_product_url') {
             $sourceUrl = trim((string)($_POST['product_url'] ?? ''));
             $sellerProductImportUrl = $sourceUrl;
             try {
@@ -207,64 +218,90 @@ if (in_array($action, ['add', 'import_workbook', 'import_product_url', 'save_imp
         } elseif ($action === 'import_workbook') {
             $workbookRows = parse_seller_product_xlsx_upload($_FILES['product_workbook'] ?? []);
             $preparedImport = prepare_seller_product_xlsx_rows($workbookRows);
-            $pdo->beginTransaction();
-            $vendorLock = $pdo->prepare("SELECT id FROM vendors WHERE id=? AND user_id=? AND status='approved' FOR UPDATE");
-            $vendorLock->execute([$vendorId, (int)$user['id']]);
-            if (!$vendorLock->fetchColumn()) {
-                throw new RuntimeException('Your approved store could not be verified.');
+            $importModeInput = $_POST['import_mode'] ?? 'add_products';
+            if (!is_string($importModeInput)) {
+                throw new InvalidArgumentException('Choose whether to add products or update existing inventory.');
             }
-
-            $findBySku = $pdo->prepare("SELECT id,name,unit FROM products WHERE vendor_id=? AND sku=? AND status<>'deleted' ORDER BY id LIMIT 1 FOR UPDATE");
-            $findUnassignedMatch = $pdo->prepare("SELECT id FROM products WHERE vendor_id=? AND sku IS NULL AND name=? AND unit=? AND status<>'deleted' ORDER BY id LIMIT 1 FOR UPDATE");
-            $linkExisting = $pdo->prepare("UPDATE products SET sku=?,brand=COALESCE(NULLIF(brand,''),?) WHERE id=? AND vendor_id=? AND sku IS NULL");
-            $insertProduct = $pdo->prepare("INSERT INTO products (vendor_id,master_catalog_id,name,slug,sku,category,description,price,mrp,stock,unit,image_url,brand,status) VALUES (?,NULL,?,?,?,?,?,?,?,?,?,?,?,'pending')");
-            $createdCount = 0;
-            $matchedCount = 0;
-            foreach ($preparedImport['products'] as $product) {
-                $findBySku->execute([$vendorId, $product['sku']]);
-                $existingBySku = $findBySku->fetch(PDO::FETCH_ASSOC);
-                if ($existingBySku) {
-                    if ((string)$existingBySku['name'] !== $product['name'] || (string)$existingBySku['unit'] !== $product['unit']) {
-                        throw new InvalidArgumentException('Excel row ' . $product['row_number'] . ': SKU "' . $product['sku'] . '" already belongs to a different product.');
-                    }
-                    $matchedCount++;
-                    continue;
-                }
-
-                $findUnassignedMatch->execute([$vendorId, $product['name'], $product['unit']]);
-                $existingByName = $findUnassignedMatch->fetchColumn();
-                if ($existingByName) {
-                    $linkExisting->execute([$product['sku'], $product['brand'], (int)$existingByName, $vendorId]);
-                    $matchedCount++;
-                    continue;
-                }
-
-                $slugBase = strtolower(trim((string)preg_replace('/[^a-z0-9]+/i', '-', $product['name']), '-'));
-                $slug = ($slugBase !== '' ? $slugBase : 'product') . '-' . bin2hex(random_bytes(4));
-                $insertProduct->execute([
+            $importMode = $importModeInput;
+            if ($importMode === 'update_inventory') {
+                $inventoryUpdate = update_seller_inventory_from_xlsx(
+                    $pdo,
                     $vendorId,
-                    $product['name'],
-                    $slug,
-                    $product['sku'],
-                    $product['category'],
-                    $product['description'],
-                    $product['price'],
-                    $product['mrp'],
-                    $product['stock'],
-                    $product['unit'],
-                    $product['image_url'],
-                    $product['brand'] !== '' ? $product['brand'] : null,
+                    (int)$user['id'],
+                    $preparedImport['products']
+                );
+                audit_log('seller_bulk_inventory_updated', [
+                    'vendor_id' => $vendorId,
+                    'updated_count' => $inventoryUpdate['updated_count'],
+                    'excluded_count' => $preparedImport['excluded'],
                 ]);
-                $createdCount++;
+                $sellerSuccess = sprintf(
+                    app_translate('Excel inventory update completed: %d product(s) updated; %d row(s) marked NO were skipped.'),
+                    $inventoryUpdate['updated_count'],
+                    $preparedImport['excluded']
+                );
+            } elseif ($importMode === 'add_products') {
+                $pdo->beginTransaction();
+                $vendorLock = $pdo->prepare("SELECT id FROM vendors WHERE id=? AND user_id=? AND status='approved' FOR UPDATE");
+                $vendorLock->execute([$vendorId, (int)$user['id']]);
+                if (!$vendorLock->fetchColumn()) {
+                    throw new RuntimeException('Your approved store could not be verified.');
+                }
+
+                $findBySku = $pdo->prepare("SELECT id,name,unit FROM products WHERE vendor_id=? AND sku=? AND status<>'deleted' ORDER BY id LIMIT 1 FOR UPDATE");
+                $findUnassignedMatch = $pdo->prepare("SELECT id FROM products WHERE vendor_id=? AND sku IS NULL AND name=? AND unit=? AND status<>'deleted' ORDER BY id LIMIT 1 FOR UPDATE");
+                $linkExisting = $pdo->prepare("UPDATE products SET sku=?,brand=COALESCE(NULLIF(brand,''),?) WHERE id=? AND vendor_id=? AND sku IS NULL");
+                $insertProduct = $pdo->prepare("INSERT INTO products (vendor_id,master_catalog_id,name,slug,sku,category,description,price,mrp,stock,unit,image_url,brand,status) VALUES (?,NULL,?,?,?,?,?,?,?,?,?,?,?,'pending')");
+                $createdCount = 0;
+                $matchedCount = 0;
+                foreach ($preparedImport['products'] as $product) {
+                    $findBySku->execute([$vendorId, $product['sku']]);
+                    $existingBySku = $findBySku->fetch(PDO::FETCH_ASSOC);
+                    if ($existingBySku) {
+                        if ((string)$existingBySku['name'] !== $product['name'] || (string)$existingBySku['unit'] !== $product['unit']) {
+                            throw new InvalidArgumentException('Excel row ' . $product['row_number'] . ': SKU "' . $product['sku'] . '" already belongs to a different product.');
+                        }
+                        $matchedCount++;
+                        continue;
+                    }
+
+                    $findUnassignedMatch->execute([$vendorId, $product['name'], $product['unit']]);
+                    $existingByName = $findUnassignedMatch->fetchColumn();
+                    if ($existingByName) {
+                        $linkExisting->execute([$product['sku'], $product['brand'], (int)$existingByName, $vendorId]);
+                        $matchedCount++;
+                        continue;
+                    }
+
+                    $slugBase = strtolower(trim((string)preg_replace('/[^a-z0-9]+/i', '-', $product['name']), '-'));
+                    $slug = ($slugBase !== '' ? $slugBase : 'product') . '-' . bin2hex(random_bytes(4));
+                    $insertProduct->execute([
+                        $vendorId,
+                        $product['name'],
+                        $slug,
+                        $product['sku'],
+                        $product['category'],
+                        $product['description'],
+                        $product['price'],
+                        $product['mrp'],
+                        $product['stock'],
+                        $product['unit'],
+                        $product['image_url'],
+                        $product['brand'] !== '' ? $product['brand'] : null,
+                    ]);
+                    $createdCount++;
+                }
+                $pdo->commit();
+                audit_log('seller_bulk_product_imported', [
+                    'vendor_id' => $vendorId,
+                    'created_count' => $createdCount,
+                    'matched_count' => $matchedCount,
+                    'excluded_count' => $preparedImport['excluded'],
+                ]);
+                $sellerSuccess = sprintf(app_translate('Excel import completed: %d new product(s) sent for Admin review, %d existing product(s) matched, and %d row(s) marked NO were skipped.'), $createdCount, $matchedCount, $preparedImport['excluded']);
+            } else {
+                throw new InvalidArgumentException('Choose whether to add products or update existing inventory.');
             }
-            $pdo->commit();
-            audit_log('seller_bulk_product_imported', [
-                'vendor_id' => $vendorId,
-                'created_count' => $createdCount,
-                'matched_count' => $matchedCount,
-                'excluded_count' => $preparedImport['excluded'],
-            ]);
-            $sellerSuccess = sprintf(app_translate('Excel import completed: %d new product(s) sent for Admin review, %d existing product(s) matched, and %d row(s) marked NO were skipped.'), $createdCount, $matchedCount, $preparedImport['excluded']);
         } elseif (in_array($action, ['approve_return', 'reject_return'], true)) {
             $returnStatus = $action === 'approve_return' ? 'approved' : 'rejected';
             $returnId = filter_var($_POST['id'] ?? null, FILTER_VALIDATE_INT);
@@ -665,7 +702,7 @@ if (in_array($action, ['add', 'import_workbook', 'import_product_url', 'save_imp
             $newProductImage = null;
             $sellerSuccess = 'Product details updated.';
         }
-        if (!in_array($action, ['update_shipment', 'update_bank_details', 'import_workbook', 'cycle_count_stock'], true)) {
+        if (!in_array($action, ['update_shipment', 'update_bank_details', 'import_workbook', 'cycle_count_stock', 'record_product_temperature'], true)) {
             audit_log('seller_action', ['action' => $action, 'vendor_id' => $vendorId, 'record_id' => (int)($_POST['id'] ?? 0)]);
         }
     } catch (InvalidArgumentException $e) {
@@ -685,8 +722,10 @@ if (in_array($action, ['add', 'import_workbook', 'import_product_url', 'save_imp
         if ($pdo && $pdo->inTransaction()) {
             $pdo->rollBack();
         }
-        error_log('Seller product update failed: ' . $e->getMessage());
-        $sellerError = 'The product could not be updated. Please try again.';
+        error_log(($action === 'record_product_temperature' ? 'Seller temperature log action failed: ' : 'Seller product update failed: ') . $e->getMessage());
+        $sellerError = $action === 'record_product_temperature'
+            ? 'The temperature reading could not be saved. Please try again.'
+            : 'The product could not be updated. Please try again.';
     }
 }
 
@@ -845,7 +884,23 @@ $sellerReplenishmentSuggestions = [];
 $sellerReplenishmentError = '';
 $sellerSlowSkuSuggestions = [];
 $sellerSlowSkuError = '';
+$sellerSkuAssortmentRanking = [];
+$sellerSkuAssortmentRankingError = '';
+$sellerTemperatureLogs = [];
+$sellerTemperatureLogsError = '';
 if ($activeSellerTab === 'products') {
+    try {
+        $sellerTemperatureLogs = seller_product_temperature_logs($pdo, $vendorId);
+    } catch (Throwable $e) {
+        error_log('Seller product temperature log lookup failed for vendor id ' . $vendorId . ': ' . $e->getMessage());
+        $sellerTemperatureLogsError = 'Product temperature logs are temporarily unavailable.';
+    }
+    try {
+        $sellerSkuAssortmentRanking = seller_sku_assortment_ranking($pdo, $vendorId);
+    } catch (Throwable $e) {
+        error_log('Seller SKU assortment ranking lookup failed for vendor id ' . $vendorId . ': ' . $e->getMessage());
+        $sellerSkuAssortmentRankingError = 'Assortment ranking is temporarily unavailable.';
+    }
     try {
         $sellerReplenishmentSuggestions = seller_replenishment_suggestions($pdo, $vendorId);
     } catch (Throwable $e) {
@@ -911,6 +966,28 @@ if ($activeSellerTab === 'products') {
 <?php elseif ($activeSellerTab === 'products'): ?>
 <div class="panel-card" id="seller-products"><div class="panel-card-head"><h2><?= esc(app_translate('Your products')) ?></h2><a class="button primary" href="#add-product"><?= esc(app_translate('Add product')) ?></a></div>
 <p><?= esc(app_translate('New products are reviewed by an administrator before they appear in the marketplace.')) ?></p>
+<section class="panel-card" aria-labelledby="temperature-log-heading">
+<div class="panel-card-head"><h2 id="temperature-log-heading"><?= esc(app_translate('Manual cold-item temperature log')) ?></h2></div>
+<p><?= esc(app_translate('Record a product temperature in Celsius for observation. The app does not infer food-safety pass or fail from a reading.')) ?></p>
+<?php if ($sellerTemperatureLogsError !== ''): ?><p class="form-error" role="alert"><?= esc(app_translate($sellerTemperatureLogsError)) ?></p><?php endif; ?>
+<?php if ($sellerProducts && $sellerTemperatureLogsError === ''): ?><form method="post" class="form-grid"><?= csrf_field() ?><input type="hidden" name="action" value="record_product_temperature">
+<label><span><?= esc(app_translate('Product')) ?></span><select name="product_id" required><?php foreach ($sellerProducts as $temperatureProduct): if ($temperatureProduct['status'] === 'deleted') { continue; } ?><option value="<?= (int)$temperatureProduct['id'] ?>"><?= esc($temperatureProduct['name']) ?></option><?php endforeach; ?></select></label>
+<label><span><?= esc(app_translate('Temperature (°C)')) ?></span><input type="number" name="temperature_c" min="-80" max="100" step="0.01" required></label>
+<label class="full"><span><?= esc(app_translate('Note (optional)')) ?></span><textarea name="note" rows="2" maxlength="500"></textarea></label>
+<button class="button primary" type="submit"><?= esc(app_translate('Save temperature reading')) ?></button></form><?php elseif (!$sellerProducts): ?><p><?= esc(app_translate('Add a product before recording a temperature reading.')) ?></p><?php endif; ?>
+<?php if ($sellerTemperatureLogs): ?><div class="table-wrap"><table><thead><tr><th><?= esc(app_translate('Recorded at')) ?></th><th><?= esc(app_translate('Product')) ?></th><th><?= esc(app_translate('Temperature (°C)')) ?></th><th><?= esc(app_translate('Note')) ?></th></tr></thead><tbody>
+<?php foreach ($sellerTemperatureLogs as $temperatureLog): ?><tr><td><?= esc(date('d M Y H:i', strtotime((string)$temperatureLog['recorded_at']))) ?></td><td><?= esc($temperatureLog['name']) ?></td><td><?= number_format((float)$temperatureLog['temperature_c'], 2) ?></td><td><?= esc($temperatureLog['note'] ?? '') ?></td></tr><?php endforeach; ?>
+</tbody></table></div><?php elseif ($sellerTemperatureLogsError === ''): ?><p><?= esc(app_translate('No temperature readings have been recorded.')) ?></p><?php endif; ?>
+</section>
+<section class="panel-card" aria-labelledby="assortment-ranking-heading">
+<div class="panel-card-head"><h2 id="assortment-ranking-heading"><?= esc(app_translate('SKU assortment ranking')) ?></h2><span><?= esc(app_translate('Last 90 days')) ?></span></div>
+<p><?= esc(app_translate('Top-selling approved products by paid, delivered units in the last 90 days. This ranking does not change stock or listings.')) ?></p>
+<?php if ($sellerSkuAssortmentRankingError !== ''): ?><p class="form-error" role="alert"><?= esc(app_translate($sellerSkuAssortmentRankingError)) ?></p>
+<?php elseif ($sellerSkuAssortmentRanking): ?><div class="table-wrap"><table><thead><tr><th><?= esc(app_translate('Rank')) ?></th><th><?= esc(app_translate('Product')) ?></th><th><?= esc(app_translate('Current stock')) ?></th><th><?= esc(app_translate('Units sold · 90 days')) ?></th><th><?= esc(app_translate('Paid delivered sales · 90 days')) ?></th></tr></thead><tbody>
+<?php foreach ($sellerSkuAssortmentRanking as $rank => $rankedProduct): ?><tr><td><?= $rank + 1 ?></td><td><?= esc($rankedProduct['name']) ?></td><td><?= (int)$rankedProduct['stock'] ?> <?= esc($rankedProduct['unit']) ?></td><td><?= (int)$rankedProduct['units_sold_last_90_days'] ?></td><td>₹<?= number_format((float)$rankedProduct['delivered_sales_last_90_days'], 2) ?></td></tr><?php endforeach; ?>
+</tbody></table></div>
+<?php else: ?><p><?= esc(app_translate('No approved product has paid, delivered sales in the last 90 days.')) ?></p><?php endif; ?>
+</section>
 <section class="panel-card" aria-labelledby="replenishment-heading">
 <div class="panel-card-head"><h2 id="replenishment-heading"><?= esc(app_translate('Low-stock replenishment suggestions')) ?></h2><span><?= esc(app_translate('14-day coverage estimate')) ?></span></div>
 <p><?= esc(app_translate('Suggestions use paid, delivered sales from the last 30 days. Review them before adjusting stock; no inventory is changed automatically.')) ?></p>
@@ -967,9 +1044,10 @@ if ($activeSellerTab === 'products') {
 </details>
 <form method="post" enctype="multipart/form-data" class="form-grid seller-workbook-import" id="import-product-workbook">
 <?= csrf_field() ?><input type="hidden" name="action" value="import_workbook">
+<label class="full"><span><?= esc(app_translate('Excel import mode')) ?></span><select name="import_mode" required><option value="add_products" selected><?= esc(app_translate('Add new products for Admin review')) ?></option><option value="update_inventory"><?= esc(app_translate('Update stock for existing approved SKUs')) ?></option></select></label>
 <label class="full"><span><?= esc(app_translate('Import products from Excel (.xlsx, max 5 MB)')) ?></span><input type="file" name="product_workbook" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" required></label>
-<p class="full"><?= esc(app_translate('Imports the first worksheet using SKU, Category, Product_Title, Pack_Size_Weight, MRP_INR, Selling_Price_INR, Stock_Qty, and Keep_In_Store (YES/NO). Rows marked NO are skipped; existing SKUs are not overwritten. New products stay pending until Admin review.')) ?></p>
-<button class="button primary" type="submit"><?= esc(app_translate('Import Excel and submit products for review')) ?></button>
+<p class="full"><?= esc(app_translate('Imports the first worksheet using SKU, Category, Product_Title, Pack_Size_Weight, MRP_INR, Selling_Price_INR, Stock_Qty, and Keep_In_Store (YES/NO). Rows marked NO are skipped. Add mode submits new products and never overwrites existing SKUs. Inventory mode changes stock only for matching approved seller SKUs, records a count history, and rejects the whole upload if any SKU is missing or unapproved.')) ?></p>
+<button class="button primary" type="submit"><?= esc(app_translate('Run selected Excel import')) ?></button>
 </form>
 <form method="post" enctype="multipart/form-data" class="seller-add-form" id="add-product">
 <?= csrf_field() ?><input type="hidden" name="action" value="add">

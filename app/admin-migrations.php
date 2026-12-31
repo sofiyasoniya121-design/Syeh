@@ -5,7 +5,7 @@ function admin_migration_files(PDO $pdo): array
 {
     $root = dirname(__DIR__) . '/bug-fix/migrations';
     $definitions = [];
-    for ($number = 11; $number <= 39; $number++) {
+    for ($number = 11; $number <= 40; $number++) {
         foreach (glob($root . '/' . sprintf('%03d-', $number) . '*.sql') ?: [] as $file) {
             $name = basename($file);
             $definitions[] = [
@@ -250,6 +250,14 @@ function admin_migration_is_applied(PDO $pdo, string $migrationName): bool
                 && admin_migration_indexes_exist($pdo, 'delivery_zones', [
                     'PRIMARY', 'uq_delivery_zone_prefix', 'idx_delivery_zone_active',
                 ]);
+        case '040-product-temperature-logs.sql':
+            return admin_migration_table_exists($pdo, 'product_temperature_logs')
+                && admin_migration_columns_exist($pdo, 'product_temperature_logs', [
+                    'id', 'vendor_id', 'product_id', 'actor_user_id', 'temperature_c', 'note', 'recorded_at',
+                ])
+                && admin_migration_indexes_exist($pdo, 'product_temperature_logs', [
+                    'PRIMARY', 'idx_product_temperature_vendor_recent', 'idx_product_temperature_product_recent',
+                ]);
         default:
             return false;
     }
@@ -353,6 +361,8 @@ function admin_migration_has_partial_artifacts(PDO $pdo, string $migrationName):
             ]);
         case '039-admin-delivery-zones.sql':
             return admin_migration_table_exists($pdo, 'delivery_zones');
+        case '040-product-temperature-logs.sql':
+            return admin_migration_table_exists($pdo, 'product_temperature_logs');
         default:
             return false;
     }

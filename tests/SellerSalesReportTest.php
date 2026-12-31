@@ -124,6 +124,11 @@ assertSellerReportSame(
     'Replenishment should cover 14 days at the recent 30-day average, less current stock.'
 );
 assertSellerReportSame(
+    8,
+    seller_replenishment_quantity(20, 60),
+    'Demand-based replenishment should recommend stock above the old fixed low-stock threshold when projected coverage is below 14 days.'
+);
+assertSellerReportSame(
     0,
     seller_replenishment_quantity(5, 0),
     'Products without recent sales should not receive a positive quantity recommendation.'
@@ -146,7 +151,7 @@ foreach ([
     "o.payment_status='paid'",
     "s.status='delivered'",
     "p.status='approved'",
-    'p.stock<=5',
+    'p.stock<CEIL((sales.units_sold / 30) * 14)',
 ] as $requiredReplenishmentFilter) {
     if (!str_contains($replenishmentPdo->preparedSql, $requiredReplenishmentFilter)) {
         throw new RuntimeException('Replenishment suggestions must exclude unqualified sales and products.');
@@ -155,6 +160,36 @@ foreach ([
 assertSellerReportInvalid(
     static fn() => seller_replenishment_suggestions($replenishmentPdo, 0),
     'Replenishment queries must reject invalid seller IDs.'
+);
+
+$rankingPdo = new SellerReplenishmentTestPDO([[
+    'id' => 12,
+    'name' => 'Rice',
+    'stock' => '2',
+    'unit' => 'kg',
+    'units_sold_last_90_days' => '24',
+    'delivered_sales_last_90_days' => '1200.00',
+]]);
+$rankingRows = seller_sku_assortment_ranking($rankingPdo, 7);
+assertSellerReportSame([7, 7], $rankingPdo->executedParams, 'Assortment ranking queries must be scoped to the current seller.');
+assertSellerReportSame('24', $rankingRows[0]['units_sold_last_90_days'], 'Assortment ranking rows should include delivered units.');
+assertSellerReportSame('1200.00', $rankingRows[0]['delivered_sales_last_90_days'], 'Assortment ranking rows should include delivered sales.');
+foreach ([
+    "o.payment_status='paid'",
+    "s.status='delivered'",
+    "p.status='approved'",
+    'p.deleted_at IS NULL',
+    'INTERVAL 90 DAY',
+    'ORDER BY units_sold_last_90_days DESC,delivered_sales_last_90_days DESC,p.name ASC',
+    'LIMIT 10',
+] as $requiredRankingFilter) {
+    if (!str_contains($rankingPdo->preparedSql, $requiredRankingFilter)) {
+        throw new RuntimeException('Assortment ranking must use recent qualified sales and stable ranking order.');
+    }
+}
+assertSellerReportInvalid(
+    static fn() => seller_sku_assortment_ranking($rankingPdo, 0),
+    'Assortment ranking queries must reject invalid seller IDs.'
 );
 
 fwrite(STDOUT, "Seller sales report checks passed.\n");

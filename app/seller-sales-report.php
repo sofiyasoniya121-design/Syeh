@@ -126,7 +126,7 @@ function seller_replenishment_suggestions(PDO $pdo, int $vendorId): array
     $stmt = $pdo->prepare(
         "SELECT p.id,p.name,p.stock,p.unit,COALESCE(sales.units_sold,0) AS units_sold_last_30_days
          FROM products p
-         LEFT JOIN (
+         INNER JOIN (
              SELECT oi.product_id,SUM(oi.quantity) AS units_sold
              FROM order_items oi
              INNER JOIN orders o ON o.id=oi.order_id
@@ -135,8 +135,9 @@ function seller_replenishment_suggestions(PDO $pdo, int $vendorId): array
                AND o.created_at>=DATE_SUB(CURRENT_DATE, INTERVAL 30 DAY)
              GROUP BY oi.product_id
          ) sales ON sales.product_id=p.id
-         WHERE p.vendor_id=? AND p.status='approved' AND p.stock<=5
-         ORDER BY p.stock ASC,p.name ASC"
+         WHERE p.vendor_id=? AND p.status='approved'
+           AND p.stock<CEIL((sales.units_sold / 30) * 14)
+         ORDER BY (CEIL((sales.units_sold / 30) * 14)-p.stock) DESC,p.stock ASC,p.name ASC"
     );
     $stmt->execute([$vendorId, $vendorId]);
     $suggestions = $stmt->fetchAll(PDO::FETCH_ASSOC);
@@ -173,6 +174,34 @@ function seller_slow_sku_suggestions(PDO $pdo, int $vendorId): array
            AND COALESCE(sales.units_sold,0)=0
          ORDER BY p.stock DESC,p.name ASC
          LIMIT 20"
+    );
+    $stmt->execute([$vendorId, $vendorId]);
+    return $stmt->fetchAll(PDO::FETCH_ASSOC);
+}
+
+function seller_sku_assortment_ranking(PDO $pdo, int $vendorId): array
+{
+    if ($vendorId < 1) {
+        throw new InvalidArgumentException('A valid seller account is required.');
+    }
+
+    $stmt = $pdo->prepare(
+        "SELECT p.id,p.name,p.stock,p.unit,
+                COALESCE(sales.units_sold,0) AS units_sold_last_90_days,
+                COALESCE(sales.delivered_sales,0) AS delivered_sales_last_90_days
+         FROM products p
+         INNER JOIN (
+             SELECT oi.product_id,SUM(oi.quantity) AS units_sold,SUM(oi.subtotal) AS delivered_sales
+             FROM order_items oi
+             INNER JOIN orders o ON o.id=oi.order_id
+             INNER JOIN order_shipments s ON s.order_id=o.id AND s.vendor_id=oi.vendor_id AND s.status='delivered'
+             WHERE oi.vendor_id=? AND o.payment_status='paid'
+               AND o.created_at>=DATE_SUB(CURRENT_DATE, INTERVAL 90 DAY)
+             GROUP BY oi.product_id
+         ) sales ON sales.product_id=p.id
+         WHERE p.vendor_id=? AND p.status='approved' AND p.deleted_at IS NULL
+         ORDER BY units_sold_last_90_days DESC,delivered_sales_last_90_days DESC,p.name ASC
+         LIMIT 10"
     );
     $stmt->execute([$vendorId, $vendorId]);
     return $stmt->fetchAll(PDO::FETCH_ASSOC);

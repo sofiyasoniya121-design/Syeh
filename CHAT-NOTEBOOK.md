@@ -2,7 +2,7 @@
 
 ## Session Control
 
-**Last updated:** 2026-12-31 15:47 +05:30
+**Last updated:** 2026-12-31 18:31 +05:30
 **Repository:** `sofiyasoniya121-design/syeh`
 **GitHub account:** `sofiyasoniya121-design`
 **Git branch:** `main`
@@ -11,312 +11,510 @@
 
 ## Status Legend
 
-- ✅ Marks completed work at its stated status; prefix every `[DONE]`, `[PUSHED]`, or `[LIVE-CODE]` item with a green check. Do not mark pending, blocked, or planned work.
-- `[DONE]` Code and local validation completed.
-- `[PUSHED]` Code is committed and present on GitHub `main`.
-- `[LIVE-CODE]` Live website serves the code, confirmed through live route or asset checks.
+- ✅ Marks completed work at its stated status; prefix every `[DONE]`, `[PUSHED]`, `[LIVE-CODE]`, or `[LIVE-DB]` item with a green check. Do not mark pending, blocked, or planned work.
+- `[LIVE-CODE]` Live website serves the code, confirmed through live route or asset checks; this does not prove database schema or provider integration.
+- `[LIVE-DB]` The production migration registry and the migration-specific schema checks both confirm the database change.
+- `[PUSHED]` Code is committed and present on GitHub `main`; this alone does not mean deployed.
+- `[DONE]` Code or task-specific work passed local validation; this alone does not mean pushed or live.
 - `[LOCAL-ONLY]` Code exists locally and may not be committed/deployed.
-- `[MIGRATION-PENDING]` Code/migration exists, but production database rollout is not confirmed.
+- `[MIGRATION-PENDING]` The required production schema is not confirmed; dependent production behavior must not be called complete.
+- `[PENDING]` Work or verification is still outstanding and is not represented by a more specific status above.
+- `[PARTIAL]` Some behavior exists, but a listed provider, feature, or runtime check is still missing.
 - `[BLOCKED]` Requires credentials, current production data, provider setup or user decision.
 - `[USER-DIRECTED]` Explicit user instruction for the current deployment attempt.
 - `[PLANNED]` Approved roadmap item, not yet implemented.
+- Combine tags when needed: `[PUSHED]` plus `[MIGRATION-PENDING]` means the code is on GitHub but the database-dependent feature is not production-ready.
+- Feature statuses are attached to the feature bullets below; `[PUSHED]` alone does not mean that feature was verified live.
 
 ---
 
-# Phase 0A - Security and Authentication
+# Feature Status Inventory
 
-## Completed
+Features are grouped once by their current status. Phase and subsection labels retain the original context.
 
-- ✅ [LIVE-CODE] 2026-12-30 live SSH/SFTP deployment to Hostinger `public_html` completed for commit `3fad7b2`. Public homepage, `/shop`, `/seller/login`, `/admin/login`, `/sw.js`, and `/assets/css/style.css` returned HTTP 200. Remote markers confirmed payout-schedule, return-pickup, and delivery-fee code.
+## LIVE
 
-- ✅ [PUSHED] Separate customer, seller and admin login portals.
-- ✅ [PUSHED] Separate portal session cookies:
+- ✅ [LIVE-CODE] **(Phase 0A - Security and Authentication / Completed)** 2026-12-30 live SSH/SFTP deployment to Hostinger `public_html` completed for commit `3fad7b2`. Public homepage, `/shop`, `/seller/login`, `/admin/login`, `/sw.js`, and `/assets/css/style.css` returned HTTP 200. Remote markers confirmed payout-schedule, return-pickup, and delivery-fee code.
+
+- ✅ [PUSHED] [LIVE-CODE] **(Phase 0A - Security and Authentication / Completed)** Account deletion UI with password and DELETE confirmation; deployed in `ece4ea4`, authenticated deletion flow not runtime-verified.
+
+- ✅ [PUSHED] [LIVE-CODE] **(Phase 0A - Security and Authentication / Completed)** Account deletion personal-data cleanup and auth-version revocation; deployed in `ece4ea4`, authenticated flow not runtime-verified.
+
+- ✅ [LIVE-DB] **(Phase 0A - Security and Authentication / Pending)** Login-attempt migration `016-login-attempt-limits.sql` is registered and its production schema check passes.
+
+- ✅ [LIVE-DB] **(Phase 0A - Security and Authentication / Pending)** Two-factor storage migration `018-admin-two-factor.sql` is registered and its production schema check passes; the older Admin-panel count below is historical.
+
+- ✅ [LIVE-DB] **(Phase 0B - Catalog, Product Data and Inventory / Production database rollout)** `027-product-barcode-field.sql` is registered and its production schema check passes.
+
+- ✅ [LIVE-DB] **(Phase 0B - Catalog, Product Data and Inventory / Production database rollout)** `028-product-image-gallery.sql` is registered and its production schema check passes.
+
+- ✅ [LIVE-DB] **(Phase 0C - Customer Storefront and Search / Remaining)** Persistent cart migration `015-customer-cart-persistence.sql` is registered and its production schema check passes.
+
+- ✅ [LIVE-DB] **(Phase 0C - Customer Storefront and Search / Remaining)** Gift/delivery-date migration `021-order-delivery-preferences.sql` is registered and its production schema check passes.
+
+- ✅ [LIVE-DB] **(Phase 0D - Orders, Shipping and GST / Pending/blocked)** Cashfree transaction migration `011-cashfree-payment-transactions.sql` is registered and its production schema check passes; live Cashfree verification and webhooks remain blocked separately.
+
+- ✅ [PUSHED] [LIVE-CODE] [LIVE-DB] **(Phase 0D - Orders, Shipping and GST / Pending/blocked)** Configurable checkout delivery fees support PIN-prefix zones and a free-delivery subtotal threshold; migration `039` is applied, while live carrier zones remain provider configuration.
+
+- ✅ [LIVE-DB] **(Phase 0E - Seller and Admin Controls / Pending)** Support tickets migration `014-support-tickets.sql` is registered and its production schema check passes.
+
+- ✅ [LIVE-DB] **(Phase 0E - Seller and Admin Controls / Pending)** Page content migration `019-site-page-content.sql` is registered and its production schema check passes.
+
+- ✅ [LIVE-DB] **(Phase 0E - Seller and Admin Controls / Pending)** Customer notification migration `020-customer-notification-preferences.sql` is registered and its production schema check passes.
+
+- ✅ [LIVE-DB] **(Phase 0E - Seller and Admin Controls / Pending)** Public page seed migrations `022`-`025` are registered and their production schema checks pass.
+
+- ✅ [LIVE-DB] **(Phase 0E - Seller and Admin Controls / Pending)** CMS public-page expansion migration `029-cms-public-page-expansion.sql` is registered and its production schema check passes.
+
+- ✅ [DONE] [LIVE-CODE] **(Phase 1 - Marketplace Operations / Priority 1)** Approved seller returns expose pickup scheduling, tracking ID, pickup note and picked-up/received status fields; provider-generated physical pickup remains blocked by courier credentials.
+
+- ✅ [DONE] [LIVE-CODE] **(Phase 1 - Marketplace Operations / Priority 1)** Seller payout schedule preferences are configurable for enabled/disabled state, minimum amount and preferred monthly day; automatic provider execution remains blocked by payout-provider credentials and scheduling infrastructure.
+
+## PUSHED
+
+- ✅ [PUSHED] **(Phase 0A - Security and Authentication / Completed)** Separate customer, seller and admin login portals.
+
+- ✅ [PUSHED] **(Phase 0A - Security and Authentication / Completed)** Separate portal session cookies:
   - Customer: server-configured session name
   - Seller: `AE_SELLER_SESSION`
   - Admin: `AE_ADMIN_SESSION`
-- ✅ [PUSHED] Role-scoped login candidate selection.
-- ✅ [PUSHED] Portal-scoped OTP and password recovery.
-- ✅ [PUSHED] Password reset and auth-version session revocation.
-- ✅ [PUSHED] 30-minute inactivity session timeout.
-- ✅ [PUSHED] Password strength enforcement.
-- ✅ [PUSHED] Persistent login rate-limit code.
-- ✅ [PUSHED] Admin TOTP 2FA and recovery codes.
-- ✅ [PUSHED] Registration CAPTCHA.
-- ✅ [PUSHED] Optional authenticator 2FA for customer, seller, and all administrative/staff roles; Account → Security can enable it with a locally generated QR code or disable it after code verification. No new migration is needed; it reuses migration `018`.
-- ✅ [PUSHED] CSRF protection on critical forms.
-- ✅ [PUSHED] Secure cookies: Secure, HttpOnly and SameSite=Strict.
-- ✅ [PUSHED] Persistent audit trail and audit log view.
-- ✅ [PUSHED] Indian mobile normalization for login, OTP and profile.
-- ✅ [PUSHED] Account deletion UI with password and DELETE confirmation.
-- ✅ [PUSHED] Account deletion personal-data cleanup and auth-version revocation.
-- ✅ [DONE] Login email/mobile uniqueness by portal is applied to production database `u806999427_sarukh`.
-- ✅ [PUSHED] Role-scoped migration file `026-role-scoped-login-identities.sql`.
 
-## Admin identity request
+- ✅ [PUSHED] **(Phase 0A - Security and Authentication / Completed)** Role-scoped login candidate selection.
 
-- Requested Admin login identifier: `startelecom620@gmail.com`
-- Requested Admin mobile: `+919027225010`
-- Do not hard-code these values in source.
-- Update through the authenticated Admin profile/account flow after exact account verification.
+- ✅ [PUSHED] **(Phase 0A - Security and Authentication / Completed)** Portal-scoped OTP and password recovery.
 
-## Pending
+- ✅ [PUSHED] **(Phase 0A - Security and Authentication / Completed)** Password reset and auth-version session revocation.
 
-- [MIGRATION-PENDING] Login-attempt migration `016-login-attempt-limits.sql`.
-- ✅ [DONE] Two-factor storage migration `018-admin-two-factor.sql` is applied in production (Admin migration panel last showed 21 applied and only `032`–`035` pending).
-- [PLANNED] Real SMS provider activation.
-- [PLANNED] Real email provider verification.
-- [PLANNED] Customer account deletion runtime verification.
-- [PLANNED] Permanent account deletion policy, legal-retention rules and support-contact workflow.
+- ✅ [PUSHED] **(Phase 0A - Security and Authentication / Completed)** 30-minute inactivity session timeout.
 
----
+- ✅ [PUSHED] **(Phase 0A - Security and Authentication / Completed)** Password strength enforcement.
 
-# Phase 0B - Catalog, Product Data and Inventory
+- ✅ [PUSHED] **(Phase 0A - Security and Authentication / Completed)** Persistent login rate-limit code.
 
-## Completed
+- ✅ [PUSHED] **(Phase 0A - Security and Authentication / Completed)** Admin TOTP 2FA and recovery codes.
 
-- ✅ [PUSHED] Database-backed products and approved/seller status handling.
-- ✅ [PUSHED] 22 grocery categories.
-- ✅ [PUSHED] Master catalog management.
-- ✅ [PUSHED] Seller product create/edit and image upload.
-- ✅ [PUSHED] Product URL import.
-- ✅ [PUSHED] Seller Excel `.xlsx` import.
-- ✅ [PUSHED] MRP validation.
-- ✅ [PUSHED] SKU uniqueness by seller.
-- ✅ [PUSHED] HSN, manufacturing date, expiry date, batch number and country-of-origin fields.
-- ✅ [PUSHED] Shelf-life status: expired, expiring, healthy and unknown.
-- ✅ [PUSHED] Barcode field and barcode duplicate protection.
-- ✅ [PUSHED] Product image gallery JSON, thumbnails and gallery switching.
-- ✅ [PUSHED] Multiple image URLs with primary-image fallback.
-- ✅ [PUSHED] Related products by category, excluding current product.
-- ✅ [PUSHED] Low-stock status.
-- ✅ [PUSHED] Product and image validation.
-- ✅ [PUSHED] Master-catalog and seller listing approval workflow.
+- ✅ [PUSHED] **(Phase 0A - Security and Authentication / Completed)** Registration CAPTCHA.
 
-## Pending database rollout
+- ✅ [PUSHED] **(Phase 0A - Security and Authentication / Completed)** Optional authenticator 2FA for customer, seller, and all administrative/staff roles; Account → Security can enable it with a locally generated QR code or disable it after code verification. No new migration is needed; it reuses migration `018`.
 
-- [MIGRATION-PENDING] `027-product-barcode-field.sql`.
-- [MIGRATION-PENDING] `028-product-image-gallery.sql`.
+- ✅ [PUSHED] **(Phase 0A - Security and Authentication / Completed)** CSRF protection on critical forms.
 
-## Remaining
+- ✅ [PUSHED] **(Phase 0A - Security and Authentication / Completed)** Secure cookies: Secure, HttpOnly and SameSite=Strict.
 
-- ✅ [PUSHED] Seller-defined pack-size variants with separate listing, price, stock and approval; storefront options are limited to approved variants from the same seller. Migration `033` is pending.
-- ✅ [PUSHED] Exact product search for 6–14 digit USB/Bluetooth scanner input plus browser-native camera barcode/QR scanning with explicit permission.
-- ✅ [PUSHED] Seller-provided ingredients, allergen details, and storage instructions can be entered during product create/edit and reviewed in Admin moderation; product detail pages label them unverified. Migration `036` is pending.
-- ✅ [PUSHED] Product-specific SEO metadata, Product schema and breadcrumb schema.
-- ✅ [PUSHED] Optional seller-entered nutrition facts with per-100 g/ml or per-serving basis; migration `031` was reported applied in the production Admin migration batch.
-- ✅ [DONE] Seller image uploads are converted to WebP and resized to at most 1200 px.
-- ✅ [PUSHED] Uploaded product photos generate smaller WebP variants and responsive `srcset` candidates for product cards, product detail, wishlist and cart; CDN delivery remains planned.
-- ✅ [PUSHED] Expired products are blocked from cart and checkout; FEFO allocation across inventory lots remains planned.
-- ✅ [PUSHED] Slow-stock review suggestions for approved stocked products with no paid, delivered sales in 90 days; nothing is removed automatically.
-- [PLANNED] SKU assortment ranking and automated slow-SKU removal.
-- [PLANNED] Demand-driven replenishment.
-- ✅ [PUSHED] Seller inventory cycle counts update stock under a row lock and retain previous/count values, actor and reason; migration `034` is pending.
-- [PLANNED] Inventory transfer between sellers, stores or warehouses.
-- ✅ [DONE] Checkout rechecks stock inside database row locks; Redis is not currently required.
+- ✅ [PUSHED] **(Phase 0A - Security and Authentication / Completed)** Persistent audit trail and audit log view.
 
----
+- ✅ [PUSHED] **(Phase 0A - Security and Authentication / Completed)** Indian mobile normalization for login, OTP and profile.
 
-# Phase 0C - Customer Storefront and Search
+- ✅ [PUSHED] **(Phase 0A - Security and Authentication / Completed)** Role-scoped migration file `026-role-scoped-login-identities.sql`.
 
-## Completed
+- ✅ [PUSHED] **(Phase 0B - Catalog, Product Data and Inventory / Completed)** Database-backed products and approved/seller status handling.
 
-- ✅ [PUSHED] Database-backed shop search.
-- ✅ [PUSHED] Category, seller, price and sort filters.
-- ✅ [PUSHED] Filter state in URL.
-- ✅ [PUSHED] Fuzzy-style term and sound-like search fallback.
-- ✅ [PUSHED] Approved-product autocomplete datalist.
-- ✅ [PUSHED] Mobile-responsive layout.
-- ✅ [PUSHED] Mobile category disclosure.
-- ✅ [PUSHED] Wishlist.
-- ✅ [PUSHED] Share saved product names and HTTPS links through WhatsApp.
-- ✅ [PUSHED] Multiple delivery addresses.
-- ✅ [PUSHED] Cart quantity controls and stock validation.
-- ✅ [PUSHED] Persistent cart code.
-- ✅ [PUSHED] Same-category, in-stock cart alternatives for unavailable items; customer confirmation required to add.
-- ✅ [PUSHED] Coupon support.
-- ✅ [PUSHED] COD checkout.
-- ✅ [PUSHED] Cashfree sandbox integration.
-- ✅ [PUSHED] Delivery address/PIN/time-slot selection.
-- ✅ [PUSHED] Inventory reservation at checkout.
-- ✅ [PUSHED] Gift message and preferred delivery date code.
-- ✅ [PUSHED] Product reviews and verified-purchase moderation.
-- ✅ [PUSHED] PWA manifest and service-worker registration.
-- ✅ [PUSHED] One-tap reorder.
-- ✅ [PUSHED] Account/profile, notification and privacy sections.
+- ✅ [PUSHED] **(Phase 0B - Catalog, Product Data and Inventory / Completed)** 22 grocery categories.
 
-## Remaining
+- ✅ [PUSHED] **(Phase 0B - Catalog, Product Data and Inventory / Completed)** Master catalog management.
 
-- [MIGRATION-PENDING] Persistent cart migration `015-customer-cart-persistence.sql`.
-- [MIGRATION-PENDING] Gift/delivery-date migration `021-order-delivery-preferences.sql`.
-- ✅ [PUSHED] Added optional Hindi/English session-persisted language selection and translated shared navigation, homepage, shop/search, product details, cart, checkout, account settings, wishlist, order history, login, registration and OTP screens.
-- ✅ [DONE] Extended Hindi/English localization to seller registration and dashboard, including products and nutrition/ingredient fields, coupons, inventory suggestions, analytics, store/bank profiles, orders, returns, payouts and action feedback. Admin and policy content remains planned.
-- ✅ [DONE] Localized the Admin dashboard sidebar, tab labels, overview metrics, quick actions, product forms/filters/moderation, seller-application actions, seller bank viewer, customer/review moderation, order management, Cashfree reconciliation, master-catalog import/forms/workbook preview, homepage banners, staff management and permission audit, support-ticket UI, Page Content CMS, OTP/provider settings, database migration controls, audit logs, returns, payouts and commissions in Hindi; other Admin management screens and policy content remain planned.
-- ✅ [PUSHED] Browser speech-to-text search in English or Hindi; requires a supported browser and explicit microphone permission.
-- [PLANNED] Image/barcode search.
-- ✅ [PUSHED] Homepage popular products use view counts; signed-in customer recommendations use paid-order and wishlist category signals while excluding the popular products already shown.
-- ✅ [PUSHED] Accessible, dismissible toasts for success feedback.
-- ✅ [PUSHED] Shop filter, clear-filter and pagination navigation show accessible skeleton placeholders, respecting reduced-motion settings.
-- ✅ [PUSHED] Generic offline navigation shell; private and account pages are never cached.
-- [PLANNED] UPI/cards/netbanking live payment verification.
+- ✅ [PUSHED] **(Phase 0B - Catalog, Product Data and Inventory / Completed)** Seller product create/edit and image upload.
 
----
+- ✅ [PUSHED] **(Phase 0B - Catalog, Product Data and Inventory / Completed)** Product URL import.
 
-# Phase 0D - Orders, Shipping and GST
+- ✅ [PUSHED] **(Phase 0B - Catalog, Product Data and Inventory / Completed)** Seller Excel `.xlsx` import.
 
-## Completed
+- ✅ [PUSHED] **(Phase 0B - Catalog, Product Data and Inventory / Completed)** MRP validation.
 
-- ✅ [PUSHED] Customer order history and order details.
-- ✅ [PUSHED] Shipment timeline.
-- ✅ [PUSHED] Seller order dashboard.
-- ✅ [PUSHED] Admin order management.
-- ✅ [PUSHED] Guarded order status transitions.
-- ✅ [PUSHED] Customer cancellation for eligible unpaid orders.
-- ✅ [PUSHED] Return/refund request flow.
-- ✅ [PUSHED] Seller return handling.
-- ✅ [PUSHED] Printable order invoice.
-- ✅ [PUSHED] GST-style invoice fields and CGST/SGST/IGST split.
-- ✅ [PUSHED] SKU/HSN display on invoice items.
-- ✅ [PUSHED] Seller GSTIN display for seller invoice.
-- ✅ [PUSHED] Shiprocket webhook receiver and customer carrier scans; migration `013` was reported applied in the production Admin migration batch. Provider webhook configuration remains unverified.
-- ✅ [PUSHED] Order-status email notifications.
-- ✅ [PUSHED] Cashfree reconciliation code.
+- ✅ [PUSHED] **(Phase 0B - Catalog, Product Data and Inventory / Completed)** SKU uniqueness by seller.
 
-## Pending/blocked
+- ✅ [PUSHED] **(Phase 0B - Catalog, Product Data and Inventory / Completed)** HSN, manufacturing date, expiry date, batch number and country-of-origin fields.
 
-- [MIGRATION-PENDING] Cashfree transaction migration `011-cashfree-payment-transactions.sql`.
-- [BLOCKED] Live Cashfree verification and webhooks.
-- [PLANNED] GST e-invoice/e-way bill integration where required.
-- ✅ [PUSHED] Optional buyer GSTIN, business name and registered address are snapshotted into orders and shown on invoices; format only is checked, not government-verified. Migration `035` is pending.
-- [PLANNED] Seller-wise invoice aggregation for split sellers.
-- ✅ [DONE] Configurable PIN-code serviceability checks support exact allowlists and PIN-prefix allowlists; provider-verified live coverage remains blocked by courier credentials.
-- ✅ [DONE] Configurable checkout delivery fees support PIN-prefix zones and a free-delivery subtotal threshold; live carrier zones remain provider configuration.
-- [PLANNED] Shipping fee by zone/distance.
-- ✅ [PUSHED] Printable seller-scoped packing slips include only that store's order items and delivery details; they are not carrier-issued labels.
-- [PLANNED] Carrier-issued dispatch label integration.
-- [PLANNED] Courier selection and fallback.
-- [PLANNED] Live rider tracking map and dynamic ETA.
-- [PLANNED] Delivery ePOD photo/signature/OTP.
-- [PLANNED] COD collection and handover.
-- [PLANNED] WhatsApp/SMS order events.
+- ✅ [PUSHED] **(Phase 0B - Catalog, Product Data and Inventory / Completed)** Shelf-life status: expired, expiring, healthy and unknown.
 
----
+- ✅ [PUSHED] **(Phase 0B - Catalog, Product Data and Inventory / Completed)** Barcode field and barcode duplicate protection.
 
-# Phase 0E - Seller and Admin Controls
+- ✅ [PUSHED] **(Phase 0B - Catalog, Product Data and Inventory / Completed)** Product image gallery JSON, thumbnails and gallery switching.
 
-## Completed
+- ✅ [PUSHED] **(Phase 0B - Catalog, Product Data and Inventory / Completed)** Multiple image URLs with primary-image fallback.
 
-- ✅ [PUSHED] Seller onboarding and approval workflow.
-- ✅ [PUSHED] Seller product management.
-- ✅ [PUSHED] Seller store open/closed toggle.
-- ✅ [PUSHED] Seller payout requests and history.
-- ✅ [PUSHED] Admin payout approval.
-- ✅ [PUSHED] Seller sales CSV reports.
-- ✅ [PUSHED] Seller settlement statement CSV.
-- ✅ [PUSHED] Seller analytics dashboard.
-- ✅ [PUSHED] Admin seller/product/customer/coupon/banner controls.
-- ✅ [PUSHED] Admin return/refund queue.
-- ✅ [PUSHED] Admin commission controls.
-- ✅ [PUSHED] Admin staff role management.
-- ✅ [PUSHED] Master catalog management.
-- ✅ [PUSHED] Page Content CMS for public text and images.
-- ✅ [PUSHED] CMS support for Home, Shop, Support, Image Credits and policy pages.
-- ✅ [PUSHED] Move up/down page-block controls.
-- ✅ [PUSHED] Nested Admin sidebar sections:
+- ✅ [PUSHED] **(Phase 0B - Catalog, Product Data and Inventory / Completed)** Related products by category, excluding current product.
+
+- ✅ [PUSHED] **(Phase 0B - Catalog, Product Data and Inventory / Completed)** Low-stock status.
+
+- ✅ [PUSHED] **(Phase 0B - Catalog, Product Data and Inventory / Completed)** Product and image validation.
+
+- ✅ [PUSHED] **(Phase 0B - Catalog, Product Data and Inventory / Completed)** Master-catalog and seller listing approval workflow.
+
+- ✅ [PUSHED] **(Phase 0B - Catalog, Product Data and Inventory / Remaining)** Seller-defined pack-size variants with separate listing, price, stock and approval; storefront options are limited to approved variants from the same seller. Migration `033` is verified applied in production.
+
+- ✅ [PUSHED] **(Phase 0B - Catalog, Product Data and Inventory / Remaining)** Exact product search for 6–14 digit USB/Bluetooth scanner input plus browser-native camera barcode/QR scanning with explicit permission.
+
+- ✅ [PUSHED] **(Phase 0B - Catalog, Product Data and Inventory / Remaining)** Seller-provided ingredients, allergen details, and storage instructions can be entered during product create/edit and reviewed in Admin moderation; product detail pages label them unverified. Migration `036` is verified applied in production.
+
+- ✅ [PUSHED] **(Phase 0B - Catalog, Product Data and Inventory / Remaining)** Product-specific SEO metadata, Product schema and breadcrumb schema.
+
+- ✅ [PUSHED] **(Phase 0B - Catalog, Product Data and Inventory / Remaining)** Optional seller-entered nutrition facts with per-100 g/ml or per-serving basis; migration `031` passes the production schema check.
+
+- ✅ [PUSHED] **(Phase 0B - Catalog, Product Data and Inventory / Remaining)** Uploaded product photos generate smaller WebP variants and responsive `srcset` candidates for product cards, product detail, wishlist and cart; CDN delivery remains planned.
+
+- ✅ [PUSHED] **(Phase 0B - Catalog, Product Data and Inventory / Remaining)** Expired products are blocked from cart and checkout; FEFO allocation across inventory lots remains planned.
+
+- ✅ [PUSHED] **(Phase 0B - Catalog, Product Data and Inventory / Remaining)** Slow-stock review suggestions for approved stocked products with no paid, delivered sales in 90 days; nothing is removed automatically.
+
+- ✅ [PUSHED] **(Phase 0B - Catalog, Product Data and Inventory / Remaining)** Seller inventory cycle counts update stock under a row lock and retain previous/count values, actor and reason; migration `034` is verified applied in production.
+
+- ✅ [PUSHED] **(Phase 0C - Customer Storefront and Search / Completed)** Database-backed shop search.
+
+- ✅ [PUSHED] **(Phase 0C - Customer Storefront and Search / Completed)** Category, seller, price and sort filters.
+
+- ✅ [PUSHED] **(Phase 0C - Customer Storefront and Search / Completed)** Filter state in URL.
+
+- ✅ [PUSHED] **(Phase 0C - Customer Storefront and Search / Completed)** Fuzzy-style term and sound-like search fallback.
+
+- ✅ [PUSHED] **(Phase 0C - Customer Storefront and Search / Completed)** Approved-product autocomplete datalist.
+
+- ✅ [PUSHED] **(Phase 0C - Customer Storefront and Search / Completed)** Mobile-responsive layout.
+
+- ✅ [PUSHED] **(Phase 0C - Customer Storefront and Search / Completed)** Mobile category disclosure.
+
+- ✅ [PUSHED] **(Phase 0C - Customer Storefront and Search / Completed)** Wishlist.
+
+- ✅ [PUSHED] **(Phase 0C - Customer Storefront and Search / Completed)** Share saved product names and HTTPS links through WhatsApp.
+
+- ✅ [PUSHED] **(Phase 0C - Customer Storefront and Search / Completed)** Multiple delivery addresses.
+
+- ✅ [PUSHED] **(Phase 0C - Customer Storefront and Search / Completed)** Cart quantity controls and stock validation.
+
+- ✅ [PUSHED] **(Phase 0C - Customer Storefront and Search / Completed)** Persistent cart code.
+
+- ✅ [PUSHED] **(Phase 0C - Customer Storefront and Search / Completed)** Same-category, in-stock cart alternatives for unavailable items; customer confirmation required to add.
+
+- ✅ [PUSHED] **(Phase 0C - Customer Storefront and Search / Completed)** Coupon support.
+
+- ✅ [PUSHED] **(Phase 0C - Customer Storefront and Search / Completed)** COD checkout.
+
+- ✅ [PUSHED] **(Phase 0C - Customer Storefront and Search / Completed)** Cashfree sandbox integration.
+
+- ✅ [PUSHED] **(Phase 0C - Customer Storefront and Search / Completed)** Delivery address/PIN/time-slot selection.
+
+- ✅ [PUSHED] **(Phase 0C - Customer Storefront and Search / Completed)** Inventory reservation at checkout.
+
+- ✅ [PUSHED] **(Phase 0C - Customer Storefront and Search / Completed)** Gift message and preferred delivery date code.
+
+- ✅ [PUSHED] **(Phase 0C - Customer Storefront and Search / Completed)** Product reviews and verified-purchase moderation.
+
+- ✅ [PUSHED] **(Phase 0C - Customer Storefront and Search / Completed)** PWA manifest and service-worker registration.
+
+- ✅ [PUSHED] **(Phase 0C - Customer Storefront and Search / Completed)** One-tap reorder.
+
+- ✅ [PUSHED] **(Phase 0C - Customer Storefront and Search / Completed)** Account/profile, notification and privacy sections.
+
+- ✅ [PUSHED] **(Phase 0C - Customer Storefront and Search / Remaining)** Added optional Hindi/English session-persisted language selection and translated shared navigation, homepage, shop/search, product details, cart, checkout, account settings, wishlist, order history, login, registration and OTP screens.
+
+- ✅ [PUSHED] **(Phase 0C - Customer Storefront and Search / Remaining)** Browser speech-to-text search in English or Hindi; requires a supported browser and explicit microphone permission.
+
+- ✅ [PUSHED] **(Phase 0C - Customer Storefront and Search / Remaining)** Homepage popular products use view counts; signed-in customer recommendations use paid-order and wishlist category signals while excluding the popular products already shown.
+
+- ✅ [PUSHED] **(Phase 0C - Customer Storefront and Search / Remaining)** Accessible, dismissible toasts for success feedback.
+
+- ✅ [PUSHED] **(Phase 0C - Customer Storefront and Search / Remaining)** Shop filter, clear-filter and pagination navigation show accessible skeleton placeholders, respecting reduced-motion settings.
+
+- ✅ [PUSHED] **(Phase 0C - Customer Storefront and Search / Remaining)** Generic offline navigation shell; private and account pages are never cached.
+
+- ✅ [PUSHED] **(Phase 0D - Orders, Shipping and GST / Completed)** Customer order history and order details.
+
+- ✅ [PUSHED] **(Phase 0D - Orders, Shipping and GST / Completed)** Shipment timeline.
+
+- ✅ [PUSHED] **(Phase 0D - Orders, Shipping and GST / Completed)** Seller order dashboard.
+
+- ✅ [PUSHED] **(Phase 0D - Orders, Shipping and GST / Completed)** Admin order management.
+
+- ✅ [PUSHED] **(Phase 0D - Orders, Shipping and GST / Completed)** Guarded order status transitions.
+
+- ✅ [PUSHED] **(Phase 0D - Orders, Shipping and GST / Completed)** Customer cancellation for eligible unpaid orders.
+
+- ✅ [PUSHED] **(Phase 0D - Orders, Shipping and GST / Completed)** Return/refund request flow.
+
+- ✅ [PUSHED] **(Phase 0D - Orders, Shipping and GST / Completed)** Seller return handling.
+
+- ✅ [PUSHED] **(Phase 0D - Orders, Shipping and GST / Completed)** Printable order invoice.
+
+- ✅ [PUSHED] **(Phase 0D - Orders, Shipping and GST / Completed)** GST-style invoice fields and CGST/SGST/IGST split.
+
+- ✅ [PUSHED] **(Phase 0D - Orders, Shipping and GST / Completed)** SKU/HSN display on invoice items.
+
+- ✅ [PUSHED] **(Phase 0D - Orders, Shipping and GST / Completed)** Seller GSTIN display for seller invoice.
+
+- ✅ [PUSHED] **(Phase 0D - Orders, Shipping and GST / Completed)** Shiprocket webhook receiver and customer carrier scans; migration `013` was reported applied in the production Admin migration batch. Provider webhook configuration remains unverified.
+
+- ✅ [PUSHED] **(Phase 0D - Orders, Shipping and GST / Completed)** Order-status email notifications.
+
+- ✅ [PUSHED] **(Phase 0D - Orders, Shipping and GST / Completed)** Cashfree reconciliation code.
+
+- ✅ [PUSHED] **(Phase 0D - Orders, Shipping and GST / Pending/blocked)** Optional buyer GSTIN, business name and registered address are snapshotted into orders and shown on invoices; format only is checked, not government-verified. Migration `035` is verified applied in production.
+
+- ✅ [PUSHED] **(Phase 0D - Orders, Shipping and GST / Pending/blocked)** Printable seller-scoped packing slips include only that store's order items and delivery details; they are not carrier-issued labels.
+
+- ✅ [PUSHED] **(Phase 0E - Seller and Admin Controls / Completed)** Seller onboarding and approval workflow.
+
+- ✅ [PUSHED] **(Phase 0E - Seller and Admin Controls / Completed)** Seller product management.
+
+- ✅ [PUSHED] **(Phase 0E - Seller and Admin Controls / Completed)** Seller store open/closed toggle.
+
+- ✅ [PUSHED] **(Phase 0E - Seller and Admin Controls / Completed)** Seller payout requests and history.
+
+- ✅ [PUSHED] **(Phase 0E - Seller and Admin Controls / Completed)** Admin payout approval.
+
+- ✅ [PUSHED] **(Phase 0E - Seller and Admin Controls / Completed)** Seller sales CSV reports.
+
+- ✅ [PUSHED] **(Phase 0E - Seller and Admin Controls / Completed)** Seller settlement statement CSV.
+
+- ✅ [PUSHED] **(Phase 0E - Seller and Admin Controls / Completed)** Seller analytics dashboard.
+
+- ✅ [PUSHED] **(Phase 0E - Seller and Admin Controls / Completed)** Admin seller/product/customer/coupon/banner controls.
+
+- ✅ [PUSHED] **(Phase 0E - Seller and Admin Controls / Completed)** Admin return/refund queue.
+
+- ✅ [PUSHED] **(Phase 0E - Seller and Admin Controls / Completed)** Admin commission controls.
+
+- ✅ [PUSHED] **(Phase 0E - Seller and Admin Controls / Completed)** Admin staff role management.
+
+- ✅ [PUSHED] **(Phase 0E - Seller and Admin Controls / Completed)** Master catalog management.
+
+- ✅ [PUSHED] **(Phase 0E - Seller and Admin Controls / Completed)** Page Content CMS for public text and images.
+
+- ✅ [PUSHED] **(Phase 0E - Seller and Admin Controls / Completed)** CMS support for Home, Shop, Support, Image Credits and policy pages.
+
+- ✅ [PUSHED] **(Phase 0E - Seller and Admin Controls / Completed)** Move up/down page-block controls.
+
+- ✅ [PUSHED] **(Phase 0E - Seller and Admin Controls / Completed)** Nested Admin sidebar sections:
   - Dashboard
   - Catalog
   - Sellers
   - Orders & Support
   - Customers & Marketing
   - Staff & Settings
-- ✅ [PUSHED] Role/capability checks for nested Admin leaves.
-- ✅ [PUSHED] Nested navigation covers all currently available Admin tabs.
-- ✅ [PUSHED] Support tickets can optionally link to the requester's own order; the order number appears in customer and staff views. Corrected migration `032` is pushed; it still needs a successful production rerun.
 
-## Pending
+- ✅ [PUSHED] **(Phase 0E - Seller and Admin Controls / Completed)** Role/capability checks for nested Admin leaves.
 
-- [MIGRATION-PENDING] Support tickets migration `014-support-tickets.sql`.
-- [MIGRATION-PENDING] Page content migration `019-site-page-content.sql`.
-- [MIGRATION-PENDING] Customer notification migration `020-customer-notification-preferences.sql`.
-- [MIGRATION-PENDING] Public page seed migrations `022`-`025`.
-- [MIGRATION-PENDING] CMS public-page expansion migration `029-cms-public-page-expansion.sql`.
-- [PLANNED] Live operations map.
-- [PLANNED] Dispute resolution interface.
-- [PLANNED] Tax rates and shipping zone management.
-- [PLANNED] Staff nested permissions audit.
-- [PLANNED] Brand/category tree management.
-- [PLANNED] Seller KYC document upload/review.
-- [PLANNED] Seller PAN/GST/FSSAI status tracker.
-- [PLANNED] Bank account re-verification on change.
-- [PLANNED] Fraud review queue.
-- [PLANNED] Duplicate/fake listing detection.
-- [PLANNED] Dark-store and zone management.
+- ✅ [PUSHED] **(Phase 0E - Seller and Admin Controls / Completed)** Nested navigation covers all currently available Admin tabs.
 
----
+- ✅ [PUSHED] **(Phase 0E - Seller and Admin Controls / Completed)** Support tickets can optionally link to the requester's own order; the order number appears in customer and staff views. Corrected migration `032` is verified applied in production.
 
-# Phase 1 - Marketplace Operations
+- ✅ [PUSHED] **(Phase 0E - Seller and Admin Controls / Completed)** Stop the Admin migration batch immediately on the first unreadable or failed migration.
 
-## Priority 1
+- ✅ [PUSHED] **(Phase 0E - Seller and Admin Controls / Completed)** Block migration batches when existing tables, columns or indexes indicate a partial schema; require manual review first.
 
-- [PLANNED] Smart order routing to eligible seller/warehouse.
-- ✅ [PUSHED] Low-stock replenishment suggestions based on paid, delivered 30-day sales, with a 14-day coverage estimate; stock is not changed automatically.
-- [PLANNED] Courier selection and fallback.
-- ✅ [PUSHED] Informational 24-hour dispatch due/overdue indicator for un-dispatched orders; automated late-dispatch scoring remains planned.
-- [PLANNED] Return pickup workflow.
-- ✅ [DONE] Approved seller returns now expose pickup scheduling, tracking ID, pickup note and picked-up/received status fields; provider-generated physical pickup remains blocked by courier credentials.
-- [PLANNED] Scheduled seller payouts.
-- ✅ [DONE] Seller payout schedule preferences are configurable for enabled/disabled state, minimum amount and preferred monthly day; automatic provider execution remains blocked by payout-provider credentials and scheduling infrastructure.
-- [PLANNED] Coupon eligibility rules.
-- ✅ [DONE] Cashfree payment reconciliation code.
-- [PLANNED] Unified payment settlement ledger.
-- ✅ [DONE] Coupon eligibility checks for active dates, usage limit, minimum order and seller applicability.
-- ✅ [PUSHED] Editable Hindi/English canned support reply drafts; sending still requires staff confirmation.
-- ✅ [PUSHED] 24-hour first-response SLA tracking and human support-staff assignment; migration `030` was reported applied in the production Admin migration batch.
-- [PLANNED] Geo-fenced offers.
-- [PLANNED] WhatsApp catalog/order integration.
-- [PLANNED] Push/SMS/WhatsApp notifications.
+- ✅ [PUSHED] **(Phase 1 - Marketplace Operations / Priority 1)** Low-stock replenishment suggestions based on paid, delivered 30-day sales, with a 14-day coverage estimate; stock is not changed automatically.
 
-## Delivery Operations
+- ✅ [PUSHED] **(Phase 1 - Marketplace Operations / Priority 1)** Informational 24-hour dispatch due/overdue indicator for un-dispatched orders; automated late-dispatch scoring remains planned.
 
-- [PLANNED] Rider login and shift management.
-- [PLANNED] Rider accept/reject reason.
-- [PLANNED] Rider route and multi-stop sequence.
-- [PLANNED] Pickup confirmation with barcode/OTP.
-- [PLANNED] Delivery proof photo/OTP/signature and geo-tag.
-- [PLANNED] Cash collection and handover.
-- [PLANNED] Rider earnings and incentives.
-- [PLANNED] Dispatcher live board.
-- [PLANNED] Manual assign/reassign with audit.
-- [PLANNED] Auto-dispatch algorithm.
-- [PLANNED] SLA timers and breach alerts.
+- ✅ [PUSHED] **(Phase 1 - Marketplace Operations / Priority 1)** Editable Hindi/English canned support reply drafts; sending still requires staff confirmation.
+
+- ✅ [PUSHED] **(Phase 1 - Marketplace Operations / Priority 1)** 24-hour first-response SLA tracking and human support-staff assignment; migration `030` was reported applied in the production Admin migration batch.
+
+- ✅ [PUSHED] **(Phase 0C - Customer Storefront and Search / Remaining)** Hide placeholder product images in storefront and cart views.
+
+- ✅ [PUSHED] **(Phase 2 - Scale and Personalization)** Customer-only homepage recommendations use paid-order and wishlist category interest; only currently approved products and sellers are shown.
+
+## DONE
+
+- ✅ [DONE] **(Phase 0A - Security and Authentication / Completed)** Login email/mobile uniqueness by portal is applied to production database `u806999427_sarukh`.
+
+- ✅ [DONE] **(Phase 0B - Catalog, Product Data and Inventory / Remaining)** Seller image uploads are converted to WebP and resized to at most 1200 px.
+
+- ✅ [DONE] **(Phase 0B - Catalog, Product Data and Inventory / Remaining)** Seller dashboard ranks the top 10 approved products by paid, delivered 90-day unit sales and value; ranking is informational and does not change stock or listings.
+
+- ✅ [DONE] **(Phase 0B - Catalog, Product Data and Inventory / Remaining)** Seller Excel import has a separate stock-update mode that matches approved seller SKUs, records each change in cycle-count history, and rolls back the full batch if any SKU is missing or unapproved.
+
+- ✅ [DONE] **(Phase 0B - Catalog, Product Data and Inventory / Remaining)** Demand-based restock suggestions flag approved SKUs below 14 days of coverage from paid, delivered 30-day sales; the seller reviews suggestions and stock is never changed automatically.
+
+- ✅ [DONE] **(Phase 0B - Catalog, Product Data and Inventory / Remaining)** Checkout rechecks stock inside database row locks; Redis is not currently required.
 
 ---
 
-# Phase 2 - Scale and Personalization
+- ✅ [DONE] **(Phase 0C - Customer Storefront and Search / Remaining)** Extended Hindi/English localization to seller registration and dashboard, including products and nutrition/ingredient fields, coupons, inventory suggestions, analytics, store/bank profiles, orders, returns, payouts and action feedback. Admin and policy content remains planned.
 
-- ✅ [DONE] Global popularity feed uses product view counts on Home and the Shop popular sort.
-- ✅ [PUSHED] Customer-only homepage recommendations use paid-order and wishlist category interest; only currently approved products and sellers are shown.
-- [PLANNED] Product bundles and subscriptions.
-- [PLANNED] Loyalty points and wallet ledger.
-- [PLANNED] Referral rewards and cashback rules.
-- [PLANNED] Seller promotions and sponsored listings.
-- [PLANNED] Subscription auto-repeat.
-- [PLANNED] Society/group bulk ordering.
-- [PLANNED] Price/inventory forecasting.
-- [PLANNED] Seller performance score/badges.
-- [PLANNED] Pick-ready time prediction.
-- [PLANNED] Dynamic delivery fee.
-- [PLANNED] Platform/seller/tax settlement split.
-- [PLANNED] Escrow-style hold for high-risk orders.
-- [PLANNED] AI first-response with human escalation.
-- [PLANNED] Multi-city/multi-warehouse routing.
-- [PLANNED] White-label storefront.
-- [PLANNED] Multi-language chatbot.
-- [PLANNED] Same-day regional delivery.
-- [PLANNED] Autonomous delivery experiments.
+- ✅ [DONE] **(Phase 0C - Customer Storefront and Search / Remaining)** Localized the Admin dashboard sidebar, tab labels, overview metrics, quick actions, product forms/filters/moderation, seller-application actions, seller bank viewer, customer/review moderation, order management, Cashfree reconciliation, master-catalog import/forms/workbook preview, homepage banners, staff management and permission audit, support-ticket UI, Page Content CMS, OTP/provider settings, database migration controls, audit logs, returns, payouts and commissions in Hindi; other Admin management screens and policy content remain planned.
+
+- ✅ [DONE] **(Phase 0D - Orders, Shipping and GST / Pending/blocked)** Configurable PIN-code serviceability checks support exact allowlists and PIN-prefix allowlists; provider-verified live coverage remains blocked by courier credentials.
+
+- ✅ [DONE] **(Phase 1 - Marketplace Operations / Priority 1)** Cashfree payment reconciliation code.
+
+- ✅ [DONE] **(Phase 1 - Marketplace Operations / Priority 1)** Coupon eligibility checks for active dates, usage limit, minimum order and seller applicability.
+
+- ✅ [DONE] **(Phase 2 - Scale and Personalization)** Global popularity feed uses product view counts on Home and the Shop popular sort.
+
+## LOCAL
+
+- [LOCAL-ONLY] [MIGRATION-PENDING] **(Phase 0B - Catalog, Product Data and Inventory / Remaining)** Manual seller temperature logs and recent history are coded locally; migration `040-product-temperature-logs.sql` is not applied. Readings are observational and do not determine food-safety status.
+
+## MIGRATION
+
+- Migration `040` has not been applied; migrations `011`-`039` remain registered and schema-verified in production.
+
+## PENDING
+
+- [BLOCKED] **(Phase 0D - Orders, Shipping and GST / Pending/blocked)** Live Cashfree verification and webhooks.
+
+## USER-DIRECTED
+
+- No feature entries in the current inventory.
+
+## PLANNED
+
+- [PLANNED] **(Phase 0A - Security and Authentication / Pending)** Real SMS provider activation.
+
+- [PLANNED] **(Phase 0A - Security and Authentication / Pending)** Real email provider verification.
+
+- [PLANNED] **(Phase 0A - Security and Authentication / Pending)** Customer account deletion runtime verification.
+
+- [PLANNED] **(Phase 0A - Security and Authentication / Pending)** Permanent account deletion policy, legal-retention rules and support-contact workflow.
 
 ---
 
-# Deployment and Database Rollout
+- [PLANNED] **(Phase 0B - Catalog, Product Data and Inventory / Remaining)** Automated slow-SKU removal; current review suggestions remain manual.
+
+
+- [PLANNED] **(Phase 0B - Catalog, Product Data and Inventory / Remaining)** Inventory transfer between sellers, stores or warehouses.
+
+- [PLANNED] **(Phase 0C - Customer Storefront and Search / Remaining)** Image/barcode search.
+
+- [PLANNED] **(Phase 0C - Customer Storefront and Search / Remaining)** UPI/cards/netbanking live payment verification.
+
+---
+
+- [PLANNED] **(Phase 0D - Orders, Shipping and GST / Pending/blocked)** GST e-invoice/e-way bill integration where required.
+
+- [PLANNED] **(Phase 0D - Orders, Shipping and GST / Pending/blocked)** Seller-wise invoice aggregation for split sellers.
+
+- [PLANNED] **(Phase 0D - Orders, Shipping and GST / Pending/blocked)** Shipping fee by zone/distance.
+
+- [PLANNED] **(Phase 0D - Orders, Shipping and GST / Pending/blocked)** Carrier-issued dispatch label integration.
+
+- [PLANNED] **(Phase 0D - Orders, Shipping and GST / Pending/blocked)** Courier selection and fallback.
+
+- [PLANNED] **(Phase 0D - Orders, Shipping and GST / Pending/blocked)** Live rider tracking map and dynamic ETA.
+
+- [PLANNED] **(Phase 0D - Orders, Shipping and GST / Pending/blocked)** Delivery ePOD photo/signature/OTP.
+
+- [PLANNED] **(Phase 0D - Orders, Shipping and GST / Pending/blocked)** COD collection and handover.
+
+- [PLANNED] **(Phase 0D - Orders, Shipping and GST / Pending/blocked)** WhatsApp/SMS order events.
+
+---
+
+- [PLANNED] **(Phase 0E - Seller and Admin Controls / Pending)** Live operations map.
+
+- [PLANNED] **(Phase 0E - Seller and Admin Controls / Pending)** Dispute resolution interface.
+
+- [PLANNED] **(Phase 0E - Seller and Admin Controls / Pending)** Tax rates and advanced shipping-zone rules beyond the delivery-fee zones supported by migration `039`.
+
+- [PLANNED] **(Phase 0E - Seller and Admin Controls / Pending)** Staff nested permissions audit.
+
+- [PLANNED] **(Phase 0E - Seller and Admin Controls / Pending)** Brand/category tree management.
+
+- [PLANNED] **(Phase 0E - Seller and Admin Controls / Pending)** Seller KYC document upload/review.
+
+- [PLANNED] **(Phase 0E - Seller and Admin Controls / Pending)** Seller PAN/GST/FSSAI status tracker.
+
+- [PLANNED] **(Phase 0E - Seller and Admin Controls / Pending)** Bank account re-verification on change.
+
+- [PLANNED] **(Phase 0E - Seller and Admin Controls / Pending)** Fraud review queue.
+
+- [PLANNED] **(Phase 0E - Seller and Admin Controls / Pending)** Duplicate/fake listing detection.
+
+- [PLANNED] **(Phase 0E - Seller and Admin Controls / Pending)** Dark-store and zone management.
+
+---
+
+- [PLANNED] **(Phase 1 - Marketplace Operations / Priority 1)** Smart order routing to eligible seller/warehouse.
+
+- [PLANNED] **(Phase 1 - Marketplace Operations / Priority 1)** Courier selection and fallback.
+
+- [PLANNED] **(Phase 1 - Marketplace Operations / Priority 1)** Return pickup workflow.
+
+- [PLANNED] **(Phase 1 - Marketplace Operations / Priority 1)** Scheduled seller payouts.
+
+- [PLANNED] **(Phase 1 - Marketplace Operations / Priority 1)** Coupon eligibility rules.
+
+- [PLANNED] **(Phase 1 - Marketplace Operations / Priority 1)** Unified payment settlement ledger.
+
+- [PLANNED] **(Phase 1 - Marketplace Operations / Priority 1)** Geo-fenced offers.
+
+- [PLANNED] **(Phase 1 - Marketplace Operations / Priority 1)** WhatsApp catalog/order integration.
+
+- [PLANNED] **(Phase 1 - Marketplace Operations / Priority 1)** Push/SMS/WhatsApp notifications.
+
+- [PLANNED] **(Phase 1 - Marketplace Operations / Delivery Operations)** Rider login and shift management.
+
+- [PLANNED] **(Phase 1 - Marketplace Operations / Delivery Operations)** Rider accept/reject reason.
+
+- [PLANNED] **(Phase 1 - Marketplace Operations / Delivery Operations)** Rider route and multi-stop sequence.
+
+- [PLANNED] **(Phase 1 - Marketplace Operations / Delivery Operations)** Pickup confirmation with barcode/OTP.
+
+- [PLANNED] **(Phase 1 - Marketplace Operations / Delivery Operations)** Delivery proof photo/OTP/signature and geo-tag.
+
+- [PLANNED] **(Phase 1 - Marketplace Operations / Delivery Operations)** Cash collection and handover.
+
+- [PLANNED] **(Phase 1 - Marketplace Operations / Delivery Operations)** Rider earnings and incentives.
+
+- [PLANNED] **(Phase 1 - Marketplace Operations / Delivery Operations)** Dispatcher live board.
+
+- [PLANNED] **(Phase 1 - Marketplace Operations / Delivery Operations)** Manual assign/reassign with audit.
+
+- [PLANNED] **(Phase 1 - Marketplace Operations / Delivery Operations)** Auto-dispatch algorithm.
+
+- [PLANNED] **(Phase 1 - Marketplace Operations / Delivery Operations)** SLA timers and breach alerts.
+
+---
+
+- [PLANNED] **(Phase 2 - Scale and Personalization)** Product bundles and subscriptions.
+
+- [PLANNED] **(Phase 2 - Scale and Personalization)** Loyalty points and wallet ledger.
+
+- [PLANNED] **(Phase 2 - Scale and Personalization)** Referral rewards and cashback rules.
+
+- [PLANNED] **(Phase 2 - Scale and Personalization)** Seller promotions and sponsored listings.
+
+- [PLANNED] **(Phase 2 - Scale and Personalization)** Subscription auto-repeat.
+
+- [PLANNED] **(Phase 2 - Scale and Personalization)** Society/group bulk ordering.
+
+- [PLANNED] **(Phase 2 - Scale and Personalization)** Price/inventory forecasting.
+
+- [PLANNED] **(Phase 2 - Scale and Personalization)** Seller performance score/badges.
+
+- [PLANNED] **(Phase 2 - Scale and Personalization)** Pick-ready time prediction.
+
+- [PLANNED] **(Phase 2 - Scale and Personalization)** Dynamic delivery fee.
+
+- [PLANNED] **(Phase 2 - Scale and Personalization)** Platform/seller/tax settlement split.
+
+- [PLANNED] **(Phase 2 - Scale and Personalization)** Escrow-style hold for high-risk orders.
+
+- [PLANNED] **(Phase 2 - Scale and Personalization)** AI first-response with human escalation.
+
+- [PLANNED] **(Phase 2 - Scale and Personalization)** Multi-city/multi-warehouse routing.
+
+- [PLANNED] **(Phase 2 - Scale and Personalization)** White-label storefront.
+
+- [PLANNED] **(Phase 2 - Scale and Personalization)** Multi-language chatbot.
+
+- [PLANNED] **(Phase 2 - Scale and Personalization)** Same-day regional delivery.
+
+- [PLANNED] **(Phase 2 - Scale and Personalization)** Autonomous delivery experiments.
+
+---
+
+## Reference details
+
+**Phase 0A - Security and Authentication / Admin identity request**
+- Requested Admin login identifier: `startelecom620@gmail.com`
+- Requested Admin mobile: `+919027225010`
+- Do not hard-code these values in source.
+- Update through the authenticated Admin profile/account flow after exact account verification.
+
+# Deployment and Database Rollout History
+
+The current feature status is listed above; this section is the chronological deployment record.
 
 ## User-directed production release — 2026-12-31 15:47 +05:30
 
@@ -324,6 +522,8 @@
 - ✅ [PUSHED] Commit `ece4ea4` (`Add account safeguards and delivery-zone management`) is on GitHub `main`; the PHP checks workflow passed for this commit.
 - ✅ [LIVE-CODE] The 12 application/migration files from `ece4ea4` were deployed by SSH/SFTP to `domains/alienterprise.co.in/public_html`. Read-back SHA-256 checks matched all 12 local files, and PHP syntax checks passed for all 11 deployed PHP files.
 - ✅ [LIVE-CODE] Production routes `/`, `/contact`, `/admin/login`, and `/sw.js` returned HTTP 200 after deployment.
+- ✅ [LIVE-DB] A read-only production audit confirmed migrations `011`–`039` are all registered and all 29 migration-specific schema checks pass; none are pending or partial. This supersedes older pending notes below.
+- ✅ [DONE] Read-only `Book1.xlsx` inventory: 130 numbered function rows; the workbook labels 91 `Implemented`, 24 `Partial`, and 15 `Pending`. Those workbook labels are not deployment verification, and the original workbook was not modified.
 - ✅ [DONE] Verified a restricted production database backup by matching remote/local SHA-256 and restoring it into an isolated local MariaDB 12.3 instance; all 38 InnoDB tables restored successfully. The backup remains private outside the webroot.
 - ✅ [DONE] Production migration `039-admin-delivery-zones.sql` was already applied and recorded in `schema_migrations`; the application migration checker reports it applied. Read-only checks confirmed all eight expected columns, all three expected indexes, InnoDB, and zero delivery-zone rows. No DDL was rerun.
 - ✅ [DONE] A rollback copy of replaced PHP files was retained outside the public webroot.
@@ -337,7 +537,7 @@
 - [BLOCKED] Hostinger hPanel confirms the active FTP hostname and production folder. The hostname does not resolve from this environment; routing the provided FTP IP while validating TLS against the official hostname also failed certificate verification. No upload was started; do not disable certificate validation or fall back to plaintext FTP, and do not copy the password into this notebook or chat.
 - ✅ [DONE] SmartFTP is installed locally. It was not opened or used; the user requested no MCP/UI interaction.
 - [USER-DIRECTED] For this deployment attempt, the user explicitly waived taking a new production backup.
-- [MIGRATION-PENDING] Schema-dependent local changes still require migrations listed below; no production migration was run.
+- ✅ [DONE] At the time of this historical 2026-12-29 check, schema-dependent changes had not been migrated; the 2026-12-31 audit above supersedes that pending state.
 - [BLOCKED] No certificate-valid FTP hostname or migration scope was supplied; the safe default is no database migration and no upload until FTPS can verify the server identity.
 
 ## Git handoff — 2026-12-29 20:59 +05:30
@@ -351,13 +551,13 @@
 - [USER-DIRECTED] The user ran the Admin migration batch in production. The Admin screen showed 21 applied and 4 pending; `032-support-ticket-order-link.sql` failed, while `033`–`035` remained pending. The successful batch included `013`, `030` and `031`.
 - ✅ [DONE] Reproduced the reported foreign-key error on an isolated local MariaDB 12.3 instance using only minimal synthetic tables: `orders.id INT UNSIGNED` versus migration column `order_id BIGINT UNSIGNED` produced MySQL error 1005.
 - ✅ [DONE] Verified the failed ALTER left no `support_tickets.order_id` column in the local reproduction. Changing the migration column to `INT UNSIGNED` then applied successfully and created `int(10) unsigned`.
-- ✅ [PUSHED] Migration `032` now uses `INT UNSIGNED`, matching `orders.id`; the focused support-ticket test guards this type. Fix pushed as `867030e`. No production database was accessed or changed by the assistant.
-- [MIGRATION-PENDING] After the user deploys the Git update, retry migration `032` in the Admin UI. If the UI reports an incomplete schema, inspect the existing column/index state before retrying.
+- ✅ [PUSHED] Migration `032` now uses `INT UNSIGNED`, matching `orders.id`; the focused support-ticket test guards this type. Fix pushed as `867030e`. No production database was accessed or changed by the assistant at that time.
+- ✅ [LIVE-DB] The corrected migration `032` was later registered and passed its production schema check in the 2026-12-31 audit.
 
 ## Git handoff — 2026-12-29
 
 - ✅ [PUSHED] Optional authenticator 2FA across customer, seller and administrative roles was pushed to GitHub `main` as `304125a`; no deployment or database migration was run.
-- ✅ [PUSHED] Seller-provided product attributes were pushed to GitHub `main` as `bde8d2e`; migration `036` is pending and no production migration or deployment was run.
+- ✅ [PUSHED] Seller-provided product attributes were pushed to GitHub `main` as `bde8d2e`; migration `036` was pending at that time and was later verified applied in the 2026-12-31 audit.
 - ✅ [PUSHED] Cache invalidation for the product-attribute stylesheet was pushed as `3e260ed` with CSS URL version `20261229-9` and service-worker cache `v3`.
 
 ## Completed
@@ -366,7 +566,7 @@
 - ✅ [DONE] Production database identified as `u806999427_sarukh`.
 - ✅ [DONE] Live Super Admin login identifiers corrected to the user's requested email and mobile; both password login methods were verified in the browser.
 - ✅ [DONE] GitHub `main` pushed and Actions passed.
-- ✅ [LIVE-CODE] 2026-12-29 23:17 live check: homepage, `/login`, `/seller/login`, and `/admin/login` return HTTP 200. Live HTML references CSS `20261229-9`; that asset contains `.product-attributes`; `/sw.js` serves cache `alien-enterprise-static-v3`; JS `20261229-4` contains authenticator QR behavior. These public checks confirm the latest cache-busting assets are live, not authenticated dashboard behavior or production migration `036`.
+- ✅ [LIVE-CODE] 2026-12-29 23:17 live check: homepage, `/login`, `/seller/login`, and `/admin/login` return HTTP 200. Live HTML references CSS `20261229-9`; that asset contains `.product-attributes`; `/sw.js` serves cache `alien-enterprise-static-v3`; JS `20261229-4` contains authenticator QR behavior. At that historical check, authenticated dashboard behavior and production migration `036` had not been verified; migration `036` was later schema-verified in the 2026-12-31 audit.
 - ✅ [LIVE-CODE] Separate cookies confirmed.
 - ✅ [DONE] Migration `037-return-pickup-workflow.sql` applied to production `u806999427_sarukh`; four pickup columns verified.
 - ✅ [DONE] Migration `038-seller-payout-schedule.sql` applied to production `u806999427_sarukh`; three payout-schedule columns verified.
@@ -375,13 +575,9 @@
 - ✅ [DONE] Support inbox now uses a full-width inbox-only layout when no ticket is selected, and PHP/database sessions use Asia/Kolkata local time.
 - ✅ [LIVE-CODE] Support filter buttons now use text-width wrapping controls and the live inbox layout is full-width with no empty second grid column.
 
-## Pending migrations
+## Migration audit — 2026-12-31
 
-- `032-support-ticket-order-link.sql` — previously failed in production; corrected type is pushed but has not been rerun.
-- `033-product-variants.sql`
-- `034-inventory-cycle-counts.sql`
-- `035-buyer-gst-invoice-details.sql`
-- `036-product-rich-attributes.sql` — optional seller-provided ingredients, allergen, and storage details.
+- ✅ [LIVE-DB] Production migration registry and migration-specific schema checks agree: all 29 migrations `011`–`039` are applied, with zero pending or partial migrations.
 
 ## Deployment conditions
 
@@ -395,7 +591,7 @@
 
 ---
 
-# Local Coding Batch Notes
+# Local Coding Batch History
 
 ## Local commits already pushed
 
@@ -407,26 +603,6 @@
 - `2746427` Fuzzy shop search.
 - `3f7a6fd` Related products.
 - `c6be2a0` Admin database migration controls.
-
-## Features pushed to GitHub; production deployment not confirmed
-
-- Stop the Admin migration batch immediately on the first unreadable or failed migration.
-- Block migration batches when existing tables/columns/indexes indicate a partial schema; require manual review first.
-- Seller low-stock replenishment estimates based on recent paid, delivered units.
-- WhatsApp wishlist share link built only from configured HTTPS site URLs.
-- PWA navigation fallback serves a generic offline page without caching authenticated responses; versioned asset URLs match cached paths.
-- Success messages are promoted to accessible, dismissible toasts; errors stay inline.
-- Approved product pages expose product-specific metadata and Product/Breadcrumb structured data.
-- Product nutrition facts are optional, range-checked and clearly marked as seller-provided; the Admin migration panel reports `031` applied.
-- Shop search resolves exact 6–14 digit barcode input from keyboard-style scanners and supports browser-native camera barcode/QR detection when available.
-- Shop search offers Hindi/English browser voice input, requires user microphone permission and leaves the transcript for review before search.
-- Expired products cannot be added to cart or purchased at checkout; lot-level FEFO allocation remains unimplemented.
-- Seller order inbox shows an informational 24-hour dispatch target and overdue state; it does not automatically penalize sellers.
-- Seller product page lists mature stocked SKUs with no paid, delivered 90-day sales for manual review; no stock or listing is changed automatically.
-- Cart suggests in-stock alternatives from approved open sellers without silently replacing items.
-- Support inbox drafts bilingual replies and tracks a 24-hour first-response target with explicit staff assignment; the Admin migration panel reports `030` applied.
-- Pre-existing worktree changes also hide placeholder product images in storefront/cart views.
-- Shiprocket webhook and customer live-scan display code is pushed; migration `013` is applied, but webhook token configuration remains a prerequisite.
 
 ## GitHub Actions
 

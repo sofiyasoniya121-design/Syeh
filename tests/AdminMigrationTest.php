@@ -28,6 +28,7 @@ class AdminMigrationTestPDO extends PDO
     public array $migrationAttempts = [];
     public bool $cashfreeTableExists = false;
     public bool $deliveryZonesTableExists = false;
+    public bool $productTemperatureLogsTableExists = false;
 
     public function __construct() {}
 
@@ -48,7 +49,7 @@ class AdminMigrationTestPDO extends PDO
     public function prepare(string $query, array $options = []): PDOStatement|false
     {
         $tableExists = str_contains($query, 'information_schema.tables')
-            && ($this->cashfreeTableExists || $this->deliveryZonesTableExists);
+            && ($this->cashfreeTableExists || $this->deliveryZonesTableExists || $this->productTemperatureLogsTableExists);
         return new AdminMigrationTestStatement([], $tableExists);
     }
 }
@@ -79,7 +80,8 @@ if (!in_array('030-support-ticket-operations.sql', $migrationNames, true)
     || !in_array('036-product-rich-attributes.sql', $migrationNames, true)
     || !in_array('037-return-pickup-workflow.sql', $migrationNames, true)
     || !in_array('038-seller-payout-schedule.sql', $migrationNames, true)
-    || !in_array('039-admin-delivery-zones.sql', $migrationNames, true)) {
+    || !in_array('039-admin-delivery-zones.sql', $migrationNames, true)
+    || !in_array('040-product-temperature-logs.sql', $migrationNames, true)) {
     throw new RuntimeException('The Admin migration runner must discover the latest support, catalog, inventory, invoice, and product-detail migrations.');
 }
 
@@ -94,6 +96,12 @@ $partialDeliveryZonePdo->deliveryZonesTableExists = true;
 if (admin_migration_is_applied($partialDeliveryZonePdo, '039-admin-delivery-zones.sql')
     || !admin_migration_has_partial_artifacts($partialDeliveryZonePdo, '039-admin-delivery-zones.sql')) {
     throw new RuntimeException('A delivery-zone table missing required columns or indexes must be reported as incomplete.');
+}
+$partialTemperatureLogsPdo = new AdminMigrationTestPDO();
+$partialTemperatureLogsPdo->productTemperatureLogsTableExists = true;
+if (admin_migration_is_applied($partialTemperatureLogsPdo, '040-product-temperature-logs.sql')
+    || !admin_migration_has_partial_artifacts($partialTemperatureLogsPdo, '040-product-temperature-logs.sql')) {
+    throw new RuntimeException('A product-temperature table missing required columns or indexes must be reported as incomplete.');
 }
 $blockedPartialResult = admin_migration_apply_pending($partialSchemaPdo, 1);
 if (count($blockedPartialResult['failed']) !== 1
