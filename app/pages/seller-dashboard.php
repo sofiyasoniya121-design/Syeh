@@ -5,6 +5,7 @@ require_once __DIR__ . '/../order-delivery-preferences.php';
 require_once __DIR__ . '/../inventory-cycle-counts.php';
 require_once __DIR__ . '/../inventory-temperature-logs.php';
 require_once __DIR__ . '/../seller-inventory-import.php';
+require_once __DIR__ . '/../product-category-templates.php';
 
 if (!$user || (string)($user['role'] ?? '') !== 'seller') {
     require_role(['seller'], 'seller-login');
@@ -778,6 +779,16 @@ try {
     $productsStmt = $pdo->prepare("SELECT id,sku,master_catalog_id,name,brand,category,description,image_url,image_gallery_json,barcode_number,hsn_code,expiry_date,manufacturing_date,batch_number,country_of_origin,ingredients,allergen_information,storage_instructions,price,mrp,unit,variant_group_key,variant_label,stock,status,nutrition_basis,serving_size,energy_kcal,protein_g,carbohydrate_g,total_sugars_g,total_fat_g,saturated_fat_g,sodium_mg FROM products WHERE vendor_id=? AND status<>'deleted' ORDER BY id DESC LIMIT 50");
     $productsStmt->execute([$vendorId]);
     $sellerProducts = $productsStmt->fetchAll(PDO::FETCH_ASSOC);
+    $sellerExpiringProductsStmt = $pdo->prepare(
+        "SELECT id,name,batch_number,expiry_date,stock
+         FROM products
+         WHERE vendor_id=? AND status='approved' AND deleted_at IS NULL
+           AND stock>0 AND expiry_date IS NOT NULL
+         ORDER BY expiry_date ASC,id ASC
+         LIMIT 50"
+    );
+    $sellerExpiringProductsStmt->execute([$vendorId]);
+    $sellerExpiringProducts = $sellerExpiringProductsStmt->fetchAll(PDO::FETCH_ASSOC);
     $cycleHistoryStmt = $pdo->prepare(
         'SELECT history.product_id,history.previous_stock,history.counted_stock,history.reason,history.created_at
          FROM inventory_cycle_counts history
@@ -854,6 +865,7 @@ try {
     $estimatedCommission = 0;
     $estimatedNetPayout = 0;
     $sellerProducts = [];
+    $sellerExpiringProducts = [];
     $sellerCategories = [];
     $couponRows = [];
     $sellerOrders = [];
@@ -979,6 +991,32 @@ if ($activeSellerTab === 'products') {
 <?php elseif ($activeSellerTab === 'products'): ?>
 <div class="panel-card" id="seller-products"><div class="panel-card-head"><h2><?= esc(app_translate('Your products')) ?></h2><a class="button primary" href="#add-product"><?= esc(app_translate('Add product')) ?></a></div>
 <p><?= esc(app_translate('New products are reviewed by an administrator before they appear in the marketplace.')) ?></p>
+<section class="panel-card" aria-labelledby="expiry-first-heading">
+<div class="panel-card-head"><h2 id="expiry-first-heading"><?= esc(app_translate('Expiry-first stock review')) ?></h2></div>
+<p><?= esc(app_translate('In-stock products are ordered by their earliest recorded expiry date. This is a review aid; multi-batch allocation is not enabled.')) ?></p>
+<?php if ($sellerExpiringProducts): ?><div class="table-wrap"><table><thead><tr><th><?= esc(app_translate('Product')) ?></th><th><?= esc(app_translate('Batch number')) ?></th><th><?= esc(app_translate('Expiry date')) ?></th><th><?= esc(app_translate('Stock')) ?></th><th><?= esc(app_translate('Shelf life')) ?></th></tr></thead><tbody>
+<?php foreach ($sellerExpiringProducts as $expiryProduct): $expiryStatus = product_shelf_life_status($expiryProduct['expiry_date'] ?? null); ?>
+<tr><td><?= esc($expiryProduct['name']) ?></td><td><?= esc($expiryProduct['batch_number'] ?: '—') ?></td><td><?= esc($expiryProduct['expiry_date']) ?></td><td><?= (int)$expiryProduct['stock'] ?></td><td><?= esc(app_translate($expiryStatus['label'])) ?></td></tr>
+<?php endforeach; ?>
+</tbody></table></div><?php else: ?><p><?= esc(app_translate('No in-stock products have an expiry date recorded.')) ?></p><?php endif; ?>
+</section>
+<?php
+$sellerCategoryTemplateWarning = '';
+try {
+    $sellerCategoryTemplates = product_category_attribute_templates_for($pdo);
+} catch (Throwable $e) {
+    error_log('Seller category templates could not be loaded: ' . $e->getMessage());
+    $sellerCategoryTemplates = product_category_attribute_templates();
+    $sellerCategoryTemplateWarning = 'Category field suggestions are unavailable because their configuration could not be loaded.';
+}
+$categoryAttributeTemplates = array_map(
+    static fn(array $fields): array => array_map('app_translate', $fields),
+    $sellerCategoryTemplates
+);
+?>
+<script type="application/json" id="product-category-attribute-templates" data-heading="<?= esc(app_translate('Suggested category fields (optional)')) ?>"><?= json_encode($categoryAttributeTemplates, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP | JSON_THROW_ON_ERROR) ?></script>
+<?php if ($sellerCategoryTemplateWarning !== ''): ?><p class="form-error" role="alert"><?= esc(app_translate($sellerCategoryTemplateWarning)) ?></p><?php endif; ?>
+<p class="form-hint"><?= esc(app_translate('These are optional listing hints and do not determine regulatory compliance.')) ?></p>
 <section class="panel-card" aria-labelledby="temperature-log-heading">
 <div class="panel-card-head"><h2 id="temperature-log-heading"><?= esc(app_translate('Manual cold-item temperature log')) ?></h2></div>
 <p><?= esc(app_translate('Record a product temperature in Celsius for observation. The app does not infer food-safety pass or fail from a reading.')) ?></p>
@@ -1068,6 +1106,7 @@ if ($activeSellerTab === 'products') {
 <datalist id="seller-brand-options"><?php foreach ($sellerBrands as $sellerBrand): ?><option value="<?= esc($sellerBrand) ?>"><?php endforeach; ?></datalist>
 <label class="catalog-picker-field"><span><?= esc(app_translate('Choose a master catalog item (optional)')) ?></span><select name="master_catalog_id" class="master-catalog-picker" aria-label="<?= esc(app_translate('Choose a master catalog item (optional)')) ?>"><option value=""><?= esc(app_translate('Custom product — enter details')) ?></option><?php foreach ($masterCatalogItems as $catalogItem): ?><option value="<?= (int)$catalogItem['id'] ?>" data-name="<?= esc($catalogItem['name']) ?>" data-brand="<?= esc($catalogItem['brand'] ?? '') ?>" data-category="<?= esc($catalogItem['category']) ?>" data-description="<?= esc($catalogItem['description']) ?>" data-unit="<?= esc($catalogItem['unit']) ?>" data-mrp="<?= esc($catalogItem['mrp']) ?>" data-price="<?= esc($catalogItem['suggested_price']) ?>" data-image-url="<?= esc($catalogItem['image_url'] ?? '') ?>"><?= esc(($catalogItem['brand'] ? $catalogItem['brand'] . ' · ' : '') . $catalogItem['name'] . ' · ' . $catalogItem['unit'] . ' · ' . $catalogItem['category']) ?></option><?php endforeach; ?></select></label>
 <input name="name" placeholder="<?= esc(app_translate('Product name')) ?>" required><input name="category" list="seller-category-options" placeholder="<?= esc(app_translate('Category')) ?>" required><datalist id="seller-category-options"><?php foreach ($sellerCategories as $sellerCategory): ?><option value="<?= esc($sellerCategory) ?>"><?php endforeach; ?></datalist>
+<p class="form-hint full" data-category-attribute-guidance aria-live="polite" hidden></p>
 <input name="price" type="number" min="0.01" max="99999999.99" step="0.01" placeholder="<?= esc(app_translate('Selling price')) ?>" required><input name="mrp" type="number" min="0.01" max="99999999.99" step="0.01" placeholder="<?= esc(app_translate('MRP (optional)')) ?>">
 <input name="unit" placeholder="<?= esc(app_translate('Pack size')) ?>" required><input name="stock" type="number" min="0" step="1" placeholder="<?= esc(app_translate('Stock')) ?>" required><label><span><?= esc(app_translate('Variant group key (optional)')) ?></span><input name="variant_group_key" maxlength="64" pattern="[A-Za-z0-9][A-Za-z0-9._-]{2,63}" placeholder="<?= esc(app_translate('e.g. basmati-rice')) ?>"></label><label><span><?= esc(app_translate("This listing's variant label")) ?></span><input name="variant_label" maxlength="80" placeholder="<?= esc(app_translate('e.g. 1 kg pack')) ?>"></label><p class="form-hint full"><?= esc(app_translate('Use the same group key on sibling pack listings and a different label for each. Each pack keeps its own price, stock and approval.')) ?></p><input name="barcode_number" maxlength="14" pattern="[0-9]{6,14}" placeholder="<?= esc(app_translate('Barcode (optional)')) ?>" aria-label="<?= esc(app_translate('Barcode')) ?>"><input name="hsn_code" maxlength="8" pattern="[0-9]{4,8}" placeholder="<?= esc(app_translate('HSN code (optional)')) ?>" aria-label="<?= esc(app_translate('HSN code')) ?>"><input name="manufacturing_date" type="date" aria-label="<?= esc(app_translate('Manufacturing date')) ?>"><input name="expiry_date" type="date" aria-label="<?= esc(app_translate('Expiry date')) ?>"><input name="batch_number" maxlength="50" placeholder="<?= esc(app_translate('Batch number')) ?>" aria-label="<?= esc(app_translate('Batch number')) ?>"><input name="country_of_origin" maxlength="100" placeholder="<?= esc(app_translate('Country of origin')) ?>" aria-label="<?= esc(app_translate('Country of origin')) ?>">
 <?php $nutritionValues = []; require __DIR__ . '/../parts/product-nutrition-fields.php'; ?>
@@ -1084,6 +1123,7 @@ if ($activeSellerTab === 'products') {
 <form method="post" enctype="multipart/form-data" class="inline-product-edit"><?= csrf_field() ?><input type="hidden" name="action" value="edit"><input type="hidden" name="id" value="<?= (int)$product['id'] ?>">
 <label class="catalog-picker-field"><span><?= esc(app_translate('Master catalog item')) ?></span><select name="master_catalog_id" class="master-catalog-picker" aria-label="<?= esc(app_translate('Master catalog item')) ?>"><option value=""><?= esc(app_translate('Custom product')) ?></option><?php foreach ($masterCatalogItems as $catalogItem): ?><option value="<?= (int)$catalogItem['id'] ?>" data-name="<?= esc($catalogItem['name']) ?>" data-brand="<?= esc($catalogItem['brand'] ?? '') ?>" data-category="<?= esc($catalogItem['category']) ?>" data-description="<?= esc($catalogItem['description']) ?>" data-unit="<?= esc($catalogItem['unit']) ?>" data-mrp="<?= esc($catalogItem['mrp']) ?>" data-price="<?= esc($catalogItem['suggested_price']) ?>" data-image-url="<?= esc($catalogItem['image_url'] ?? '') ?>" <?= (int)($product['master_catalog_id'] ?? 0) === (int)$catalogItem['id'] ? 'selected' : '' ?>><?= esc(($catalogItem['brand'] ? $catalogItem['brand'] . ' · ' : '') . $catalogItem['name'] . ' · ' . $catalogItem['unit'] . ' · ' . $catalogItem['category']) ?></option><?php endforeach; ?></select></label>
 <label><span><?= esc(app_translate('Brand (optional)')) ?></span><input name="brand" list="seller-brand-options" maxlength="100" value="<?= esc($product['brand'] ?? '') ?>"></label>
+<p class="form-hint full" data-category-attribute-guidance aria-live="polite" hidden></p>
 <input name="name" value="<?= esc($product['name']) ?>" aria-label="<?= esc(app_translate('Edit name')) ?>" required><input name="category" value="<?= esc($product['category']) ?>" aria-label="<?= esc(app_translate('Edit category')) ?>" required><textarea name="description" aria-label="<?= esc(app_translate('Edit description')) ?>" maxlength="65535"><?= esc($product['description'] ?? '') ?></textarea><input name="barcode_number" maxlength="14" pattern="[0-9]{6,14}" value="<?= esc($product['barcode_number'] ?? '') ?>" aria-label="<?= esc(app_translate('Edit barcode')) ?>"><input name="hsn_code" maxlength="8" pattern="[0-9]{4,8}" value="<?= esc($product['hsn_code'] ?? '') ?>" aria-label="<?= esc(app_translate('Edit HSN code')) ?>"><input name="manufacturing_date" type="date" value="<?= esc($product['manufacturing_date'] ?? '') ?>" aria-label="<?= esc(app_translate('Edit manufacturing date')) ?>"><input name="expiry_date" type="date" value="<?= esc($product['expiry_date'] ?? '') ?>" aria-label="<?= esc(app_translate('Edit expiry date')) ?>"><input name="batch_number" maxlength="50" value="<?= esc($product['batch_number'] ?? '') ?>" aria-label="<?= esc(app_translate('Edit batch number')) ?>"><input name="country_of_origin" maxlength="100" value="<?= esc($product['country_of_origin'] ?? '') ?>" aria-label="<?= esc(app_translate('Edit country of origin')) ?>"><label><span><?= esc(app_translate('Variant group key (optional)')) ?></span><input name="variant_group_key" maxlength="64" pattern="[A-Za-z0-9][A-Za-z0-9._-]{2,63}" value="<?= esc($product['variant_group_key'] ?? '') ?>"></label><label><span><?= esc(app_translate('Variant label')) ?></span><input name="variant_label" maxlength="80" value="<?= esc($product['variant_label'] ?? '') ?>"></label><?php $nutritionValues = $product; require __DIR__ . '/../parts/product-nutrition-fields.php'; ?><?php $richAttributeValues = $product; require __DIR__ . '/../parts/product-rich-attributes.php'; ?><label class="full"><span><?= esc(app_translate('Additional image URLs')) ?></span><textarea name="image_gallery_urls" rows="3" maxlength="16500" aria-label="<?= esc(app_translate('Edit additional image URLs')) ?>"><?= esc(implode("\n", array_map('strval', $productGalleryUrls))) ?></textarea></label><input name="image" type="text" value="<?= product_image_is_hidden_reference((string)($product['image_url'] ?? '')) ? '' : esc($product['image_url'] ?? '') ?>" aria-label="<?= esc(app_translate('Edit image URL or stored image path')) ?>">
 <label class="image-remove-option"><input type="checkbox" name="remove_image" value="1" <?= product_image_is_hidden_reference((string)($product['image_url'] ?? '')) ? 'checked' : '' ?>> <?= esc(app_translate('Remove this product photo completely')) ?></label><label class="product-image-upload"><span><?= esc(app_translate('Or upload a replacement (JPEG, PNG, or WebP, max 5 MB)')) ?></span><input name="image_file" type="file" accept="image/jpeg,image/png,image/webp" aria-label="<?= esc(app_translate('Upload replacement image')) ?>"></label><input name="price" type="number" min="0.01" max="99999999.99" step="0.01" value="<?= esc($product['price']) ?>" aria-label="<?= esc(app_translate('Edit selling price')) ?>" required><input name="mrp" type="number" min="0.01" max="99999999.99" step="0.01" value="<?= esc($product['mrp'] ?? '') ?>" aria-label="<?= esc(app_translate('Edit MRP')) ?>"><input name="stock" type="number" min="0" step="1" value="<?= (int)$product['stock'] ?>" aria-label="<?= esc(app_translate('Edit stock')) ?>" required><input name="unit" value="<?= esc($product['unit']) ?>" aria-label="<?= esc(app_translate('Edit pack size')) ?>" required><button type="submit"><?= esc(app_translate('Save')) ?></button></form>
 <form method="post" style="display:inline"><?= csrf_field() ?><input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="<?= (int)$product['id'] ?>"><button type="submit" data-confirm="<?= esc(app_translate('Remove this product from your listings?')) ?>"><?= esc(app_translate('Remove')) ?></button></form>

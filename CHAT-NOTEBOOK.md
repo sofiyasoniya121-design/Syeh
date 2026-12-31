@@ -2,11 +2,11 @@
 
 ## Session Control
 
-**Last updated:** 2026-12-31 18:53 +05:30
+**Last updated:** 2026-12-31 19:27 +05:30
 **Repository:** `sofiyasoniya121-design/syeh`
 **GitHub account:** `sofiyasoniya121-design`
 **Git branch:** `main`
-**Latest application-code commit:** `97ec757`
+**Latest application-code commit:** `e4c298b`
 **Working rule:** implementation work is phased; database changes and deployment require separate verification and explicit approval.
 
 ## Status Legend
@@ -153,7 +153,7 @@ Features are grouped once by their current status. Phase and subsection labels r
 
 - ✅ [PUSHED] **(Phase 0B - Catalog, Product Data and Inventory / Remaining)** Uploaded product photos generate smaller WebP variants and responsive `srcset` candidates for product cards, product detail, wishlist and cart; CDN delivery remains planned.
 
-- ✅ [PUSHED] **(Phase 0B - Catalog, Product Data and Inventory / Remaining)** Expired products are blocked from cart and checkout; FEFO allocation across inventory lots remains planned.
+- ✅ [PUSHED] **(Phase 0B - Catalog, Product Data and Inventory / Remaining)** Expired products are blocked from cart and checkout.
 
 - ✅ [PUSHED] **(Phase 0B - Catalog, Product Data and Inventory / Remaining)** Slow-stock review suggestions for approved stocked products with no paid, delivered sales in 90 days; nothing is removed automatically.
 
@@ -313,6 +313,8 @@ Features are grouped once by their current status. Phase and subsection labels r
 
 - ✅ [PUSHED] **(Phase 2 - Scale and Personalization)** Customer-only homepage recommendations use paid-order and wishlist category interest; only currently approved products and sellers are shown.
 
+- ✅ [PUSHED] **(Phase 0B - Catalog, Product Data and Inventory / Remaining)** Seller product create/edit persists optional brand names, prefills them from selected master-catalog items, and suggests existing seller/catalog brands; a separate Admin-managed brand registry remains planned.
+
 ## DONE
 
 - ✅ [DONE] **(Phase 0A - Security and Authentication / Completed)** Login email/mobile uniqueness by portal is applied to production database `u806999427_sarukh`.
@@ -343,12 +345,14 @@ Features are grouped once by their current status. Phase and subsection labels r
 
 ## LOCAL
 
-- [LOCAL-ONLY] **(Phase 0B - Catalog, Product Data and Inventory / Remaining)** Seller product create/edit now persists optional brand names, prefills them from selected master-catalog items, and suggests existing seller/catalog brands; a separate Admin-managed brand registry remains planned.
-- [LOCAL-ONLY] [MIGRATION-PENDING] **(Phase 0B - Catalog, Product Data and Inventory / Remaining)** Manual seller temperature logs and recent history are coded locally; migration `040-product-temperature-logs.sql` is not applied. Readings are observational and do not determine food-safety status.
+- ✅ [DONE] [LOCAL-ONLY] **(Phase 0B - Catalog, Product Data and Inventory / Remaining)** Seller create/edit forms show optional category-specific product-field suggestions using existing fields; the suggestions are informational and do not determine regulatory compliance.
+- ✅ [DONE] [LOCAL-ONLY] [MIGRATION-PENDING] **(Phase 0B - Catalog, Product Data and Inventory / Remaining)** Admin can configure optional field suggestions per grocery category; migration `041-product-category-templates.sql` is added locally but has not been applied. Seller and Admin guidance retain static defaults until the schema is available.
+- ✅ [DONE] [LOCAL-ONLY] **(Phase 0B - Catalog, Product Data and Inventory / Remaining)** Seller expiry review lists stocked approved products by earliest recorded product expiry and shows batch, stock, and shelf-life status; it is not multi-lot checkout allocation.
+- ✅ [DONE] [LOCAL-ONLY] [MIGRATION-PENDING] **(Phase 0B - Catalog, Product Data and Inventory / Remaining)** Manual seller temperature logs and recent history are coded locally; migration `040-product-temperature-logs.sql` is not applied. Readings are observational and do not determine food-safety status.
 
 ## MIGRATION
 
-- Migration `040` has not been applied; migrations `011`-`039` remain registered and schema-verified in production.
+- Migration `040` and the new local migration `041` have not been applied; migrations `011`-`039` remain registered and schema-verified in production.
 
 ## PENDING
 
@@ -372,8 +376,11 @@ Features are grouped once by their current status. Phase and subsection labels r
 
 - [PLANNED] **(Phase 0B - Catalog, Product Data and Inventory / Remaining)** Automated slow-SKU removal; current review suggestions remain manual.
 
+- [PLANNED] **(Phase 0B - Catalog, Product Data and Inventory / Remaining)** FEFO checkout allocation across multiple inventory lots, including lot-specific stock restoration when orders are canceled or reservations expire.
 
 - [PLANNED] **(Phase 0B - Catalog, Product Data and Inventory / Remaining)** Inventory transfer between sellers, stores or warehouses.
+
+- [PLANNED] **(Phase 0B - Catalog, Product Data and Inventory / Remaining)** Admin-managed category mappings; editable per-category attribute templates are implemented locally and still need migration validation/application before runtime use.
 
 - [PLANNED] **(Phase 0C - Customer Storefront and Search / Remaining)** Image/barcode search.
 

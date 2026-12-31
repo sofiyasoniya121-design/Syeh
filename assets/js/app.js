@@ -446,31 +446,59 @@ document.querySelectorAll('.master-catalog-picker').forEach((picker) => {
           catalogFields[name].value = value;
         }
       });
+      if (catalogFields.category instanceof HTMLInputElement) {
+        catalogFields.category.dispatchEvent(new Event('input', { bubbles: true }));
+      }
     }
     setCatalogFieldsLocked();
   });
+  setCatalogFieldsLocked();
+});
 
-  document.querySelectorAll('[data-two-factor-qr]').forEach((container) => {
-    const uri = container.dataset.otpauth;
-    if (!uri || typeof window.qrcode !== 'function') {
-      container.textContent = 'QR rendering is unavailable. Use the manual setup key below.';
+const categoryTemplateScript = document.querySelector('#product-category-attribute-templates');
+const categoryAttributeTemplates = categoryTemplateScript
+  ? JSON.parse(categoryTemplateScript.textContent ?? '{}')
+  : {};
+document.querySelectorAll('[data-category-attribute-guidance]').forEach((guidance) => {
+  const form = guidance.closest('form');
+  const categoryField = form?.querySelector('[name="category"]');
+  if (!(categoryField instanceof HTMLInputElement) || !(guidance instanceof HTMLElement)) return;
+
+  const updateGuidance = () => {
+    const category = categoryField.value.trim();
+    const attributes = categoryAttributeTemplates[category];
+    if (!Array.isArray(attributes) || attributes.length === 0) {
+      guidance.hidden = true;
+      guidance.textContent = '';
       return;
     }
 
-    try {
-      const qr = window.qrcode(0, 'M');
-      qr.addData(uri, 'Byte');
-      qr.make();
-      const image = document.createElement('img');
-      image.alt = 'Authenticator setup QR code';
-      image.width = 220;
-      image.height = 220;
-      image.src = qr.createDataURL(5, 20);
-      container.replaceChildren(image);
-    } catch {
-      container.textContent = 'QR rendering failed. Use the manual setup key below.';
-    }
-  });
+    guidance.textContent = `${categoryTemplateScript?.dataset.heading ?? 'Suggested category fields (optional)'}: ${attributes.join(', ')}`;
+    guidance.hidden = false;
+  };
+  categoryField.addEventListener('input', updateGuidance);
+  categoryField.addEventListener('change', updateGuidance);
+  updateGuidance();
+});
 
-  setCatalogFieldsLocked();
+document.querySelectorAll('[data-two-factor-qr]').forEach((container) => {
+  const uri = container.dataset.otpauth;
+  if (!uri || typeof window.qrcode !== 'function') {
+    container.textContent = 'QR rendering is unavailable. Use the manual setup key below.';
+    return;
+  }
+
+  try {
+    const qr = window.qrcode(0, 'M');
+    qr.addData(uri, 'Byte');
+    qr.make();
+    const image = document.createElement('img');
+    image.alt = 'Authenticator setup QR code';
+    image.width = 220;
+    image.height = 220;
+    image.src = qr.createDataURL(5, 20);
+    container.replaceChildren(image);
+  } catch {
+    container.textContent = 'QR rendering failed. Use the manual setup key below.';
+  }
 });

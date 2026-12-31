@@ -28,6 +28,8 @@ jobs:
         run: php tests/SellerSalesReportTest.php
       - name: Validate seller inventory workbook updates
         run: php tests/SellerInventoryImportTest.php
+      - name: Validate seller expiry visibility
+        run: php tests/SellerExpiryVisibilityTest.php
       - name: Validate seller settlement statements
         run: php tests/SellerSettlementStatementTest.php
       - name: Validate customer cart persistence
@@ -40,6 +42,8 @@ jobs:
         run: php tests/AccountDeletionTest.php
       - name: Validate product compliance fields
         run: php tests/ProductComplianceFieldsTest.php
+      - name: Validate product category attribute templates
+        run: php tests/ProductCategoryTemplatesTest.php
       - name: Validate shop search normalization
         run: php tests/ShopSearchTest.php
       - name: Validate related product safeguards

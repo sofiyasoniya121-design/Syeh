@@ -3,6 +3,7 @@ require_once __DIR__ . '/../product-images.php';
 require_once __DIR__ . '/../order-status-notifications.php';
 require_once __DIR__ . '/../order-delivery-preferences.php';
 require_once __DIR__ . '/../admin-migrations.php';
+require_once __DIR__ . '/../product-category-templates.php';
 require_once __DIR__ . '/../account-deletion.php';
 require_once __DIR__ . '/../product-duplicate-review.php';
 require_role(admin_panel_roles(), 'admin-login');
@@ -149,6 +150,21 @@ if ($action !== '' && $action !== 'apply_pending_migrations') {
     if ($requiredCapability === null || !admin_panel_can($user, $requiredCapability)) {
         http_response_code(403);
         exit('Access denied.');
+    }
+}
+if ($action === 'save_product_category_template') {
+    try {
+        $template = save_product_category_attribute_template($pdo, $_POST, (int)$user['id']);
+        audit_log('product_category_template_updated', [
+            'category' => $template['category'],
+            'attribute_fields' => $template['attribute_fields'],
+        ]);
+        $adminSuccess = 'Optional category field suggestions saved.';
+    } catch (InvalidArgumentException | RuntimeException $e) {
+        $adminError = $e->getMessage();
+    } catch (Throwable $e) {
+        error_log('Admin category template action failed: ' . $e->getMessage());
+        $adminError = 'The category template could not be saved.';
     }
 }
 if ($action === 'update_commission') {
@@ -1034,6 +1050,36 @@ if ($activeAdminTab === 'product-moderation' && $adminCan('manage_products')) {
 <?php if (in_array($activeAdminTab, ['seller-applications', 'seller-bank-accounts', 'products', 'product-moderation'], true)): ?>
 <div class="admin-grid"><?php if ($activeAdminTab === 'products' && $adminCan('manage_products')): ?><div class="panel-card admin-products-panel" id="admin-products"><div class="panel-card-head"><h2><?= esc(app_translate('All store products')) ?></h2><span><?= sprintf(app_translate('%s product(s)'), number_format($adminProductCount)) ?></span></div>
 <p><?= esc(app_translate('View and edit seller listings across all statuses. New products are created under the selected approved store; Ali Enterprises is preselected when available. Master catalog entries remain managed from the separate Master grocery catalog tab.')) ?></p>
+<?php
+try {
+    $adminCategoryAttributeTemplates = product_category_attribute_templates_for($pdo);
+} catch (Throwable $e) {
+    error_log('Admin category templates could not be loaded: ' . $e->getMessage());
+    $adminCategoryAttributeTemplates = product_category_attribute_templates();
+    if ($adminError === '') {
+        $adminError = 'Category templates could not be loaded. Review the database migration state.';
+    }
+}
+$adminCategoryTemplatesReady = admin_migration_is_applied($pdo, '041-product-category-templates.sql');
+$adminCategoryAttributeTemplatesForUi = array_map(
+    static fn(array $fields): array => array_map('app_translate', $fields),
+    $adminCategoryAttributeTemplates
+);
+?>
+<script type="application/json" id="product-category-attribute-templates" data-heading="<?= esc(app_translate('Suggested category fields (optional)')) ?>"><?= json_encode($adminCategoryAttributeTemplatesForUi, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP | JSON_THROW_ON_ERROR) ?></script>
+<details class="catalog-row"><summary><?= esc(app_translate('Manage category attribute templates')) ?></summary>
+<p><?= esc(app_translate('Choose which optional product fields are suggested for each category. These suggestions do not make fields legally required.')) ?></p>
+<?php if (!$adminCategoryTemplatesReady): ?><p class="form-hint"><?= esc(app_translate('Apply migration 041 before editing category templates.')) ?></p>
+<?php else: ?>
+<?php $categoryAttributeFields = array_values(array_unique(array_merge(...array_values(product_category_attribute_templates())))); ?>
+<?php foreach ($adminCategoryAttributeTemplates as $templateCategory => $templateFields): ?>
+<details class="catalog-row"><summary><?= esc(app_translate($templateCategory)) ?></summary>
+<form method="post" class="form-grid"><?= csrf_field() ?><input type="hidden" name="action" value="save_product_category_template"><input type="hidden" name="tab" value="products"><input type="hidden" name="category" value="<?= esc($templateCategory) ?>">
+<fieldset class="full"><legend><?= esc(app_translate('Optional suggested fields')) ?></legend>
+<?php foreach ($categoryAttributeFields as $attributeField): ?><label><input type="checkbox" name="attribute_fields[]" value="<?= esc($attributeField) ?>" <?= in_array($attributeField, $templateFields, true) ? 'checked' : '' ?>> <?= esc(app_translate($attributeField)) ?></label><?php endforeach; ?>
+</fieldset><button class="button primary" type="submit"><?= esc(app_translate('Save category template')) ?></button></form></details>
+<?php endforeach; ?>
+<?php endif; ?></details>
 <details class="catalog-row"><summary><?= esc(app_translate('Add product to a store')) ?></summary>
 <?php if (!$adminProductVendors): ?><p class="form-error"><?= esc(app_translate('No approved store is available for new products.')) ?></p><?php else: ?>
 <form method="post" enctype="multipart/form-data" class="form-grid"><?= csrf_field() ?><input type="hidden" name="action" value="create_admin_product"><input type="hidden" name="tab" value="products">
@@ -1041,6 +1087,7 @@ if ($activeAdminTab === 'product-moderation' && $adminCan('manage_products')) {
 <label><span><?= esc(app_translate('Master catalog item (optional)')) ?></span><select name="master_catalog_id" class="master-catalog-picker"><option value=""><?= esc(app_translate('Custom product')) ?></option><?php foreach ($adminProductCatalogItems as $catalogItem): ?><option value="<?= (int)$catalogItem['id'] ?>" data-name="<?= esc($catalogItem['name']) ?>" data-brand="<?= esc($catalogItem['brand'] ?? '') ?>" data-category="<?= esc($catalogItem['category']) ?>" data-description="<?= esc($catalogItem['description']) ?>" data-unit="<?= esc($catalogItem['unit']) ?>" data-mrp="<?= esc($catalogItem['mrp']) ?>" data-price="<?= esc($catalogItem['suggested_price']) ?>" data-image-url="<?= esc($catalogItem['image_url'] ?? '') ?>"><?= esc(($catalogItem['brand'] ? $catalogItem['brand'] . ' · ' : '') . $catalogItem['name'] . ' · ' . $catalogItem['unit']) ?></option><?php endforeach; ?></select></label>
 <label><span><?= esc(app_translate('Product title')) ?></span><input name="name" maxlength="180" required></label><label><span><?= esc(app_translate('Brand')) ?></span><input name="brand" maxlength="100"></label>
 <label><span><?= esc(app_translate('SKU')) ?></span><input name="sku" maxlength="100" pattern="[A-Za-z0-9._-]*"></label><label><span><?= esc(app_translate('Category')) ?></span><input name="category" maxlength="80" required></label>
+<p class="form-hint full" data-category-attribute-guidance aria-live="polite" hidden></p>
 <label><span><?= esc(app_translate('Barcode')) ?></span><input name="barcode_number" maxlength="14" pattern="[0-9]{6,14}" placeholder="<?= esc(app_translate('6–14 digits')) ?>"></label>
 <label><span><?= esc(app_translate('Selling price (₹)')) ?></span><input name="price" type="number" min="0.01" max="99999999.99" step="0.01" required></label><label><span><?= esc(app_translate('MRP (₹)')) ?></span><input name="mrp" type="number" min="0.01" max="99999999.99" step="0.01"></label>
 <label><span><?= esc(app_translate('Pack size / unit')) ?></span><input name="unit" maxlength="30" required></label><label><span><?= esc(app_translate('Stock')) ?></span><input name="stock" type="number" min="0" step="1" value="0" required></label>
@@ -1062,6 +1109,7 @@ if ($activeAdminTab === 'product-moderation' && $adminCan('manage_products')) {
 <label><span><?= esc(app_translate('Master catalog item')) ?></span><select name="master_catalog_id" class="master-catalog-picker"><option value=""><?= esc(app_translate('Custom product')) ?></option><?php foreach ($adminProductCatalogItems as $catalogItem): ?><option value="<?= (int)$catalogItem['id'] ?>" data-name="<?= esc($catalogItem['name']) ?>" data-brand="<?= esc($catalogItem['brand'] ?? '') ?>" data-category="<?= esc($catalogItem['category']) ?>" data-description="<?= esc($catalogItem['description']) ?>" data-unit="<?= esc($catalogItem['unit']) ?>" data-mrp="<?= esc($catalogItem['mrp']) ?>" data-price="<?= esc($catalogItem['suggested_price']) ?>" data-image-url="<?= esc($catalogItem['image_url'] ?? '') ?>" <?= (int)($product['master_catalog_id'] ?? 0) === (int)$catalogItem['id'] ? 'selected' : '' ?>><?= esc(($catalogItem['brand'] ? $catalogItem['brand'] . ' · ' : '') . $catalogItem['name'] . ' · ' . $catalogItem['unit']) ?></option><?php endforeach; ?></select></label>
 <label><span><?= esc(app_translate('Product title')) ?></span><input name="name" maxlength="180" value="<?= esc($product['name']) ?>" required></label><label><span><?= esc(app_translate('Brand')) ?></span><input name="brand" maxlength="100" value="<?= esc($product['brand'] ?? '') ?>"></label>
 <label><span><?= esc(app_translate('SKU')) ?></span><input name="sku" maxlength="100" pattern="[A-Za-z0-9._-]*" value="<?= esc($product['sku'] ?? '') ?>"></label><label><span><?= esc(app_translate('Category')) ?></span><input name="category" maxlength="80" value="<?= esc($product['category']) ?>" required></label>
+<p class="form-hint full" data-category-attribute-guidance aria-live="polite" hidden></p>
 <label><span><?= esc(app_translate('Barcode')) ?></span><input name="barcode_number" maxlength="14" pattern="[0-9]{6,14}" value="<?= esc($product['barcode_number'] ?? '') ?>"></label>
 <label class="full"><span><?= esc(app_translate('Description')) ?></span><textarea name="description" rows="3" maxlength="65535"><?= esc($product['description'] ?? '') ?></textarea></label><label class="full"><span><?= esc(app_translate('Image URL or stored image path')) ?></span><input name="image" maxlength="2048" value="<?= product_image_is_hidden_reference((string)($product['image_url'] ?? '')) ? '' : esc($product['image_url'] ?? '') ?>"></label>
 <label class="full image-remove-option"><input type="checkbox" name="remove_image" value="1" <?= product_image_is_hidden_reference((string)($product['image_url'] ?? '')) ? 'checked' : '' ?>> <?= esc(app_translate('Remove this product photo completely')) ?></label><label class="full product-image-upload"><span><?= esc(app_translate('Or upload a replacement (JPEG, PNG, or WebP, max 5 MB)')) ?></span><input name="image_file" type="file" accept="image/jpeg,image/png,image/webp"></label>

@@ -782,6 +782,21 @@ function app_translate(string $text): string {
         'Expiry date' => 'समाप्ति की तारीख',
         'Batch number' => 'बैच नंबर',
         'Country of origin' => 'मूल देश',
+        'Nutrition facts' => 'पोषण तथ्य',
+        'Suggested category fields (optional)' => 'श्रेणी के सुझाए गए फ़ील्ड (वैकल्पिक)',
+        'These are optional listing hints and do not determine regulatory compliance.' => 'ये वैकल्पिक उत्पाद-सूची सुझाव हैं और नियामकीय अनुपालन तय नहीं करते।',
+        'Manage category attribute templates' => 'श्रेणी के फ़ील्ड टेम्पलेट प्रबंधित करें',
+        'Choose which optional product fields are suggested for each category. These suggestions do not make fields legally required.' => 'हर श्रेणी के लिए सुझाए जाने वाले वैकल्पिक उत्पाद फ़ील्ड चुनें। ये सुझाव किसी फ़ील्ड को कानूनी रूप से अनिवार्य नहीं बनाते।',
+        'Apply migration 041 before editing category templates.' => 'श्रेणी टेम्पलेट संपादित करने से पहले माइग्रेशन 041 लागू करें।',
+        'The product category template schema is incomplete. Review database migrations.' => 'उत्पाद श्रेणी टेम्पलेट का डेटाबेस ढाँचा अधूरा है। माइग्रेशन की जाँच करें।',
+        'Choose a valid product category.' => 'उत्पाद की मान्य श्रेणी चुनें।',
+        'Choose valid optional category fields.' => 'श्रेणी के मान्य वैकल्पिक फ़ील्ड चुनें।',
+        'Optional suggested fields' => 'सुझाए गए वैकल्पिक फ़ील्ड',
+        'Save category template' => 'श्रेणी टेम्पलेट सेव करें',
+        'Optional category field suggestions saved.' => 'श्रेणी के वैकल्पिक फ़ील्ड सुझाव सेव हो गए।',
+        'Category templates could not be loaded. Review the database migration state.' => 'श्रेणी टेम्पलेट लोड नहीं हो सके। डेटाबेस माइग्रेशन स्थिति जाँचें।',
+        'Category field suggestions are unavailable because their configuration could not be loaded.' => 'कॉन्फ़िगरेशन लोड न होने के कारण श्रेणी फ़ील्ड सुझाव उपलब्ध नहीं हैं।',
+        'Allergen information' => 'एलर्जेन जानकारी',
         'Additional image URLs (one HTTPS URL per line, max 8)' => 'अतिरिक्त तस्वीरों के URL (हर पंक्ति में एक HTTPS URL, अधिकतम 8)',
         'Primary image URL' => 'मुख्य तस्वीर का URL',
         'Product description' => 'उत्पाद का विवरण',
@@ -812,6 +827,9 @@ function app_translate(string $text): string {
         'Pack' => 'पैक',
         'Barcode / Batch' => 'बारकोड / बैच',
         'Shelf life' => 'शेल्फ लाइफ़',
+        'Expiry-first stock review' => 'समाप्ति तारीख के क्रम में स्टॉक समीक्षा',
+        'In-stock products are ordered by their earliest recorded expiry date. This is a review aid; multi-batch allocation is not enabled.' => 'स्टॉक वाले उत्पाद उनकी सबसे नज़दीकी दर्ज समाप्ति तारीख के क्रम में हैं। यह समीक्षा हेतु है; कई बैचों से स्वचालित आवंटन सक्षम नहीं है।',
+        'No in-stock products have an expiry date recorded.' => 'किसी स्टॉक वाले उत्पाद की समाप्ति तारीख दर्ज नहीं है।',
         'Action' => 'कार्रवाई',
         'Last count:' => 'पिछली गिनती:',
         'Batch:' => 'बैच:',
@@ -1985,6 +2003,120 @@ function grocery_categories(): array {
         'Toothpaste & Oral Care',
         'Detergent, Dishwash & Household Cleaning',
     ];
+}
+
+function product_category_attribute_templates(): array
+{
+    $packagedFood = [
+        'Brand',
+        'Barcode',
+        'Ingredients',
+        'Allergen information',
+        'Nutrition facts',
+        'Batch number',
+        'Manufacturing date',
+        'Expiry date',
+        'Storage instructions',
+        'Country of origin',
+    ];
+    $staples = [
+        'Brand',
+        'Barcode',
+        'Ingredients',
+        'Batch number',
+        'Manufacturing date',
+        'Expiry date',
+        'Storage instructions',
+        'Country of origin',
+    ];
+    $perishableFood = [
+        'Brand',
+        'Barcode',
+        'Ingredients',
+        'Allergen information',
+        'Nutrition facts',
+        'Batch number',
+        'Manufacturing date',
+        'Expiry date',
+        'Storage instructions',
+        'Country of origin',
+    ];
+    $personalCare = [
+        'Brand',
+        'Barcode',
+        'Ingredients',
+        'Allergen information',
+        'Batch number',
+        'Manufacturing date',
+        'Expiry date',
+        'Storage instructions',
+        'Country of origin',
+    ];
+
+    return [
+        'Atta & Flour' => $staples,
+        'Rice & Grains' => $staples,
+        'Dal & Pulses' => $staples,
+        'Cooking Oils & Ghee' => $packagedFood,
+        'Spices & Masala' => $packagedFood,
+        'Sugar, Salt & Jaggery' => $staples,
+        'Tea, Coffee & Health Drinks' => $packagedFood,
+        'Cold Drinks & Juices' => $packagedFood,
+        'Packaged Water Bottles' => ['Brand', 'Barcode', 'Batch number', 'Manufacturing date', 'Expiry date', 'Country of origin'],
+        'Chips & Wafers' => $packagedFood,
+        'Kurkure & Puffs' => $packagedFood,
+        'Namkeen & Mixtures' => $packagedFood,
+        'Biscuits, Rusks & Cookies' => $packagedFood,
+        'Noodles, Pasta & Instant Food' => $packagedFood,
+        'Sauces, Ketchups & Spreads' => $packagedFood,
+        'Dairy, Milk, Curd & Paneer' => $perishableFood,
+        'Bread, Bakery & Eggs' => $perishableFood,
+        'Dry Fruits & Nuts' => $perishableFood,
+        'Soaps, Body Wash & Bathing Essentials' => $personalCare,
+        'Shampoo, Hair Oil & Personal Care' => $personalCare,
+        'Toothpaste & Oral Care' => $personalCare,
+        'Detergent, Dishwash & Household Cleaning' => [
+            'Brand',
+            'Barcode',
+            'Ingredients',
+            'Batch number',
+            'Manufacturing date',
+            'Expiry date',
+            'Storage instructions',
+            'Country of origin',
+        ],
+    ];
+}
+
+function normalize_product_category_attribute_template(array $input): array
+{
+    $categoryValue = $input['category'] ?? null;
+    if (!is_scalar($categoryValue)) {
+        throw new InvalidArgumentException('Choose a valid product category.');
+    }
+    $category = trim((string)$categoryValue);
+    if (!in_array($category, grocery_categories(), true)) {
+        throw new InvalidArgumentException('Choose a valid product category.');
+    }
+
+    $fields = $input['attribute_fields'] ?? [];
+    if (!is_array($fields)) {
+        throw new InvalidArgumentException('Choose valid optional category fields.');
+    }
+    $allowedFields = array_values(array_unique(array_merge(
+        ...array_values(product_category_attribute_templates())
+    )));
+    $normalizedFields = [];
+    foreach ($fields as $field) {
+        if (!is_string($field) || !in_array($field, $allowedFields, true)) {
+            throw new InvalidArgumentException('Choose valid optional category fields.');
+        }
+        if (!in_array($field, $normalizedFields, true)) {
+            $normalizedFields[] = $field;
+        }
+    }
+
+    return ['category' => $category, 'attribute_fields' => $normalizedFields];
 }
 
 function product_image_upload_path(string $imageUrl): ?string {
@@ -3750,6 +3882,7 @@ function admin_panel_action_capability(string $action): ?string {
         'approve_vendor', 'reject_vendor', 'reopen_vendor', 'suspend_vendor', 'block_vendor', 'reactivate_vendor' => 'manage_sellers',
         'permanent_delete_seller', 'permanent_delete_customer' => 'delete_accounts',
         'approve_product', 'approve_seller_products', 'reject_product', 'remove_product', 'create_admin_product', 'edit_admin_product' => 'manage_products',
+        'save_product_category_template' => 'manage_products',
         'update_shipment', 'update_order' => 'manage_orders',
         'block_customer', 'unblock_customer' => 'manage_customers',
         'approve_return', 'reject_return' => 'manage_returns',

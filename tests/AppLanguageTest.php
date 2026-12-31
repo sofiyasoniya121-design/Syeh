@@ -41,6 +41,8 @@ assertAppLanguageSame('%s की भौतिक गिनती सेव ह�
 assertAppLanguageSame('कूपन सक्रिय हुआ।', app_translate('Coupon activated.'), 'Seller coupon feedback should translate to Hindi.');
 assertAppLanguageSame('छूट का प्रकार', app_translate('Discount type'), 'Seller coupon controls should translate to Hindi.');
 assertAppLanguageSame('पोषण जानकारी (वैकल्पिक)', app_translate('Nutrition facts (optional)'), 'Seller product nutrition controls should translate to Hindi.');
+assertAppLanguageSame('पोषण तथ्य', app_translate('Nutrition facts'), 'Category attribute templates should translate nutrition labels to Hindi.');
+assertAppLanguageSame('समाप्ति तारीख के क्रम में स्टॉक समीक्षा', app_translate('Expiry-first stock review'), 'Seller expiry visibility should translate to Hindi.');
 assertAppLanguageSame('विक्रेता आवेदन की समीक्षा हो रही है', app_translate('Seller application under review'), 'Seller application status should translate to Hindi.');
 assertAppLanguageSame('एडमिन पैनल', app_translate('Admin Panel'), 'Admin navigation should translate to Hindi.');
 assertAppLanguageSame('%d लंबित', app_translate('%d pending'), 'Admin overview counts should preserve translated placeholders.');
