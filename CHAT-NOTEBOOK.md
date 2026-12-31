@@ -324,8 +324,8 @@
 - ✅ [PUSHED] Commit `ece4ea4` (`Add account safeguards and delivery-zone management`) is on GitHub `main`; the PHP checks workflow passed for this commit.
 - ✅ [LIVE-CODE] The 12 application/migration files from `ece4ea4` were deployed by SSH/SFTP to `domains/alienterprise.co.in/public_html`. Read-back SHA-256 checks matched all 12 local files, and PHP syntax checks passed for all 11 deployed PHP files.
 - ✅ [LIVE-CODE] Production routes `/`, `/contact`, `/admin/login`, and `/sw.js` returned HTTP 200 after deployment.
-- [MIGRATION-PENDING] Production migration `039-admin-delivery-zones.sql` is present in the deployed code, but a read-only database check reports it pending. No schema change was run.
-- [BLOCKED] Do not apply migration 039 until a verified restorable production database backup is available. The delivery-zone Admin tab requires this migration.
+- ✅ [DONE] Verified a restricted production database backup by matching remote/local SHA-256 and restoring it into an isolated local MariaDB 12.3 instance; all 38 InnoDB tables restored successfully. The backup remains private outside the webroot.
+- ✅ [DONE] Production migration `039-admin-delivery-zones.sql` was already applied and recorded in `schema_migrations`; the application migration checker reports it applied. Read-only checks confirmed all eight expected columns, all three expected indexes, InnoDB, and zero delivery-zone rows. No DDL was rerun.
 - ✅ [DONE] A rollback copy of replaced PHP files was retained outside the public webroot.
 
 ## Pre-push live/FTP check — 2026-12-29 20:08 +05:30
