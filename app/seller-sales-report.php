@@ -157,8 +157,11 @@ function seller_slow_sku_suggestions(PDO $pdo, int $vendorId): array
         throw new InvalidArgumentException('A valid seller account is required.');
     }
 
+    $minimumUnitsPerWeek = 15;
+    $maximumUnitsLast30Days = (int)ceil($minimumUnitsPerWeek * 30 / 7);
     $stmt = $pdo->prepare(
-        "SELECT p.id,p.name,p.stock,p.unit,p.price
+        "SELECT p.id,p.name,p.stock,p.unit,p.price,
+                COALESCE(sales.units_sold,0) AS units_sold_last_30_days
          FROM products p
          LEFT JOIN (
              SELECT oi.product_id,SUM(oi.quantity) AS units_sold
@@ -166,17 +169,25 @@ function seller_slow_sku_suggestions(PDO $pdo, int $vendorId): array
              INNER JOIN orders o ON o.id=oi.order_id
              INNER JOIN order_shipments s ON s.order_id=o.id AND s.vendor_id=oi.vendor_id AND s.status='delivered'
              WHERE oi.vendor_id=? AND o.payment_status='paid'
-               AND o.created_at>=DATE_SUB(CURRENT_DATE, INTERVAL 90 DAY)
+               AND o.created_at>=DATE_SUB(CURRENT_DATE, INTERVAL 30 DAY)
              GROUP BY oi.product_id
          ) sales ON sales.product_id=p.id
          WHERE p.vendor_id=? AND p.status='approved' AND p.stock>0
-           AND p.created_at<DATE_SUB(CURRENT_DATE, INTERVAL 90 DAY)
-           AND COALESCE(sales.units_sold,0)=0
-         ORDER BY p.stock DESC,p.name ASC
+           AND p.created_at<DATE_SUB(CURRENT_DATE, INTERVAL 30 DAY)
+           AND COALESCE(sales.units_sold,0) < ?
+         ORDER BY COALESCE(sales.units_sold,0) ASC,p.stock DESC,p.name ASC
          LIMIT 20"
     );
-    $stmt->execute([$vendorId, $vendorId]);
-    return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    $stmt->execute([$vendorId, $vendorId, $maximumUnitsLast30Days]);
+    $suggestions = $stmt->fetchAll(PDO::FETCH_ASSOC);
+    foreach ($suggestions as &$suggestion) {
+        $suggestion['average_units_per_week_last_30_days'] = round(
+            (int)($suggestion['units_sold_last_30_days'] ?? 0) * 7 / 30,
+            1
+        );
+    }
+    unset($suggestion);
+    return $suggestions;
 }
 
 function seller_sku_assortment_ranking(PDO $pdo, int $vendorId): array

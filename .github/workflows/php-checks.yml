@@ -30,6 +30,8 @@ jobs:
         run: php tests/SellerInventoryImportTest.php
       - name: Validate seller expiry visibility
         run: php tests/SellerExpiryVisibilityTest.php
+      - name: Validate slow-SKU review threshold
+        run: php tests/SellerSlowSkuTest.php
       - name: Validate seller settlement statements
         run: php tests/SellerSettlementStatementTest.php
       - name: Validate customer cart persistence
