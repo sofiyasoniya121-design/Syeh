@@ -5,7 +5,7 @@ function admin_migration_files(PDO $pdo): array
 {
     $root = dirname(__DIR__) . '/bug-fix/migrations';
     $definitions = [];
-    for ($number = 11; $number <= 38; $number++) {
+    for ($number = 11; $number <= 39; $number++) {
         foreach (glob($root . '/' . sprintf('%03d-', $number) . '*.sql') ?: [] as $file) {
             $name = basename($file);
             $definitions[] = [
@@ -241,6 +241,15 @@ function admin_migration_is_applied(PDO $pdo, string $migrationName): bool
             return admin_migration_columns_exist($pdo, 'vendors', [
                 'payout_schedule_enabled', 'payout_schedule_minimum', 'payout_schedule_day',
             ]);
+        case '039-admin-delivery-zones.sql':
+            return admin_migration_table_exists($pdo, 'delivery_zones')
+                && admin_migration_columns_exist($pdo, 'delivery_zones', [
+                    'id', 'zone_name', 'pincode_prefix', 'delivery_fee', 'free_delivery_threshold',
+                    'is_active', 'created_at', 'updated_at',
+                ])
+                && admin_migration_indexes_exist($pdo, 'delivery_zones', [
+                    'PRIMARY', 'uq_delivery_zone_prefix', 'idx_delivery_zone_active',
+                ]);
         default:
             return false;
     }
@@ -342,6 +351,8 @@ function admin_migration_has_partial_artifacts(PDO $pdo, string $migrationName):
             return admin_migration_has_any_column($pdo, 'vendors', [
                 'payout_schedule_enabled', 'payout_schedule_minimum', 'payout_schedule_day',
             ]);
+        case '039-admin-delivery-zones.sql':
+            return admin_migration_table_exists($pdo, 'delivery_zones');
         default:
             return false;
     }

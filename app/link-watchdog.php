@@ -361,6 +361,13 @@ function link_watchdog_record_error(PDO $pdo, string $type, string $message, ?in
     return (int)$pdo->lastInsertId();
 }
 
+function link_watchdog_clear_test_errors(PDO $pdo): int
+{
+    $stmt = $pdo->prepare("DELETE FROM link_watchdog_errors WHERE error_type='test_capture'");
+    $stmt->execute();
+    return $stmt->rowCount();
+}
+
 function link_watchdog_run(PDO $pdo, string $type, ?int $actorId = null): array
 {
     if (!in_array($type, ['full', 'static', 'auto'], true)) {

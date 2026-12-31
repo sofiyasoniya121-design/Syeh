@@ -92,6 +92,24 @@ function app_translate(string $text): string {
         'Daily essentials,<br><em>delivered with trust.</em>' => 'रोज़मर्रा की ज़रूरतें,<br><em>भरोसे के साथ आपके घर।</em>',
         'Delivery' => 'डिलीवरी',
         'Delivered order' => 'डिलीवर किया गया ऑर्डर',
+        'Delivery zones' => 'डिलीवरी क्षेत्र',
+        'Active zones use the longest matching PIN prefix. Once a zone exists, unmatched PINs are not serviceable.' => 'सक्रिय क्षेत्रों में PIN से सबसे लंबा मेल खाता प्रीफ़िक्स लागू होगा। क्षेत्र जोड़ने के बाद बिना मेल वाले PIN पर डिलीवरी उपलब्ध नहीं होगी।',
+        'Zone name' => 'क्षेत्र का नाम',
+        'PIN prefix (1-6 digits)' => 'PIN प्रीफ़िक्स (1-6 अंक)',
+        'Delivery fee (₹)' => 'डिलीवरी शुल्क (₹)',
+        'Free delivery above (optional)' => 'इससे अधिक पर मुफ़्त डिलीवरी (वैकल्पिक)',
+        'Add delivery zone' => 'डिलीवरी क्षेत्र जोड़ें',
+        'Deactivating every zone disables PIN-based delivery. If no zones exist, the existing global configuration remains in effect.' => 'सभी क्षेत्रों को निष्क्रिय करने पर PIN के आधार पर डिलीवरी बंद हो जाएगी। कोई क्षेत्र न होने पर मौजूदा वैश्विक सेटिंग लागू होगी।',
+        'No delivery zones configured. Existing global PIN and fee settings remain in effect.' => 'कोई डिलीवरी क्षेत्र सेट नहीं है। मौजूदा वैश्विक PIN और शुल्क सेटिंग लागू रहेंगी।',
+        'Zone' => 'क्षेत्र',
+        'PIN prefix' => 'PIN प्रीफ़िक्स',
+        'Free-delivery threshold' => 'मुफ़्त डिलीवरी की सीमा',
+        'The delivery zone was not found or its status did not change.' => 'डिलीवरी क्षेत्र नहीं मिला या उसकी स्थिति में बदलाव नहीं हुआ।',
+        'Delivery zone saved.' => 'डिलीवरी क्षेत्र सेव हुआ।',
+        'Delivery zone status updated.' => 'डिलीवरी क्षेत्र की स्थिति अपडेट हुई।',
+        'Apply migration 039 before managing delivery zones.' => 'डिलीवरी क्षेत्र प्रबंधित करने से पहले माइग्रेशन 039 लागू करें।',
+        'Enter a zone name, a 1-6 digit PIN prefix, a nonnegative fee, and an optional positive free-delivery threshold.' => 'क्षेत्र का नाम, 1-6 अंकों का PIN प्रीफ़िक्स, शून्य या अधिक शुल्क और वैकल्पिक मुफ़्त डिलीवरी सीमा दर्ज करें।',
+        'Choose a valid delivery zone and status.' => 'मान्य डिलीवरी क्षेत्र और स्थिति चुनें।',
         'Everyday grocery deals' => 'रोज़मर्रा के किराना ऑफ़र',
         'Expired' => 'समय सीमा समाप्त',
         'Expired products cannot be purchased. Remove these items or choose an available alternative.' => 'समय-सीमा समाप्त उत्पाद नहीं खरीदे जा सकते। इन्हें हटाएँ या उपलब्ध विकल्प चुनें।',
@@ -336,6 +354,20 @@ function app_translate(string $text): string {
         'Two-factor sign-in is optional. If enabled, your authenticator app adds a code after your usual sign-in. You can keep using your account without enabling it.' => 'दो-चरणीय साइन-इन वैकल्पिक है। चालू करने पर, सामान्य साइन-इन के बाद ऑथेंटिकेटर ऐप से एक कोड दर्ज करना होगा। इसे चालू किए बिना भी आप अपना खाता इस्तेमाल कर सकते हैं।',
         'Scan this QR code in Google Authenticator, Microsoft Authenticator, 1Password, or another TOTP app. The QR is generated in this browser; the setup key is not sent to a QR service.' => 'इस QR कोड को Google Authenticator, Microsoft Authenticator, 1Password या किसी अन्य TOTP ऐप से स्कैन करें। QR इसी ब्राउज़र में बनता है; सेटअप कुंजी किसी QR सेवा को नहीं भेजी जाती।',
         'Share wishlist on WhatsApp' => 'इच्छा-सूची WhatsApp पर साझा करें',
+        'Contact support on WhatsApp' => 'WhatsApp पर सहायता से संपर्क करें',
+        'Hello, I need help with an order or account.' => 'नमस्ते, मुझे ऑर्डर या खाते के बारे में सहायता चाहिए।',
+        'Potential duplicate listings' => 'संभावित डुप्लिकेट लिस्टिंग',
+        'Exact matches across different sellers are flagged for human review only. Similar products are not proof of fraud; no listing is automatically rejected or suspended.' => 'अलग-अलग विक्रेताओं के एक जैसे उत्पाद केवल मानवीय समीक्षा के लिए दिखाए जाते हैं। समान उत्पाद धोखाधड़ी का प्रमाण नहीं हैं; कोई लिस्टिंग अपने-आप अस्वीकार या निलंबित नहीं होगी।',
+        'No cross-seller exact matches were found.' => 'अलग-अलग विक्रेताओं में कोई हूबहू मेल नहीं मिला।',
+        'Potential duplicate listings could not be loaded.' => 'संभावित डुप्लिकेट लिस्टिंग लोड नहीं हो सकीं।',
+        'Dispatch SLA score (last 90 days)' => 'पिछले 90 दिनों का डिस्पैच SLA स्कोर',
+        'Informational only: a dispatch is late when it occurs more than 24 hours after order creation. No seller status or payout changes automatically.' => 'यह जानकारी के लिए है: ऑर्डर बनने के 24 घंटे बाद डिस्पैच होने पर उसे देर माना जाता है। विक्रेता की स्थिति या भुगतान अपने-आप नहीं बदलेगा।',
+        'No dispatch records are available for this period.' => 'इस अवधि के लिए डिस्पैच रिकॉर्ड उपलब्ध नहीं हैं।',
+        'SLA score' => 'SLA स्कोर',
+        'Dispatched shipments' => 'डिस्पैच किए गए शिपमेंट',
+        'Late dispatches' => 'देर से डिस्पैच',
+        'Overdue open shipments' => 'समय-सीमा से बाहर खुले शिपमेंट',
+        'No completed shipments to score.' => 'स्कोर के लिए पूरे शिपमेंट नहीं हैं।',
         'My wishlist' => 'मेरी इच्छा-सूची',
         'Saved products' => 'सेव किए गए उत्पाद',
         'Your wishlist is empty' => 'आपकी इच्छा-सूची खाली है',
@@ -1085,6 +1117,13 @@ function app_translate(string $text): string {
         'pending' => 'लंबित',
         'require review' => 'समीक्षा आवश्यक',
         'Actions are retained in the database and application logs.' => 'कार्रवाइयाँ डेटाबेस और एप्लिकेशन लॉग में सुरक्षित रहती हैं।',
+        'Permanently delete' => 'हमेशा के लिए हटाएँ',
+        'Permanently delete seller' => 'विक्रेता हमेशा के लिए हटाएँ',
+        'Permanently delete this customer account and personal data? This cannot be undone.' => 'क्या इस ग्राहक खाते और व्यक्तिगत डेटा को हमेशा के लिए हटाएँ? यह वापस नहीं होगा।',
+        'Permanently delete this seller account, listings and personal data? This cannot be undone.' => 'क्या इस विक्रेता खाते, लिस्टिंग और व्यक्तिगत डेटा को हमेशा के लिए हटाएँ? यह वापस नहीं होगा।',
+        'Customer account permanently deleted and personal data anonymized.' => 'ग्राहक खाता हमेशा के लिए हटाया गया और व्यक्तिगत डेटा अनाम किया गया।',
+        'Seller account permanently deleted and listings/personal data removed.' => 'विक्रेता खाता हमेशा के लिए हटाया गया और लिस्टिंग/व्यक्तिगत डेटा हटाया गया।',
+        'This permanently removes profile contact details and personal data, blocks account access, revokes sessions, and removes saved addresses, cart, wishlist and seller bank details where applicable. Order, invoice, payment and support records are retained for legal and dispute history.' => 'यह प्रोफ़ाइल संपर्क विवरण और व्यक्तिगत डेटा हमेशा के लिए हटाता है, खाते की पहुँच रोकता है, सत्र रद्द करता है और जहाँ लागू हो सेव किए गए पते, कार्ट, इच्छा-सूची और विक्रेता बैंक विवरण हटाता है। कानूनी और विवाद इतिहास के लिए ऑर्डर, इनवॉइस, भुगतान और सहायता रिकॉर्ड सुरक्षित रहते हैं।',
         'Actor' => 'कर्ता',
         'Context' => 'संदर्भ',
         'Event' => 'घटना',
@@ -1300,10 +1339,18 @@ function env_value(string $key, string $default = ''): string {
     return $env[$key] ?? $default;
 }
 
-function delivery_pincode_is_serviceable(string $pincode): bool {
+require_once __DIR__ . '/delivery-zones.php';
+
+function delivery_pincode_is_serviceable(string $pincode, ?PDO $pdo = null): bool {
     $pincode = trim($pincode);
     if (!preg_match('/^\d{6}$/', $pincode)) {
         return false;
+    }
+    if ($pdo instanceof PDO) {
+        $zone = delivery_zone_for_pincode($pdo, $pincode);
+        if ($zone !== null) {
+            return delivery_zone_is_match($zone);
+        }
     }
     $exactPincodes = env_value('DELIVERY_SERVICE_PINCODES');
     $prefixes = env_value('DELIVERY_SERVICE_PIN_PREFIXES');
@@ -1324,7 +1371,20 @@ function delivery_pincode_is_serviceable(string $pincode): bool {
     return false;
 }
 
-function delivery_fee_for_pincode(string $pincode, float $subtotalAfterDiscount): float {
+function delivery_fee_for_pincode(string $pincode, float $subtotalAfterDiscount, ?PDO $pdo = null): float {
+    if ($pdo instanceof PDO) {
+        $zone = delivery_zone_for_pincode($pdo, trim($pincode));
+        if ($zone !== null) {
+            if (!delivery_zone_is_match($zone)) {
+                return 0.0;
+            }
+            $threshold = $zone['free_delivery_threshold'] ?? null;
+            if ($threshold !== null && $subtotalAfterDiscount >= (float)$threshold) {
+                return 0.0;
+            }
+            return round(max(0.0, (float)$zone['delivery_fee']), 2);
+        }
+    }
     $freeThreshold = (float)env_value('DELIVERY_FREE_THRESHOLD', '0');
     if ($freeThreshold > 0 && $subtotalAfterDiscount >= $freeThreshold) {
         return 0.0;
@@ -2178,6 +2238,16 @@ function seller_dispatch_sla_state(string $shipmentStatus, ?string $orderCreated
     }
 
     return $createdAt + 86400 <= ($now ?? time()) ? 'overdue' : 'due';
+}
+
+function seller_dispatch_sla_score(int $dispatchedShipments, int $lateDispatches): ?float
+{
+    if ($dispatchedShipments < 1) {
+        return null;
+    }
+
+    $lateDispatches = max(0, min($dispatchedShipments, $lateDispatches));
+    return round((($dispatchedShipments - $lateDispatches) / $dispatchedShipments) * 100, 1);
 }
 
 function active_master_catalog_item(PDO $pdo, int $catalogId): array {
@@ -3637,6 +3707,7 @@ function admin_panel_action_capability(string $action): ?string {
         'import_product_url', 'save_imported_catalog_item' => 'manage_product_import',
         'create_master_catalog_item', 'update_master_catalog_item', 'toggle_master_catalog_item' => 'manage_catalog',
         'approve_vendor', 'reject_vendor', 'reopen_vendor', 'suspend_vendor', 'block_vendor', 'reactivate_vendor' => 'manage_sellers',
+        'permanent_delete_seller', 'permanent_delete_customer' => 'delete_accounts',
         'approve_product', 'approve_seller_products', 'reject_product', 'remove_product', 'create_admin_product', 'edit_admin_product' => 'manage_products',
         'update_shipment', 'update_order' => 'manage_orders',
         'block_customer', 'unblock_customer' => 'manage_customers',
@@ -3646,6 +3717,7 @@ function admin_panel_action_capability(string $action): ?string {
         'update_commission' => 'manage_commissions',
         'create_staff', 'update_staff_role', 'suspend_staff', 'reactivate_staff' => 'manage_staff',
         'save_otp_settings' => 'manage_otp',
+        'save_delivery_zone', 'toggle_delivery_zone' => 'manage_delivery_zones',
         'reply_support_ticket', 'update_support_ticket', 'assign_support_ticket' => 'manage_support',
         default => null,
     };

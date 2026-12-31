@@ -3,6 +3,8 @@ require_once __DIR__ . '/../product-images.php';
 require_once __DIR__ . '/../order-status-notifications.php';
 require_once __DIR__ . '/../order-delivery-preferences.php';
 require_once __DIR__ . '/../admin-migrations.php';
+require_once __DIR__ . '/../account-deletion.php';
+require_once __DIR__ . '/../product-duplicate-review.php';
 require_role(admin_panel_roles(), 'admin-login');
 $cashfreeReconciliationReady = false;
 $cashfreeReconciliationError = '';
@@ -40,6 +42,11 @@ $adminProductCount = 0;
 $adminProductVendors = [];
 $adminProductCatalogItems = [];
 $adminProductDefaultVendorId = 0;
+$duplicateProductCandidates = [];
+$duplicateProductReviewError = '';
+$sellerDispatchScores = [];
+$deliveryZones = [];
+$deliveryZonesError = '';
 $isTopAdmin = admin_panel_can($user, 'manage_staff');
 $adminCan = static fn(string $capability): bool => admin_panel_can($user, $capability);
 $adminTabs = [
@@ -56,6 +63,7 @@ $adminTabs = [
     'returns' => ['Returns/refunds', 'manage_returns'],
     'seller-payouts' => ['Seller payouts', 'manage_payouts'],
     'seller-commissions' => ['Seller commissions', 'manage_commissions'],
+    'delivery-zones' => ['Delivery zones', 'manage_delivery_zones'],
     'reviews' => ['Reviews', 'manage_reviews'],
     'homepage-banners' => ['Homepage banners', 'manage_banners'],
     'staff-management' => ['Staff Management', 'manage_staff'],
@@ -67,7 +75,7 @@ $adminMenuSections = [
     'Dashboard' => ['overview'],
     'Catalog' => ['master-catalog', 'products', 'product-moderation'],
     'Sellers' => ['seller-applications', 'seller-bank-accounts', 'seller-payouts', 'seller-commissions'],
-    'Orders & Support' => ['orders', 'payment-transactions', 'returns', 'reviews'],
+    'Orders & Support' => ['orders', 'payment-transactions', 'delivery-zones', 'returns', 'reviews'],
     'Customers & Marketing' => ['customers', 'coupons', 'homepage-banners'],
     'Staff & Settings' => ['staff-management', 'otp-settings', 'database-migrations', 'audit-logs'],
 ];
@@ -75,7 +83,7 @@ $adminTabAllowed = static function (string $tab) use ($adminTabs, $adminCan, $is
     if (!isset($adminTabs[$tab])) {
         return false;
     }
-    if (in_array($tab, ['staff-management', 'otp-settings', 'database-migrations'], true) && !$isTopAdmin) {
+    if (in_array($tab, ['staff-management', 'otp-settings', 'database-migrations', 'delivery-zones'], true) && !$isTopAdmin) {
         return false;
     }
     $capability = $adminTabs[$tab][1];
@@ -260,6 +268,49 @@ if ($action === 'save_otp_settings') {
         error_log('OTP provider settings update failed: ' . $e->getMessage());
         $adminError = 'OTP provider settings could not be saved.';
     }
+    if (in_array($action, ['save_delivery_zone', 'toggle_delivery_zone'], true)) {
+        try {
+            if (!delivery_zone_storage_exists($pdo)) {
+                throw new RuntimeException('Apply migration 039 before managing delivery zones.');
+            }
+            if ($action === 'save_delivery_zone') {
+                $zoneName = trim((string)($_POST['zone_name'] ?? ''));
+                $prefix = trim((string)($_POST['pincode_prefix'] ?? ''));
+                $fee = filter_var($_POST['delivery_fee'] ?? null, FILTER_VALIDATE_FLOAT);
+                $thresholdInput = trim((string)($_POST['free_delivery_threshold'] ?? ''));
+                $threshold = $thresholdInput === '' ? null : filter_var($thresholdInput, FILTER_VALIDATE_FLOAT);
+                if ($zoneName === '' || strlen($zoneName) > 80 || !preg_match('/^\d{1,6}$/D', $prefix)
+                    || $fee === false || $fee < 0 || $fee > 10000
+                    || ($thresholdInput !== '' && ($threshold === false || $threshold < 1 || $threshold > 100000000))) {
+                    throw new InvalidArgumentException('Enter a zone name, a 1-6 digit PIN prefix, a nonnegative fee, and an optional positive free-delivery threshold.');
+                }
+                $insert = $pdo->prepare(
+                    'INSERT INTO delivery_zones (zone_name,pincode_prefix,delivery_fee,free_delivery_threshold) VALUES (?,?,?,?)'
+                );
+                $insert->execute([$zoneName, $prefix, round((float)$fee, 2), $threshold === null ? null : round((float)$threshold, 2)]);
+                audit_log('delivery_zone_created', ['zone_id' => (int)$pdo->lastInsertId(), 'prefix' => $prefix]);
+                $adminSuccess = 'Delivery zone saved.';
+            } else {
+                $zoneId = filter_var($_POST['zone_id'] ?? null, FILTER_VALIDATE_INT);
+                $isActive = (string)($_POST['is_active'] ?? '');
+                if ($zoneId === false || $zoneId < 1 || !in_array($isActive, ['0', '1'], true)) {
+                    throw new InvalidArgumentException('Choose a valid delivery zone and status.');
+                }
+                $update = $pdo->prepare('UPDATE delivery_zones SET is_active=? WHERE id=?');
+                $update->execute([(int)$isActive, $zoneId]);
+                if ($update->rowCount() !== 1) {
+                    throw new RuntimeException('The delivery zone was not found or its status did not change.');
+                }
+                audit_log('delivery_zone_status_changed', ['zone_id' => $zoneId, 'is_active' => (bool)$isActive]);
+                $adminSuccess = 'Delivery zone status updated.';
+            }
+        } catch (InvalidArgumentException | RuntimeException $e) {
+            $adminError = $e->getMessage();
+        } catch (Throwable $e) {
+            error_log('Admin delivery zone action failed: ' . $e->getMessage());
+            $adminError = 'Delivery zone settings could not be saved.';
+        }
+    }
 }
 if ($action === 'import_product_url') {
     $sourceUrl = trim((string)($_POST['product_url'] ?? ''));
@@ -390,7 +441,7 @@ if (in_array($action, ['create_admin_product', 'edit_admin_product'], true)) {
         $adminError = 'The product could not be saved. Please try again.';
     }
 }
-if (in_array($action, ['approve_return', 'reject_return', 'approve_payout', 'reject_payout', 'mark_payout_paid', 'approve_review', 'reject_review', 'approve_vendor', 'reject_vendor', 'reopen_vendor', 'suspend_vendor', 'block_vendor', 'reactivate_vendor', 'approve_product', 'approve_seller_products', 'reject_product', 'remove_product', 'update_order', 'update_shipment', 'block_customer', 'unblock_customer'], true)) {
+if (in_array($action, ['approve_return', 'reject_return', 'approve_payout', 'reject_payout', 'mark_payout_paid', 'approve_review', 'reject_review', 'approve_vendor', 'reject_vendor', 'reopen_vendor', 'suspend_vendor', 'block_vendor', 'reactivate_vendor', 'approve_product', 'approve_seller_products', 'reject_product', 'remove_product', 'update_order', 'update_shipment', 'block_customer', 'unblock_customer', 'permanent_delete_customer', 'permanent_delete_seller'], true)) {
     require_csrf();
     try {
         $id = (int)($_POST['id'] ?? 0);
@@ -464,6 +515,12 @@ if (in_array($action, ['approve_return', 'reject_return', 'approve_payout', 'rej
                 throw new RuntimeException('Customer was not found or is already active.');
             }
             $adminSuccess = 'Customer account reactivated.';
+        } elseif ($action === 'permanent_delete_customer') {
+            permanently_delete_customer_by_admin($pdo, $id, (int)$user['id']);
+            $adminSuccess = 'Customer account permanently deleted and personal data anonymized.';
+        } elseif ($action === 'permanent_delete_seller') {
+            permanently_delete_seller_by_admin($pdo, $id, (int)$user['id']);
+            $adminSuccess = 'Seller account permanently deleted and listings/personal data removed.';
         } elseif ($action === 'update_shipment') {
             $shipmentId = filter_var($_POST['shipment_id'] ?? null, FILTER_VALIDATE_INT);
             $nextStatus = (string)($_POST['shipment_status'] ?? '');
@@ -723,6 +780,21 @@ try {
     $sellerBankAccounts = $pdo->query('SELECT b.vendor_id,b.encrypted_details,b.updated_at,v.shop_name,u.name AS seller_name FROM vendor_bank_accounts b INNER JOIN vendors v ON v.id=b.vendor_id INNER JOIN users u ON u.id=v.user_id ORDER BY b.updated_at DESC LIMIT 100')->fetchAll(PDO::FETCH_ASSOC);
     $products = $pdo->query("SELECT p.id,p.sku,p.name,p.category,p.description,p.price,p.mrp,p.stock,p.unit,p.image_url,p.status,p.vendor_id,p.ingredients,p.allergen_information,p.storage_instructions,v.shop_name FROM products p INNER JOIN vendors v ON v.id=p.vendor_id WHERE p.status='pending' ORDER BY p.created_at ASC LIMIT 250")->fetchAll(PDO::FETCH_ASSOC);
     $pendingProductVendors = $pdo->query("SELECT v.id,v.shop_name,COUNT(p.id) AS pending_count FROM vendors v INNER JOIN products p ON p.vendor_id=v.id WHERE v.status='approved' AND p.status='pending' GROUP BY v.id,v.shop_name ORDER BY v.shop_name LIMIT 50")->fetchAll(PDO::FETCH_ASSOC);
+    if ($activeAdminTab === 'seller-applications' && $adminCan('manage_sellers')) {
+        $sellerDispatchScores = $pdo->query(
+            "SELECT v.id AS vendor_id,v.shop_name,
+                    SUM(CASE WHEN s.dispatched_at IS NOT NULL THEN 1 ELSE 0 END) AS dispatched_count,
+                    SUM(CASE WHEN s.dispatched_at IS NOT NULL AND s.dispatched_at>DATE_ADD(o.created_at,INTERVAL 24 HOUR) THEN 1 ELSE 0 END) AS late_count,
+                    SUM(CASE WHEN s.status='order_placed' AND o.created_at<DATE_SUB(NOW(),INTERVAL 24 HOUR) THEN 1 ELSE 0 END) AS overdue_count
+             FROM vendors v
+             INNER JOIN order_shipments s ON s.vendor_id=v.id
+             INNER JOIN orders o ON o.id=s.order_id
+             WHERE o.created_at>=DATE_SUB(NOW(),INTERVAL 90 DAY)
+               AND s.status NOT IN ('cancelled','returned','refunded')
+             GROUP BY v.id,v.shop_name
+             ORDER BY late_count DESC,overdue_count DESC,v.shop_name"
+        )->fetchAll(PDO::FETCH_ASSOC);
+    }
     if ($activeAdminTab === 'products' && $adminCan('manage_products')) {
         $productStatusSql = $adminProductStatus === 'all' ? '' : ' WHERE p.status=?';
         $productCountStmt = $pdo->prepare('SELECT COUNT(*) FROM products p' . $productStatusSql);
@@ -896,6 +968,27 @@ if ($activeAdminTab === 'database-migrations' && $isTopAdmin) {
         $migrationStatusError = 'Migration status could not be loaded.';
     }
 }
+if ($activeAdminTab === 'delivery-zones' && $isTopAdmin) {
+    try {
+        if (!delivery_zone_storage_exists($pdo)) {
+            throw new RuntimeException('Apply migration 039 before managing delivery zones.');
+        }
+        $deliveryZones = $pdo->query(
+            'SELECT id,zone_name,pincode_prefix,delivery_fee,free_delivery_threshold,is_active FROM delivery_zones ORDER BY pincode_prefix'
+        )->fetchAll(PDO::FETCH_ASSOC);
+    } catch (Throwable $e) {
+        error_log('Admin delivery zones could not be loaded: ' . $e->getMessage());
+        $deliveryZonesError = $e->getMessage();
+    }
+}
+if ($activeAdminTab === 'product-moderation' && $adminCan('manage_products')) {
+    try {
+        $duplicateProductCandidates = product_duplicate_review_candidates($pdo);
+    } catch (Throwable $e) {
+        error_log('Potential duplicate product review failed: ' . $e->getMessage());
+        $duplicateProductReviewError = 'Potential duplicate listings could not be loaded.';
+    }
+}
 ?>
 <section class="panel-page admin-panel"><div class="container panel-layout">
 <details class="panel-sidebar panel-sidebar-drawer" open><summary><?= esc(app_translate('Admin Panel navigation')) ?></summary>
@@ -988,6 +1081,8 @@ if ($activeAdminTab === 'database-migrations' && $isTopAdmin) {
 <?php if ($adminProductPageCount > 1): ?><nav class="pagination" aria-label="<?= esc(app_translate('Product pages')) ?>"><?php if ($adminProductPage > 1): ?><a href="<?= esc(app_url('admin-dashboard', ['tab' => 'products', 'product_status' => $adminProductStatus, 'product_page' => $adminProductPage - 1])) ?>"><?= esc(app_translate('Previous')) ?></a><?php endif; ?><span><?= sprintf(app_translate('Page %d of %d'), (int)$adminProductPage, (int)$adminProductPageCount) ?></span><?php if ($adminProductPage < $adminProductPageCount): ?><a href="<?= esc(app_url('admin-dashboard', ['tab' => 'products', 'product_status' => $adminProductStatus, 'product_page' => $adminProductPage + 1])) ?>"><?= esc(app_translate('Next')) ?></a><?php endif; ?></nav><?php endif; ?>
 </div><?php endif; ?>
 <?php if ($activeAdminTab === 'seller-applications' && $adminCan('manage_sellers')): ?><div class="panel-card" id="seller-applications"><div class="panel-card-head"><h2><?= esc(app_translate('Seller applications')) ?></h2><a href="<?= esc(app_url('vendor-register')) ?>"><?= esc(app_translate('Open seller application form')) ?></a></div>
+<div class="panel-card" id="seller-dispatch-sla"><div class="panel-card-head"><h2><?= esc(app_translate('Dispatch SLA score (last 90 days)')) ?></h2></div><p><?= esc(app_translate('Informational only: a dispatch is late when it occurs more than 24 hours after order creation. No seller status or payout changes automatically.')) ?></p>
+<?php if (!$sellerDispatchScores): ?><p><?= esc(app_translate('No dispatch records are available for this period.')) ?></p><?php else: ?><div class="table-wrap"><table><thead><tr><th><?= esc(app_translate('Seller')) ?></th><th><?= esc(app_translate('SLA score')) ?></th><th><?= esc(app_translate('Dispatched shipments')) ?></th><th><?= esc(app_translate('Late dispatches')) ?></th><th><?= esc(app_translate('Overdue open shipments')) ?></th></tr></thead><tbody><?php foreach ($sellerDispatchScores as $score): $scorePercent = seller_dispatch_sla_score((int)$score['dispatched_count'], (int)$score['late_count']); ?><tr><td><?= esc($score['shop_name']) ?></td><td><?= $scorePercent === null ? esc(app_translate('No completed shipments to score.')) : number_format($scorePercent, 1) . '%' ?></td><td><?= (int)$score['dispatched_count'] ?></td><td><?= (int)$score['late_count'] ?></td><td><?= (int)$score['overdue_count'] ?></td></tr><?php endforeach; ?></tbody></table></div><?php endif; ?></div>
 <?php if (!$sellers): ?><p><?= esc(app_translate('No seller applications.')) ?></p><?php else: ?>
 <?php foreach ($sellers as $seller): ?>
 <div class="seller-row"><div class="seller-avatar"><?= esc(strtoupper(substr((string)$seller['shop_name'], 0, 2))) ?></div><div><strong><?= esc($seller['shop_name']) ?></strong><small><?= esc($seller['name']) ?> · <?= esc($seller['email']) ?></small></div><span class="status <?= $seller['status'] === 'approved' ? 'live' : ($seller['status'] === 'suspended' ? 'suspended' : 'pending') ?>"><?= esc(app_translate(ucfirst($seller['status']))) ?></span>
@@ -998,6 +1093,7 @@ if ($activeAdminTab === 'database-migrations' && $isTopAdmin) {
 <form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="suspend_vendor"><input type="hidden" name="id" value="<?= (int)$seller['id'] ?>"><button type="submit" data-confirm="<?= esc(app_translate('Suspend this seller and hide their products?')) ?>"><?= esc(app_translate('Suspend')) ?></button></form>
 <form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="block_vendor"><input type="hidden" name="id" value="<?= (int)$seller['id'] ?>"><button type="submit" data-confirm="<?= esc(app_translate("Block this seller's account?")) ?>"><?= esc(app_translate('Block')) ?></button></form>
 <?php elseif ($seller['status'] === 'suspended'): ?><form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="reactivate_vendor"><input type="hidden" name="id" value="<?= (int)$seller['id'] ?>"><button type="submit" data-confirm="<?= esc(app_translate('Reactivate this seller for review?')) ?>"><?= esc(app_translate('Reactivate')) ?></button></form><?php endif; ?></div>
+<?php if ($adminCan('delete_accounts')): ?><form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="permanent_delete_seller"><input type="hidden" name="id" value="<?= (int)$seller['id'] ?>"><button type="submit" data-confirm="<?= esc(app_translate('Permanently delete this seller account, listings and personal data? This cannot be undone.')) ?>"><?= esc(app_translate('Permanently delete seller')) ?></button></form><?php endif; ?>
 <?php endforeach; ?>
 <?php endif; ?></div><?php endif; ?>
 <?php if ($activeAdminTab === 'seller-bank-accounts' && $adminCan('view_bank_accounts')): ?><div class="panel-card" id="seller-bank-accounts"><div class="panel-card-head"><h2><?= esc(app_translate('Seller bank accounts')) ?></h2></div>
@@ -1021,6 +1117,8 @@ try {
 <?php endforeach; ?>
 <?php endif; ?></div><?php endif; ?>
 <?php if ($activeAdminTab === 'product-moderation' && $adminCan('manage_products')): ?><div class="panel-card" id="product-moderation"><div class="panel-card-head"><h2><?= esc(app_translate('Product moderation')) ?></h2></div>
+<div class="panel-card" id="duplicate-product-review"><div class="panel-card-head"><h2><?= esc(app_translate('Potential duplicate listings')) ?></h2></div><p><?= esc(app_translate('Exact matches across different sellers are flagged for human review only. Similar products are not proof of fraud; no listing is automatically rejected or suspended.')) ?></p>
+<?php if ($duplicateProductReviewError !== ''): ?><p class="form-error" role="alert"><?= esc(app_translate($duplicateProductReviewError)) ?></p><?php elseif (!$duplicateProductCandidates): ?><p><?= esc(app_translate('No cross-seller exact matches were found.')) ?></p><?php else: ?><div class="table-wrap"><table><thead><tr><th><?= esc(app_translate('Product')) ?></th><th><?= esc(app_translate('Category')) ?></th><th><?= esc(app_translate('Listings')) ?></th><th><?= esc(app_translate('Sellers')) ?></th></tr></thead><tbody><?php foreach ($duplicateProductCandidates as $candidate): ?><tr><td><?= esc($candidate['product_name']) ?></td><td><?= esc($candidate['category']) ?></td><td><?= (int)$candidate['listing_count'] ?></td><td><?= (int)$candidate['seller_count'] ?></td></tr><?php endforeach; ?></tbody></table></div><?php endif; ?></div>
 <?php if (!$products): ?><p><?= esc(app_translate('No products pending review.')) ?></p><?php else: ?>
 <?php foreach ($pendingProductVendors as $pendingVendor): ?>
 <?php if ((int)$pendingVendor['pending_count'] <= 250): ?>
@@ -1110,6 +1208,7 @@ try {
 <?php foreach ($customers as $customer): ?><tr><td><?= esc($customer['name']) ?></td><td><?= esc($customer['email'] ?? '') ?></td><td><?= esc($customer['mobile'] ?? '') ?></td><td><?= esc(app_translate(ucfirst((string)$customer['status']))) ?></td><td>
 <?php if ($customer['status'] === 'active'): ?><form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="block_customer"><input type="hidden" name="id" value="<?= (int)$customer['id'] ?>"><button type="submit" data-confirm="<?= esc(app_translate('Block this customer account?')) ?>"><?= esc(app_translate('Block')) ?></button></form>
 <?php else: ?><form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="unblock_customer"><input type="hidden" name="id" value="<?= (int)$customer['id'] ?>"><button type="submit"><?= esc(app_translate('Reactivate')) ?></button></form><?php endif; ?>
+<?php if ($adminCan('delete_accounts')): ?><form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="permanent_delete_customer"><input type="hidden" name="id" value="<?= (int)$customer['id'] ?>"><button type="submit" data-confirm="<?= esc(app_translate('Permanently delete this customer account and personal data? This cannot be undone.')) ?>"><?= esc(app_translate('Permanently delete')) ?></button></form><?php endif; ?>
 </td></tr><?php endforeach; ?>
 </tbody></table></div>
 <?php endif; ?></div><?php endif; ?>
@@ -1147,6 +1246,33 @@ try {
 <tr><td><?= esc(app_translate(ucfirst($roleName))) ?></td><td><?= esc(app_translate(implode(', ', $permissions))) ?></td></tr>
 <?php endforeach; ?>
 </tbody></table></div>
+</div>
+<?php endif; ?>
+<?php if ($activeAdminTab === 'delivery-zones' && $isTopAdmin): ?>
+<div class="panel-card" id="delivery-zones">
+    <div class="panel-card-head"><h2><?= esc(app_translate('Delivery zones')) ?></h2><p><?= esc(app_translate('Active zones use the longest matching PIN prefix. Once a zone exists, unmatched PINs are not serviceable.')) ?></p></div>
+    <?php if ($deliveryZonesError !== ''): ?><p class="form-error" role="alert"><?= esc($deliveryZonesError) ?></p><?php else: ?>
+    <form method="post" class="form-grid">
+        <?= csrf_field() ?><input type="hidden" name="action" value="save_delivery_zone">
+        <label><span><?= esc(app_translate('Zone name')) ?></span><input name="zone_name" maxlength="80" required></label>
+        <label><span><?= esc(app_translate('PIN prefix (1-6 digits)')) ?></span><input name="pincode_prefix" inputmode="numeric" pattern="[0-9]{1,6}" maxlength="6" required></label>
+        <label><span><?= esc(app_translate('Delivery fee (₹)')) ?></span><input name="delivery_fee" type="number" min="0" max="10000" step="0.01" value="0" required></label>
+        <label><span><?= esc(app_translate('Free delivery above (optional)')) ?></span><input name="free_delivery_threshold" type="number" min="1" max="100000000" step="0.01"></label>
+        <button class="button primary" type="submit"><?= esc(app_translate('Add delivery zone')) ?></button>
+    </form>
+    <p><?= esc(app_translate('Deactivating every zone disables PIN-based delivery. If no zones exist, the existing global configuration remains in effect.')) ?></p>
+    <?php if (!$deliveryZones): ?><p><?= esc(app_translate('No delivery zones configured. Existing global PIN and fee settings remain in effect.')) ?></p><?php else: ?>
+    <div class="table-wrap"><table><thead><tr><th><?= esc(app_translate('Zone')) ?></th><th><?= esc(app_translate('PIN prefix')) ?></th><th><?= esc(app_translate('Delivery fee')) ?></th><th><?= esc(app_translate('Free-delivery threshold')) ?></th><th><?= esc(app_translate('Status')) ?></th><th><?= esc(app_translate('Action')) ?></th></tr></thead><tbody>
+    <?php foreach ($deliveryZones as $zone): ?><tr>
+        <td><?= esc($zone['zone_name']) ?></td><td><code><?= esc($zone['pincode_prefix']) ?></code></td>
+        <td>₹<?= number_format((float)$zone['delivery_fee'], 2) ?></td>
+        <td><?= $zone['free_delivery_threshold'] === null ? '—' : '₹' . number_format((float)$zone['free_delivery_threshold'], 2) ?></td>
+        <td><?= !empty($zone['is_active']) ? esc(app_translate('Active')) : esc(app_translate('Inactive')) ?></td>
+        <td><form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="toggle_delivery_zone"><input type="hidden" name="zone_id" value="<?= (int)$zone['id'] ?>"><input type="hidden" name="is_active" value="<?= !empty($zone['is_active']) ? '0' : '1' ?>"><button type="submit"><?= esc(app_translate(!empty($zone['is_active']) ? 'Deactivate' : 'Activate')) ?></button></form></td>
+    </tr><?php endforeach; ?>
+    </tbody></table></div>
+    <?php endif; ?>
+    <?php endif; ?>
 </div>
 <?php endif; ?>
 <?php if ($activeAdminTab === 'otp-settings' && $isTopAdmin): ?>

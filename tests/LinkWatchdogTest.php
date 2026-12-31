@@ -3,6 +3,36 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../app/link-watchdog.php';
 
+class LinkWatchdogTestStatement extends PDOStatement
+{
+    public function __construct(private LinkWatchdogTestPDO $connection) {}
+
+    public function execute(?array $params = null): bool
+    {
+        $this->connection->executedParams[] = $params ?? [];
+        return true;
+    }
+
+    public function rowCount(): int
+    {
+        return 3;
+    }
+}
+
+class LinkWatchdogTestPDO extends PDO
+{
+    public array $queries = [];
+    public array $executedParams = [];
+
+    public function __construct() {}
+
+    public function prepare(string $query, array $options = []): PDOStatement|false
+    {
+        $this->queries[] = $query;
+        return new LinkWatchdogTestStatement($this);
+    }
+}
+
 function env_value(string $key, string $default = ''): string
 {
     $value = getenv($key);
@@ -62,6 +92,14 @@ assertLinkWatchdogSame(
     ['https://example.test/marketplace/shop', 'https://example.test/marketplace/assets/logo.svg'],
     $links,
     'HTML scanning should retain only unique same-site links and assets.'
+);
+
+$deleteTestPdo = new LinkWatchdogTestPDO();
+assertLinkWatchdogSame(3, link_watchdog_clear_test_errors($deleteTestPdo), 'The cleanup should report how many test entries were removed.');
+assertLinkWatchdogSame(
+    ["DELETE FROM link_watchdog_errors WHERE error_type='test_capture'"],
+    $deleteTestPdo->queries,
+    'The cleanup must delete only intentional test_capture rows from the Watchdog error table.'
 );
 
 fwrite(STDOUT, "Link Watchdog checks passed.\n");

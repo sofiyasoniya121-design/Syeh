@@ -207,8 +207,7 @@ if (($_POST['delete_account'] ?? '') === '1') {
         $privacyError = 'Type DELETE exactly to confirm account deletion.';
     } else {
         try {
-            delete_customer_account(db(), (int)$user['id'], $password);
-            audit_log('customer_account_deleted');
+            delete_account_with_password(db(), (int)$user['id'], $password);
             $_SESSION = [];
             if (ini_get('session.use_cookies')) {
                 $params = session_get_cookie_params();
@@ -543,7 +542,7 @@ if (($_POST['logout'] ?? '') === '1') {
         </form>
     </div><?php elseif ($activeAccountSection === 'privacy'): ?><div class="form-card">
         <h2><?= esc(app_translate('Delete account')) ?></h2>
-        <p><?= esc(app_translate('This removes your profile contact details and personal data, blocks account access, and revokes your sessions. Your existing order records are retained for legal, payment, and support history.')) ?></p>
+        <p><?= esc(app_translate('This permanently removes profile contact details and personal data, blocks account access, revokes sessions, and removes saved addresses, cart, wishlist and seller bank details where applicable. Order, invoice, payment and support records are retained for legal and dispute history.')) ?></p>
         <?php if ($privacyError): ?><p class="form-error" role="alert"><?= esc(app_translate($privacyError)) ?></p><?php endif; ?>
         <form method="post" class="form-grid">
             <?= csrf_field() ?>

@@ -1,5 +1,9 @@
 <?php
 $business = business_profile();
+$whatsappDigits = preg_replace('/\D+/', '', (string)($business['phone'] ?? ''));
+$whatsappUrl = is_string($whatsappDigits) && preg_match('/^\d{10,15}$/D', $whatsappDigits) === 1
+    ? 'https://wa.me/' . $whatsappDigits . '?text=' . rawurlencode(app_translate('Hello, I need help with an order or account.'))
+    : '';
 $contactBlocks = null;
 if ($pdo instanceof PDO) {
     try {
@@ -63,6 +67,7 @@ if (($_POST['contact_submit'] ?? '') === '1') {
         <div class="form-card">
             <p><strong>Business name:</strong> <?= esc($business['name']) ?></p>
             <p><strong>Phone:</strong> <a href="tel:<?= esc($business['phone']) ?>"><?= esc($business['phone']) ?></a></p>
+            <?php if ($whatsappUrl !== ''): ?><p><a class="button ghost" href="<?= esc($whatsappUrl) ?>" target="_blank" rel="noopener noreferrer"><?= esc(app_translate('Contact support on WhatsApp')) ?></a></p><?php endif; ?>
             <p><strong>Email:</strong> <a href="mailto:<?= esc($business['email']) ?>"><?= esc($business['email']) ?></a></p>
             <p><strong>Address:</strong> <?= esc($business['address']) ?></p>
             <p><strong>GSTIN:</strong> <?= esc($business['gstin']) ?></p>

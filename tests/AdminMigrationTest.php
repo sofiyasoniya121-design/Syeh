@@ -27,6 +27,7 @@ class AdminMigrationTestPDO extends PDO
 {
     public array $migrationAttempts = [];
     public bool $cashfreeTableExists = false;
+    public bool $deliveryZonesTableExists = false;
 
     public function __construct() {}
 
@@ -46,7 +47,8 @@ class AdminMigrationTestPDO extends PDO
 
     public function prepare(string $query, array $options = []): PDOStatement|false
     {
-        $tableExists = $this->cashfreeTableExists && str_contains($query, 'information_schema.tables');
+        $tableExists = str_contains($query, 'information_schema.tables')
+            && ($this->cashfreeTableExists || $this->deliveryZonesTableExists);
         return new AdminMigrationTestStatement([], $tableExists);
     }
 }
@@ -76,7 +78,8 @@ if (!in_array('030-support-ticket-operations.sql', $migrationNames, true)
     || !in_array('035-buyer-gst-invoice-details.sql', $migrationNames, true)
     || !in_array('036-product-rich-attributes.sql', $migrationNames, true)
     || !in_array('037-return-pickup-workflow.sql', $migrationNames, true)
-    || !in_array('038-seller-payout-schedule.sql', $migrationNames, true)) {
+    || !in_array('038-seller-payout-schedule.sql', $migrationNames, true)
+    || !in_array('039-admin-delivery-zones.sql', $migrationNames, true)) {
     throw new RuntimeException('The Admin migration runner must discover the latest support, catalog, inventory, invoice, and product-detail migrations.');
 }
 
@@ -85,6 +88,12 @@ $partialSchemaPdo->cashfreeTableExists = true;
 if (admin_migration_is_applied($partialSchemaPdo, '011-cashfree-payment-transactions.sql')
     || !admin_migration_has_partial_artifacts($partialSchemaPdo, '011-cashfree-payment-transactions.sql')) {
     throw new RuntimeException('A partially created migration table must not be reported as applied.');
+}
+$partialDeliveryZonePdo = new AdminMigrationTestPDO();
+$partialDeliveryZonePdo->deliveryZonesTableExists = true;
+if (admin_migration_is_applied($partialDeliveryZonePdo, '039-admin-delivery-zones.sql')
+    || !admin_migration_has_partial_artifacts($partialDeliveryZonePdo, '039-admin-delivery-zones.sql')) {
+    throw new RuntimeException('A delivery-zone table missing required columns or indexes must be reported as incomplete.');
 }
 $blockedPartialResult = admin_migration_apply_pending($partialSchemaPdo, 1);
 if (count($blockedPartialResult['failed']) !== 1

@@ -260,7 +260,8 @@ if ($appliedCouponCode !== '' && $cartItems && !$hasUnavailableItems) {
 }
 $deliveryFeePreview = delivery_fee_for_pincode(
     (string)($_POST['pincode'] ?? $defaultAddress['pincode'] ?? ''),
-    max(0, $subtotal - $couponDiscount)
+    max(0, $subtotal - $couponDiscount),
+    db()
 );
 
 if (($_POST['place_order'] ?? '') === '1') {
@@ -311,7 +312,7 @@ if (($_POST['place_order'] ?? '') === '1') {
         $orderError = $buyerGstError;
     } elseif ($name === '' || strlen($name) > 120 || strlen($mobile) !== 10 || $address === '' || strlen($address) > 10000 || $city === '' || strlen($city) > 100 || $state === '' || strlen($state) > 100 || !preg_match('/^\d{6}$/', $pincode)) {
         $orderError = 'Please provide a name, valid 10-digit mobile number, address, city, state, and 6-digit PIN code.';
-    } elseif (!delivery_pincode_is_serviceable($pincode)) {
+    } elseif (!delivery_pincode_is_serviceable($pincode, db())) {
         $orderError = 'Delivery is not currently available for this PIN code.';
     } elseif (!array_key_exists($deliverySlot, $deliverySlots)) {
         $orderError = 'Choose a valid preferred delivery time slot.';
@@ -372,7 +373,7 @@ if (($_POST['place_order'] ?? '') === '1') {
                     throw new InvalidArgumentException('Your coupon no longer applies to the current cart.');
                 }
             }
-            $deliveryFee = delivery_fee_for_pincode($pincode, max(0, $subtotal - $discountAmount));
+            $deliveryFee = delivery_fee_for_pincode($pincode, max(0, $subtotal - $discountAmount), $pdo);
             $orderTotal = max(0, $subtotal - $discountAmount + $deliveryFee);
 
             $orderNumber = 'AE-' . strtoupper(bin2hex(random_bytes(5)));

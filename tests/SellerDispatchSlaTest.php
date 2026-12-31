@@ -16,6 +16,11 @@ if (seller_dispatch_sla_state('dispatched', date('Y-m-d H:i:s', $now - 86401), $
 if (seller_dispatch_sla_state('order_placed', null, $now) !== 'unknown') {
     throw new RuntimeException('Missing order timestamps should not be treated as an SLA success.');
 }
+if (seller_dispatch_sla_score(10, 2) !== 80.0
+    || seller_dispatch_sla_score(0, 0) !== null
+    || seller_dispatch_sla_score(10, 12) !== 0.0) {
+    throw new RuntimeException('Dispatch scoring should report late rates and safely handle empty or invalid counts.');
+}
 
 $sellerDashboard = file_get_contents(__DIR__ . '/../app/pages/seller-dashboard.php');
 if (!is_string($sellerDashboard) || !str_contains($sellerDashboard, 'seller_dispatch_sla_state(')) {

@@ -36,6 +36,10 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             $errorId = link_watchdog_run_error_capture_test($pdo);
             $watchdogNotice = 'Test error capture was saved as log entry ' . $errorId . '.';
             $watchdogView = 'errors';
+        } elseif ($action === 'clear_test_errors') {
+            $deletedTestErrors = link_watchdog_clear_test_errors($pdo);
+            $watchdogNotice = sprintf('Cleared %d intentional test error(s). Other Watchdog errors were kept.', $deletedTestErrors);
+            $watchdogView = 'errors';
         } else {
             throw new InvalidArgumentException('Choose a valid Link Watchdog action.');
         }
@@ -146,6 +150,7 @@ foreach ($watchdogRuns as $runRow) {
         <?php elseif ($watchdogView === 'errors'): ?>
             <div class="panel-card">
                 <div class="panel-card-head"><h2>Error Log</h2><span><?= count($watchdogErrors) ?> recent entries</span></div>
+                <form method="post"><?= csrf_field() ?><button class="button ghost" name="action" value="clear_test_errors" data-confirm="Clear only intentional test_capture entries? Real Watchdog errors will be kept.">Clear test entries</button></form>
                 <?php if (!$watchdogErrors): ?><p>No Watchdog errors recorded.</p><?php else: ?>
                     <div class="table-wrap"><table><thead><tr><th>Time</th><th>Type</th><th>Run</th><th>Message</th></tr></thead><tbody>
                         <?php foreach ($watchdogErrors as $entry): ?><tr><td><?= esc($entry['created_at']) ?></td><td><?= esc($entry['error_type']) ?></td><td><?= esc($entry['run_id'] ?? '—') ?></td><td><?= esc($entry['message']) ?></td></tr><?php endforeach; ?>

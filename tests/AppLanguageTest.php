@@ -23,6 +23,7 @@ assertAppLanguageSame('चेकआउट पर जाएँ', app_translate('P
 assertAppLanguageSame('उत्पाद नहीं मिला', app_translate('Product not found'), 'Product page messages should translate to Hindi.');
 assertAppLanguageSame('भारत का किराना बाज़ार', app_translate('India grocery marketplace'), 'Homepage labels should translate to Hindi.');
 assertAppLanguageSame('डिलीवरी की जानकारी', app_translate('Delivery information'), 'Checkout labels should translate to Hindi.');
+assertAppLanguageSame('डिलीवरी क्षेत्र', app_translate('Delivery zones'), 'Delivery-zone administration should translate to Hindi.');
 assertAppLanguageSame('GST इनवॉइस की जानकारी (वैकल्पिक)', app_translate('GST invoice details (optional)'), 'Optional invoice fields should translate to Hindi.');
 assertAppLanguageSame('मेरा खाता', app_translate('My account'), 'Account navigation should translate to Hindi.');
 assertAppLanguageSame('सेव किए गए पते', app_translate('Saved addresses'), 'Saved address controls should translate to Hindi.');
@@ -66,6 +67,8 @@ assertAppLanguageSame('पिकअप स्थिति', app_translate('Picku
 assertAppLanguageSame('भुगतान शेड्यूल सेव करें', app_translate('Save payout schedule'), 'Seller payout schedule controls should translate to Hindi.');
 assertAppLanguageSame('पेज सामग्री', app_translate('Page content'), 'Page Content CMS should translate to Hindi.');
 assertAppLanguageSame('आपका सहायता अनुरोध भेज दिया गया है।', app_translate('Your support request has been submitted.'), 'Support feedback should translate to Hindi.');
+assertAppLanguageSame('WhatsApp पर सहायता से संपर्क करें', app_translate('Contact support on WhatsApp'), 'The contact page WhatsApp support action should translate to Hindi.');
+assertAppLanguageSame('संभावित डुप्लिकेट लिस्टिंग', app_translate('Potential duplicate listings'), 'Potential duplicate product review should translate to Hindi.');
 assertAppLanguageSame('बहुत अधिक प्रयास हुए। 15 सेकंड बाद फिर प्रयास करें।', sprintf(app_translate('Too many attempts. Try again in %d seconds.'), 15), 'Security lockout feedback should include its duration in Hindi.');
 assertAppLanguageSame('Unknown label', app_translate('Unknown label'), 'Untranslated content should remain unchanged.');
 assertAppLanguageSame('hi', app_language('fr'), 'Unsupported languages must not replace the current locale.');
