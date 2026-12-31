@@ -408,6 +408,7 @@ document.querySelectorAll('.master-catalog-picker').forEach((picker) => {
 
   const catalogFields = {
     name: form.querySelector('[name="name"]'),
+    brand: form.querySelector('[name="brand"]'),
     category: form.querySelector('[name="category"]'),
     unit: form.querySelector('[name="unit"]'),
     mrp: form.querySelector('[name="mrp"]'),
@@ -418,7 +419,7 @@ document.querySelectorAll('.master-catalog-picker').forEach((picker) => {
 
   const setCatalogFieldsLocked = () => {
     const locked = picker.value !== '';
-    ['name', 'category', 'unit', 'mrp'].forEach((name) => {
+    ['name', 'brand', 'category', 'unit', 'mrp'].forEach((name) => {
       if (catalogFields[name] instanceof HTMLInputElement) {
         catalogFields[name].readOnly = locked;
       }
@@ -430,6 +431,7 @@ document.querySelectorAll('.master-catalog-picker').forEach((picker) => {
     if (picker.value !== '') {
       const values = {
         name: option.dataset.name,
+        brand: option.dataset.brand ?? '',
         category: option.dataset.category,
         unit: option.dataset.unit,
         mrp: option.dataset.mrp,

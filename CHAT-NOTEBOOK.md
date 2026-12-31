@@ -2,11 +2,11 @@
 
 ## Session Control
 
-**Last updated:** 2026-12-31 18:31 +05:30
+**Last updated:** 2026-12-31 18:53 +05:30
 **Repository:** `sofiyasoniya121-design/syeh`
 **GitHub account:** `sofiyasoniya121-design`
 **Git branch:** `main`
-**Latest application-code commit:** `ece4ea4`
+**Latest application-code commit:** `97ec757`
 **Working rule:** implementation work is phased; database changes and deployment require separate verification and explicit approval.
 
 ## Status Legend
@@ -343,6 +343,7 @@ Features are grouped once by their current status. Phase and subsection labels r
 
 ## LOCAL
 
+- [LOCAL-ONLY] **(Phase 0B - Catalog, Product Data and Inventory / Remaining)** Seller product create/edit now persists optional brand names, prefills them from selected master-catalog items, and suggests existing seller/catalog brands; a separate Admin-managed brand registry remains planned.
 - [LOCAL-ONLY] [MIGRATION-PENDING] **(Phase 0B - Catalog, Product Data and Inventory / Remaining)** Manual seller temperature logs and recent history are coded locally; migration `040-product-temperature-logs.sql` is not applied. Readings are observational and do not determine food-safety status.
 
 ## MIGRATION

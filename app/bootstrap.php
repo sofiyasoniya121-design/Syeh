@@ -2064,6 +2064,20 @@ function normalize_optional_product_date(string $value, string $fieldLabel): ?st
     return $value;
 }
 
+function normalize_product_brand(mixed $value): ?string
+{
+    if ($value !== null && !is_scalar($value)) {
+        throw new InvalidArgumentException('Enter a valid product brand.');
+    }
+
+    $brand = trim((string)($value ?? ''));
+    if (strlen($brand) > 100 || preg_match('/[\x00-\x1F\x7F]/', $brand)) {
+        throw new InvalidArgumentException('Product brand must be at most 100 characters and contain no control characters.');
+    }
+
+    return $brand !== '' ? $brand : null;
+}
+
 function normalize_product_compliance_fields(array $input): array
 {
     $hsnCode = strtoupper(trim((string)($input['hsn_code'] ?? '')));

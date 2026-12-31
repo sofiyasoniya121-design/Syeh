@@ -73,4 +73,25 @@ assertProductComplianceSame(
     'A product expiring today remains valid through its expiry date.'
 );
 
+assertProductComplianceSame('Acme Foods', normalize_product_brand('  Acme Foods  '), 'Product brands should be trimmed.');
+assertProductComplianceSame(null, normalize_product_brand('  '), 'Blank product brands should remain unset.');
+foreach ([[], str_repeat('x', 101), "Brand\x01Name"] as $invalidBrand) {
+    $rejected = false;
+    try {
+        normalize_product_brand($invalidBrand);
+    } catch (InvalidArgumentException) {
+        $rejected = true;
+    }
+    assertProductComplianceSame(true, $rejected, 'Invalid product brands should be rejected.');
+}
+
+$sellerDashboard = file_get_contents(__DIR__ . '/../app/pages/seller-dashboard.php');
+if (!is_string($sellerDashboard)
+    || !str_contains($sellerDashboard, 'name,brand,category,description')
+    || !str_contains($sellerDashboard, 'barcode_number=?,brand=?,category=?')
+    || !str_contains($sellerDashboard, 'name="brand"')
+    || !str_contains($sellerDashboard, 'data-brand=')) {
+    throw new RuntimeException('Seller product create/edit and master catalog selection must preserve product brands.');
+}
+
 fwrite(STDOUT, "Product compliance field checks passed.\n");
