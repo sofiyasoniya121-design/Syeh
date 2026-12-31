@@ -2,11 +2,11 @@
 
 ## Session Control
 
-**Last updated:** 2026-12-31 19:27 +05:30
+**Last updated:** 2026-12-31 22:31 +05:30
 **Repository:** `sofiyasoniya121-design/syeh`
 **GitHub account:** `sofiyasoniya121-design`
 **Git branch:** `main`
-**Latest application-code commit:** `e4c298b`
+**Latest application-code commit:** `518c0e1`
 **Working rule:** implementation work is phased; database changes and deployment require separate verification and explicit approval.
 
 ## Status Legend
@@ -47,6 +47,8 @@ Features are grouped once by their current status. Phase and subsection labels r
 - ✅ [LIVE-DB] **(Phase 0B - Catalog, Product Data and Inventory / Production database rollout)** `027-product-barcode-field.sql` is registered and its production schema check passes.
 
 - ✅ [LIVE-DB] **(Phase 0B - Catalog, Product Data and Inventory / Production database rollout)** `028-product-image-gallery.sql` is registered and its production schema check passes.
+
+- ✅ [PUSHED] [LIVE-CODE] **(Phase 0B - Catalog, Product Data and Inventory / Remaining)** Seller slow-stock review flags approved products older than 30 days with stock and fewer than 15 paid, delivered units per week on average over the last 30 days. Suggestions are advisory; no listings or stock are changed automatically. Deployed to Hostinger in commit `518c0e1` at 22:31; Home, seller login and Admin login returned HTTP 200.
 
 - ✅ [LIVE-DB] **(Phase 0C - Customer Storefront and Search / Remaining)** Persistent cart migration `015-customer-cart-persistence.sql` is registered and its production schema check passes.
 
@@ -374,7 +376,7 @@ Features are grouped once by their current status. Phase and subsection labels r
 
 ---
 
-- [PLANNED] **(Phase 0B - Catalog, Product Data and Inventory / Remaining)** Automated slow-SKU removal; current review suggestions remain manual.
+- [PLANNED] **(Phase 0B - Catalog, Product Data and Inventory / Remaining)** Automated slow-SKU removal; the live advisory review uses a 15-units/week threshold and makes no listing or stock changes.
 
 - [PLANNED] **(Phase 0B - Catalog, Product Data and Inventory / Remaining)** FEFO checkout allocation across multiple inventory lots, including lot-specific stock restoration when orders are canceled or reservations expire.
 
