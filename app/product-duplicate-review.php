@@ -9,8 +9,10 @@ function product_duplicate_review_candidates(PDO $pdo, int $limit = 50): array
                 COUNT(*) AS listing_count,COUNT(DISTINCT p.vendor_id) AS seller_count
          FROM products p
          WHERE p.status IN ('pending','approved') AND p.deleted_at IS NULL
-         GROUP BY LOWER(TRIM(p.name)),LOWER(TRIM(p.category)),
-                  LOWER(TRIM(COALESCE(p.brand,''))),LOWER(TRIM(COALESCE(p.unit,'')))
+         GROUP BY LOWER(TRIM(REGEXP_REPLACE(p.name, '[[:space:]]+', ' '))),
+                  LOWER(TRIM(REGEXP_REPLACE(p.category, '[[:space:]]+', ' '))),
+                  LOWER(TRIM(REGEXP_REPLACE(COALESCE(p.brand,''), '[[:space:]]+', ' '))),
+                  LOWER(TRIM(REGEXP_REPLACE(COALESCE(p.unit,''), '[[:space:]]+', ' ')))
          HAVING COUNT(DISTINCT p.vendor_id)>1
          ORDER BY seller_count DESC,listing_count DESC,product_name
          LIMIT {$limit}"

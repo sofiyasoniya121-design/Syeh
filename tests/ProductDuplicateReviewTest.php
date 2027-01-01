@@ -37,6 +37,8 @@ $results = product_duplicate_review_candidates($pdo, 500);
 if ($results !== [$candidate]
     || !str_contains($pdo->queryText, "p.status IN ('pending','approved')")
     || !str_contains($pdo->queryText, "p.deleted_at IS NULL")
+    || !str_contains($pdo->queryText, "REGEXP_REPLACE(p.name, '[[:space:]]+', ' ')")
+    || !str_contains($pdo->queryText, "REGEXP_REPLACE(p.category, '[[:space:]]+', ' ')")
     || !str_contains($pdo->queryText, 'HAVING COUNT(DISTINCT p.vendor_id)>1')
     || !str_contains($pdo->queryText, 'LIMIT 200')
     || str_contains(strtoupper($pdo->queryText), 'UPDATE ')
