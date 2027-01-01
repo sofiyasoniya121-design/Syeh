@@ -2,7 +2,7 @@
 
 ## Session Control
 
-**Last updated:** 2027-01-01 21:11 +05:30
+**Last updated:** 2027-01-01 21:15 +05:30
 **Repository:** `sofiyasoniya121-design/syeh`
 **GitHub account:** `sofiyasoniya121-design`
 **Git branch:** `main`
@@ -33,6 +33,8 @@
 Features are grouped once by their current status. Phase and subsection labels retain the original context.
 
 ## LIVE
+
+- ✅ [PUSHED] [LIVE-CODE] **(Phase 0A - Platform Operations / Pending)** `/health` performs a database `SELECT 1` and returns only `{"status":"ok"}` or a generic unavailable response. Hostinger deployment `8ee7434` is Completed / Current, includes application commit `a0bd403`, and the live endpoint returned HTTP 200 with `{"status":"ok"}`. Provider-based uptime alerts are not configured.
 
 - ✅ [LIVE-CODE] **(Phase 0A - Security and Authentication / Completed)** 2026-12-30 live SSH/SFTP deployment to Hostinger `public_html` completed for commit `3fad7b2`. Public homepage, `/shop`, `/seller/login`, `/admin/login`, `/sw.js`, and `/assets/css/style.css` returned HTTP 200. Remote markers confirmed payout-schedule, return-pickup, and delivery-fee code.
 
@@ -372,10 +374,6 @@ Features are grouped once by their current status. Phase and subsection labels r
 ## BLOCKED
 
 - [BLOCKED] **(Phase 0D - Orders, Shipping and GST / Pending/blocked)** Live Cashfree verification and webhooks require provider configuration and successful production transaction checks.
-
-## PENDING
-
-- ✅ [PUSHED] [PENDING] **(Phase 0A - Platform Operations / Pending)** `/health` checks PHP and database readiness with `SELECT 1`, returning generic JSON only. Commit `a0bd403` is on GitHub `main`; Hostinger auto-deployment is off and manual production deployment was interrupted by active user input in the shared UI.
 
 ## USER-DIRECTED
 
