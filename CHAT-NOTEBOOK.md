@@ -2,11 +2,11 @@
 
 ## Session Control
 
-**Last updated:** 2027-01-01 21:15 +05:30
+**Last updated:** 2027-01-01 21:24 +05:30
 **Repository:** `sofiyasoniya121-design/syeh`
 **GitHub account:** `sofiyasoniya121-design`
 **Git branch:** `main`
-**Latest application-code commit:** `a0bd403`
+**Latest application-code commit:** `5bbeb5a`
 **Working rule:** implementation work is phased; database changes and deployment require separate verification and explicit approval.
 
 ## Status Legend
@@ -35,6 +35,8 @@ Features are grouped once by their current status. Phase and subsection labels r
 ## LIVE
 
 - ✅ [PUSHED] [LIVE-CODE] **(Phase 0A - Platform Operations / Pending)** `/health` performs a database `SELECT 1` and returns only `{"status":"ok"}` or a generic unavailable response. Hostinger showed deployment `8ee7434` as Completed / Current when checked; it includes application commit `a0bd403`, and the live endpoint returned HTTP 200 with `{"status":"ok"}`. A GitHub Actions monitor checks the endpoint every 15 minutes and can be run manually; failed checks surface as failed workflow runs. Dedicated external alert delivery is not configured.
+
+- ✅ [PUSHED] [LIVE-CODE] **(Phase 0B - Catalog, Product Data and Inventory / Remaining)** Production serves reproducibly minified, versioned CSS and JavaScript assets from commit `5bbeb5a`. Hostinger returned HTTP 200 for the homepage, all five generated assets, and service worker v10, which caches the minified files. The QR library's MIT license notice remains in the minified output; CI rebuilds and checks generated assets.
 
 - ✅ [LIVE-CODE] **(Phase 0A - Security and Authentication / Completed)** 2026-12-30 live SSH/SFTP deployment to Hostinger `public_html` completed for commit `3fad7b2`. Public homepage, `/shop`, `/seller/login`, `/admin/login`, `/sw.js`, and `/assets/css/style.css` returned HTTP 200. Remote markers confirmed payout-schedule, return-pickup, and delivery-fee code.
 
