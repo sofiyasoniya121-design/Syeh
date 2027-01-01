@@ -50,6 +50,14 @@ Features are grouped once by their current status. Phase and subsection labels r
 
 - ✅ [PUSHED] [LIVE-CODE] **(Phase 0B - Catalog, Product Data and Inventory / Remaining)** Seller slow-stock review flags approved products older than 30 days with stock and fewer than 15 paid, delivered units per week on average over the last 30 days. Suggestions are advisory; no listings or stock are changed automatically. Deployed to Hostinger in commit `518c0e1` at 22:31; Home, seller login and Admin login returned HTTP 200.
 
+- ✅ [PUSHED] [LIVE-CODE] **(Phase 0B - Catalog, Product Data and Inventory / Remaining)** Seller product forms show informational category-specific field suggestions using existing product fields; these suggestions do not determine regulatory compliance. Deployed in `b63888a`.
+
+- ✅ [PUSHED] [LIVE-CODE] **(Phase 0B - Catalog, Product Data and Inventory / Remaining)** Seller expiry-first stock review displays stocked approved products with batch, stock, and recorded expiry information. It is a review aid, not multi-lot checkout allocation. Deployed in `b63888a`.
+
+- ✅ [PUSHED] [LIVE-CODE] [MIGRATION-PENDING] **(Phase 0B - Catalog, Product Data and Inventory / Remaining)** Manual seller temperature-log interface and recording code are deployed; production migration `040-product-temperature-logs.sql` is still required before readings can be stored or displayed.
+
+- ✅ [PUSHED] [LIVE-CODE] [MIGRATION-PENDING] **(Phase 0B - Catalog, Product Data and Inventory / Remaining)** Admin-editable category field templates and seller integration code are deployed; production migration `041-product-category-templates.sql` is still required before custom templates can be saved.
+
 - ✅ [LIVE-DB] **(Phase 0C - Customer Storefront and Search / Remaining)** Persistent cart migration `015-customer-cart-persistence.sql` is registered and its production schema check passes.
 
 - ✅ [LIVE-DB] **(Phase 0C - Customer Storefront and Search / Remaining)** Gift/delivery-date migration `021-order-delivery-preferences.sql` is registered and its production schema check passes.
@@ -347,10 +355,7 @@ Features are grouped once by their current status. Phase and subsection labels r
 
 ## LOCAL
 
-- ✅ [DONE] [LOCAL-ONLY] **(Phase 0B - Catalog, Product Data and Inventory / Remaining)** Seller create/edit forms show optional category-specific product-field suggestions using existing fields; the suggestions are informational and do not determine regulatory compliance.
-- ✅ [DONE] [LOCAL-ONLY] [MIGRATION-PENDING] **(Phase 0B - Catalog, Product Data and Inventory / Remaining)** Admin can configure optional field suggestions per grocery category; migration `041-product-category-templates.sql` is added locally but has not been applied. Seller and Admin guidance retain static defaults until the schema is available.
-- ✅ [DONE] [LOCAL-ONLY] **(Phase 0B - Catalog, Product Data and Inventory / Remaining)** Seller expiry review lists stocked approved products by earliest recorded product expiry and shows batch, stock, and shelf-life status; it is not multi-lot checkout allocation.
-- ✅ [DONE] [LOCAL-ONLY] [MIGRATION-PENDING] **(Phase 0B - Catalog, Product Data and Inventory / Remaining)** Manual seller temperature logs and recent history are coded locally; migration `040-product-temperature-logs.sql` is not applied. Readings are observational and do not determine food-safety status.
+- ✅ [DONE] [LOCAL-ONLY] **(Phase 0E - Seller and Admin Controls / Pending)** Admin support inbox now has an order-dispute queue for unresolved order-linked order, payment and return tickets, sorted oldest first. Staff can reply and resolve tickets using the existing workflow; refunds remain a separate payment-provider action. No database migration is required.
 
 ## MIGRATION
 

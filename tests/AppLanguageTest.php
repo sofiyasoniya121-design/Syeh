@@ -45,6 +45,7 @@ assertAppLanguageSame('पोषण तथ्य', app_translate('Nutrition fact
 assertAppLanguageSame('समाप्ति तारीख के क्रम में स्टॉक समीक्षा', app_translate('Expiry-first stock review'), 'Seller expiry visibility should translate to Hindi.');
 assertAppLanguageSame('15 इकाई/सप्ताह से कम · 30-दिन का अनुमान', app_translate('Below 15 units/week · 30-day estimate'), 'Slow-SKU review threshold should translate to Hindi.');
 assertAppLanguageSame('औसत इकाई / सप्ताह', app_translate('Average units / week'), 'Slow-SKU weekly sales should translate to Hindi.');
+assertAppLanguageSame('ऑर्डर विवाद', app_translate('Order disputes'), 'The support dispute inbox should translate to Hindi.');
 assertAppLanguageSame('विक्रेता आवेदन की समीक्षा हो रही है', app_translate('Seller application under review'), 'Seller application status should translate to Hindi.');
 assertAppLanguageSame('एडमिन पैनल', app_translate('Admin Panel'), 'Admin navigation should translate to Hindi.');
 assertAppLanguageSame('%d लंबित', app_translate('%d pending'), 'Admin overview counts should preserve translated placeholders.');

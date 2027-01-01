@@ -1246,6 +1246,8 @@ function app_translate(string $text): string {
         'Current assignee' => 'वर्तमान जिम्मेदार',
         'Describe the issue without sharing passwords, OTPs, or full payment-card details.' => 'पासवर्ड, OTP या पूरा भुगतान-कार्ड विवरण साझा किए बिना समस्या बताएं।',
         'Filter support tickets' => 'सहायता टिकट फ़िल्टर करें',
+        'Order disputes' => 'ऑर्डर विवाद',
+        'Unresolved order-linked order, payment, and return tickets appear here. Reply with the decision and mark the ticket resolved; refunds remain a separate payment-provider action.' => 'यहाँ ऑर्डर से जुड़े अनसुलझे ऑर्डर, भुगतान और वापसी टिकट दिखते हैं। निर्णय के साथ जवाब दें और टिकट को हल के रूप में चिह्नित करें; रिफंड के लिए भुगतान प्रदाता पर अलग कार्रवाई करनी होगी।',
         'First response SLA:' => 'पहली प्रतिक्रिया SLA:',
         'First response:' => 'पहली प्रतिक्रिया:',
         'Inbox' => 'इनबॉक्स',

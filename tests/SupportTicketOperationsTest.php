@@ -51,6 +51,29 @@ if (support_ticket_first_response_sla_state(null, null, $now) !== 'unknown') {
     throw new RuntimeException('Missing SLA deadlines should be identified as unknown.');
 }
 
+$disputeFilter = support_ticket_staff_filter('disputes');
+if (!str_contains($disputeFilter['where'], 't.order_id IS NOT NULL')
+    || !str_contains($disputeFilter['where'], "t.category IN ('order','payment','returns')")
+    || !str_contains($disputeFilter['where'], "t.status IN ('open','waiting_customer')")
+    || $disputeFilter['params'] !== []
+    || $disputeFilter['order'] !== 'ORDER BY t.updated_at ASC') {
+    throw new RuntimeException('The dispute inbox must show only unresolved order-linked cases, oldest first.');
+}
+
+$openFilter = support_ticket_staff_filter('open');
+if ($openFilter['where'] !== 'WHERE t.status=?'
+    || $openFilter['params'] !== ['open']
+    || $openFilter['order'] !== 'ORDER BY t.updated_at DESC') {
+    throw new RuntimeException('Regular support status filters must preserve their existing behavior.');
+}
+
+$allFilter = support_ticket_staff_filter('all');
+if ($allFilter['where'] !== ''
+    || $allFilter['params'] !== []
+    || !str_contains($allFilter['order'], "FIELD(t.status,'open','waiting_customer','resolved','closed')")) {
+    throw new RuntimeException('The all-tickets filter must preserve status priority ordering.');
+}
+
 $orderPdo = new SupportOrderLinkTestPDO(true);
 if (support_ticket_resolve_order_link($orderPdo, '', 'customer', 7) !== null || $orderPdo->prepareCalls !== 0) {
     throw new RuntimeException('Order links must remain optional.');

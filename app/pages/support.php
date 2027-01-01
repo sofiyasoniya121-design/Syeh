@@ -22,6 +22,10 @@ $supportStatuses = [
     'resolved' => app_translate('Resolved'),
     'closed' => app_translate('Closed'),
 ];
+$supportStaffFilters = $supportStatuses + [
+    'disputes' => app_translate('Order disputes'),
+    'all' => app_translate('All'),
+];
 $supportContentHtml = site_content_blocks_html(site_content_public_blocks($pdo, 'support') ?? []);
 $supportError = '';
 $supportLoadError = '';
@@ -30,7 +34,7 @@ unset($_SESSION['support_success']);
 $selectedTicketId = filter_var($_GET['ticket_id'] ?? null, FILTER_VALIDATE_INT);
 $selectedTicketId = $selectedTicketId !== false && $selectedTicketId !== null && $selectedTicketId > 0 ? $selectedTicketId : null;
 $ticketFilter = (string)($_GET['status'] ?? 'open');
-if (!$supportStaff || (!isset($supportStatuses[$ticketFilter]) && $ticketFilter !== 'all')) {
+if (!$supportStaff || !isset($supportStaffFilters[$ticketFilter])) {
     $ticketFilter = $supportStaff ? 'open' : 'all';
 }
 
@@ -193,12 +197,9 @@ try {
         $ticketsSql = 'SELECT t.id,t.ticket_number,t.user_id,t.subject,t.category,t.status,t.created_at,t.updated_at,u.name AS requester_name,u.email AS requester_email' . $supportStaffSelect . ' FROM support_tickets t INNER JOIN users u ON u.id=t.user_id LEFT JOIN orders o ON o.id=t.order_id' . $supportStaffJoin;
         $staffQuery = $pdo->query("SELECT id,name,email,role FROM users WHERE role IN ('admin','super_admin','manager') AND status='active' ORDER BY name,id");
         $supportStaffOptions = $staffQuery->fetchAll(PDO::FETCH_ASSOC);
-        if ($ticketFilter !== 'all') {
-            $ticketsStmt = $pdo->prepare($ticketsSql . ' WHERE t.status=? ORDER BY t.updated_at DESC LIMIT 100');
-            $ticketsStmt->execute([$ticketFilter]);
-        } else {
-            $ticketsStmt = $pdo->query($ticketsSql . ' ORDER BY FIELD(t.status,\'open\',\'waiting_customer\',\'resolved\',\'closed\'),t.updated_at DESC LIMIT 100');
-        }
+        $staffFilter = support_ticket_staff_filter($ticketFilter);
+        $ticketsStmt = $pdo->prepare($ticketsSql . ' ' . $staffFilter['where'] . ' ' . $staffFilter['order'] . ' LIMIT 100');
+        $ticketsStmt->execute($staffFilter['params']);
     } else {
         $supportOrderOptions = [];
         if (($user['role'] ?? '') === 'customer') {
@@ -248,10 +249,11 @@ try {
                 <?php if ($supportStaff): ?>
                     <div class="panel-card-head"><h2><?= esc(app_translate('Inbox')) ?></h2><span><?= esc(app_translate('Latest 100 tickets')) ?></span></div>
                     <nav class="pagination support-pagination" aria-label="<?= esc(app_translate('Filter support tickets')) ?>">
-                        <?php foreach (['open' => app_translate('Open'), 'waiting_customer' => app_translate('Waiting for customer'), 'resolved' => app_translate('Resolved'), 'closed' => app_translate('Closed'), 'all' => app_translate('All')] as $filter => $label): ?>
+                        <?php foreach ($supportStaffFilters as $filter => $label): ?>
                             <a href="<?= esc(app_url('support', ['status' => $filter])) ?>"<?= $ticketFilter === $filter ? ' aria-current="page"' : '' ?>><?= esc($label) ?></a>
                         <?php endforeach; ?>
                     </nav>
+                    <?php if ($ticketFilter === 'disputes'): ?><p><?= esc(app_translate('Unresolved order-linked order, payment, and return tickets appear here. Reply with the decision and mark the ticket resolved; refunds remain a separate payment-provider action.')) ?></p><?php endif; ?>
                 <?php elseif ($supportLoadError === ''): ?>
                     <h2><?= esc(app_translate('Start a support request')) ?></h2>
                     <p><?= esc(app_translate('Describe the issue without sharing passwords, OTPs, or full payment-card details.')) ?></p>

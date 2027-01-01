@@ -19,6 +19,31 @@ function support_ticket_first_response_sla_state(?string $dueAt, ?string $firstR
     return $dueTimestamp <= ($now ?? time()) ? 'overdue' : 'due';
 }
 
+function support_ticket_staff_filter(string $filter): array
+{
+    if ($filter === 'all') {
+        return [
+            'where' => '',
+            'params' => [],
+            'order' => "ORDER BY FIELD(t.status,'open','waiting_customer','resolved','closed'),t.updated_at DESC",
+        ];
+    }
+
+    if ($filter === 'disputes') {
+        return [
+            'where' => "WHERE t.order_id IS NOT NULL AND t.category IN ('order','payment','returns') AND t.status IN ('open','waiting_customer')",
+            'params' => [],
+            'order' => 'ORDER BY t.updated_at ASC',
+        ];
+    }
+
+    return [
+        'where' => 'WHERE t.status=?',
+        'params' => [$filter],
+        'order' => 'ORDER BY t.updated_at DESC',
+    ];
+}
+
 function support_ticket_resolve_order_link(PDO $pdo, mixed $orderIdInput, string $userRole, int $userId): ?int
 {
     if (!is_scalar($orderIdInput) && $orderIdInput !== null) {
