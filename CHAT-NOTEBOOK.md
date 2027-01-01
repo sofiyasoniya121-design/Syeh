@@ -34,7 +34,7 @@ Features are grouped once by their current status. Phase and subsection labels r
 
 ## LIVE
 
-- ✅ [PUSHED] [LIVE-CODE] **(Phase 0A - Platform Operations / Pending)** `/health` performs a database `SELECT 1` and returns only `{"status":"ok"}` or a generic unavailable response. Hostinger deployment `8ee7434` is Completed / Current, includes application commit `a0bd403`, and the live endpoint returned HTTP 200 with `{"status":"ok"}`. Provider-based uptime alerts are not configured.
+- ✅ [PUSHED] [LIVE-CODE] **(Phase 0A - Platform Operations / Pending)** `/health` performs a database `SELECT 1` and returns only `{"status":"ok"}` or a generic unavailable response. Hostinger showed deployment `8ee7434` as Completed / Current when checked; it includes application commit `a0bd403`, and the live endpoint returned HTTP 200 with `{"status":"ok"}`. A GitHub Actions monitor checks the endpoint every 15 minutes and can be run manually; failed checks surface as failed workflow runs. Dedicated external alert delivery is not configured.
 
 - ✅ [LIVE-CODE] **(Phase 0A - Security and Authentication / Completed)** 2026-12-30 live SSH/SFTP deployment to Hostinger `public_html` completed for commit `3fad7b2`. Public homepage, `/shop`, `/seller/login`, `/admin/login`, `/sw.js`, and `/assets/css/style.css` returned HTTP 200. Remote markers confirmed payout-schedule, return-pickup, and delivery-fee code.
 
