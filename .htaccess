@@ -23,6 +23,7 @@ RewriteRule ^(?:SECURITY-REVIEW\.md|.*\.md)$ - [F,L,NC]
 RewriteRule ^.*\.(?:zip|sql)$ - [F,L,NC]
 RewriteRule ^seller/login/?$ index.php?page=role-login&role=seller [L,QSA]
 RewriteRule ^admin/login/?$ index.php?page=role-login&role=admin [L,QSA]
+RewriteRule ^health/?$ health.php [L,QSA]
 RewriteCond %{REQUEST_FILENAME} -f [OR]
 RewriteCond %{REQUEST_FILENAME} -d
 RewriteRule ^ - [L]

@@ -2,7 +2,7 @@
 
 ## Session Control
 
-**Last updated:** 2027-01-01 20:53 +05:30
+**Last updated:** 2027-01-01 21:04 +05:30
 **Repository:** `sofiyasoniya121-design/syeh`
 **GitHub account:** `sofiyasoniya121-design`
 **Git branch:** `main`
@@ -49,6 +49,8 @@ Features are grouped once by their current status. Phase and subsection labels r
 - ✅ [LIVE-DB] **(Phase 0B - Catalog, Product Data and Inventory / Production database rollout)** `028-product-image-gallery.sql` is registered and its production schema check passes.
 
 - ✅ [PUSHED] [LIVE-CODE] **(Phase 0B - Catalog, Product Data and Inventory / Remaining)** Seller slow-stock review flags approved products older than 30 days with stock and fewer than 15 paid, delivered units per week on average over the last 30 days. Suggestions are advisory; no listings or stock are changed automatically. Deployed to Hostinger in commit `518c0e1` at 22:31; Home, seller login and Admin login returned HTTP 200.
+
+- ✅ [PUSHED] [LIVE-CODE] **(Phase 0E - Seller and Admin Controls / Pending)** Admin support inbox order-dispute queue lists unresolved order-linked order, payment and return tickets oldest first. Staff use the existing reply/resolve flow; refunds remain a separate payment-provider action. Hostinger shows deployment `023053cf` as Completed / Current, including feature commit `c5a1d7e`. The public support route returns HTTP 302; authenticated inbox interaction was not verified.
 
 - ✅ [PUSHED] [LIVE-CODE] **(Phase 0B - Catalog, Product Data and Inventory / Remaining)** Seller product forms show informational category-specific field suggestions using existing product fields; these suggestions do not determine regulatory compliance. Deployed in `b63888a`.
 
@@ -305,6 +307,10 @@ Features are grouped once by their current status. Phase and subsection labels r
 
 - ✅ [PUSHED] **(Phase 0E - Seller and Admin Controls / Completed)** Nested navigation covers all currently available Admin tabs.
 
+- ✅ [PUSHED] **(Phase 0E - Seller and Admin Controls / Completed)** Top Admin staff page displays the configured permission matrix for each role; this documents role-level capabilities, not per-user overrides.
+
+- ✅ [PUSHED] **(Phase 0E - Seller and Admin Controls / Remaining)** Potential duplicate listings are exact product-name/category matches across different sellers, shown for human review only; similarity is not treated as proof of fraud and no listing is auto-rejected or suspended.
+
 - ✅ [PUSHED] **(Phase 0E - Seller and Admin Controls / Completed)** Support tickets can optionally link to the requester's own order; the order number appears in customer and staff views. Corrected migration `032` is verified applied in production.
 
 - ✅ [PUSHED] **(Phase 0E - Seller and Admin Controls / Completed)** Stop the Admin migration batch immediately on the first unreadable or failed migration.
@@ -318,6 +324,8 @@ Features are grouped once by their current status. Phase and subsection labels r
 - ✅ [PUSHED] **(Phase 1 - Marketplace Operations / Priority 1)** Editable Hindi/English canned support reply drafts; sending still requires staff confirmation.
 
 - ✅ [PUSHED] **(Phase 1 - Marketplace Operations / Priority 1)** 24-hour first-response SLA tracking and human support-staff assignment; migration `030` was reported applied in the production Admin migration batch.
+
+- ✅ [PUSHED] **(Phase 0E - Seller and Admin Controls / Remaining)** Contact page provides a WhatsApp deep link to the configured business phone with a prefilled support message; no WhatsApp API messaging integration is configured.
 
 - ✅ [PUSHED] **(Phase 0C - Customer Storefront and Search / Remaining)** Hide placeholder product images in storefront and cart views.
 
@@ -355,17 +363,15 @@ Features are grouped once by their current status. Phase and subsection labels r
 
 ## LOCAL
 
-- No local-only application features are currently recorded.
+- ✅ [DONE] [LOCAL-ONLY] **(Phase 0A - Platform Operations / Pending)** `/health` checks the PHP application and a database `SELECT 1`, returning only a generic JSON status; provider-based uptime alerts are not configured.
 
 ## MIGRATION
 
-- Migration `040` and the new local migration `041` have not been applied; migrations `011`-`039` remain registered and schema-verified in production.
+- Migration `040` and the new local migration `041` have not been applied; migrations `011`-`039` remain registered and schema-verified in production. Hostinger shows automated daily backups enabled and a latest backup timestamp of `2027-01-01 04:13`; restore history shows successful restores only for `uniweb.co.in`, not `alienterprise.co.in`. Keep `040`/`041` pending until this site's backup restoration and migration-specific schema checks are verified.
 
-## PENDING
+## BLOCKED
 
-- [BLOCKED] **(Phase 0D - Orders, Shipping and GST / Pending/blocked)** Live Cashfree verification and webhooks.
-
-- ✅ [PUSHED] [PENDING] **(Phase 0E - Seller and Admin Controls / Pending)** Admin support inbox has an order-dispute queue for unresolved order-linked order, payment and return tickets, sorted oldest first. Staff can reply and resolve tickets using the existing workflow; refunds remain a separate payment-provider action. Commit `c5a1d7e` is on GitHub `main`; Hostinger deployment could not be verified because the shared hPanel session is no longer available to the browser tools.
+- [BLOCKED] **(Phase 0D - Orders, Shipping and GST / Pending/blocked)** Live Cashfree verification and webhooks require provider configuration and successful production transaction checks.
 
 ## USER-DIRECTED
 
@@ -419,11 +425,9 @@ Features are grouped once by their current status. Phase and subsection labels r
 
 - [PLANNED] **(Phase 0E - Seller and Admin Controls / Pending)** Live operations map.
 
-- [PLANNED] **(Phase 0E - Seller and Admin Controls / Pending)** Dispute resolution interface.
+- [PLANNED] **(Phase 0E - Seller and Admin Controls / Pending)** Provider-side refunds and a full dispute-resolution workflow beyond the deployed ticket triage/reply/resolve queue.
 
-- [PLANNED] **(Phase 0E - Seller and Admin Controls / Pending)** Tax rates and advanced shipping-zone rules beyond the delivery-fee zones supported by migration `039`.
-
-- [PLANNED] **(Phase 0E - Seller and Admin Controls / Pending)** Staff nested permissions audit.
+- [PLANNED] **(Phase 0E - Seller and Admin Controls / Pending)** Tax-rate configuration and checkout/invoice application; PIN-prefix delivery-fee zones are implemented through migration `039`.
 
 - [PLANNED] **(Phase 0E - Seller and Admin Controls / Pending)** Brand/category tree management.
 
@@ -435,8 +439,6 @@ Features are grouped once by their current status. Phase and subsection labels r
 
 - [PLANNED] **(Phase 0E - Seller and Admin Controls / Pending)** Fraud review queue.
 
-- [PLANNED] **(Phase 0E - Seller and Admin Controls / Pending)** Duplicate/fake listing detection.
-
 - [PLANNED] **(Phase 0E - Seller and Admin Controls / Pending)** Dark-store and zone management.
 
 ---
@@ -445,11 +447,9 @@ Features are grouped once by their current status. Phase and subsection labels r
 
 - [PLANNED] **(Phase 1 - Marketplace Operations / Priority 1)** Courier selection and fallback.
 
-- [PLANNED] **(Phase 1 - Marketplace Operations / Priority 1)** Return pickup workflow.
+- [PLANNED] **(Phase 1 - Marketplace Operations / Priority 1)** Carrier-generated return-pickup booking; seller pickup scheduling and status tracking are implemented, but courier credentials/provider setup are not verified.
 
 - [PLANNED] **(Phase 1 - Marketplace Operations / Priority 1)** Scheduled seller payouts.
-
-- [PLANNED] **(Phase 1 - Marketplace Operations / Priority 1)** Coupon eligibility rules.
 
 - [PLANNED] **(Phase 1 - Marketplace Operations / Priority 1)** Unified payment settlement ledger.
 

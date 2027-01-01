@@ -66,6 +66,8 @@ jobs:
         run: php tests/ProductTemperatureLogTest.php
       - name: Validate Link Watchdog
         run: php tests/LinkWatchdogTest.php
+      - name: Validate application health check
+        run: php tests/HealthCheckTest.php
       - name: Validate admin two-factor authentication
         run: php tests/AdminTwoFactorTest.php
       - name: Validate registration CAPTCHA
