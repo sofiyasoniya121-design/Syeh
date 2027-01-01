@@ -768,6 +768,7 @@ function app_translate(string $text): string {
         'Product source URL (HTTPS)' => 'उत्पाद स्रोत URL (HTTPS)',
         'Product title' => 'उत्पाद का नाम',
         'Brand' => 'ब्रांड',
+        'Unit' => 'इकाई',
         'SKU (optional)' => 'SKU (वैकल्पिक)',
         'Barcode (optional)' => 'बारकोड (वैकल्पिक)',
         '6–14 digits' => '6–14 अंक',
