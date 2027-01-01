@@ -39,6 +39,8 @@ if ($results !== [$candidate]
     || !str_contains($pdo->queryText, "p.deleted_at IS NULL")
     || !str_contains($pdo->queryText, "REGEXP_REPLACE(p.name, '[[:space:]]+', ' ')")
     || !str_contains($pdo->queryText, "REGEXP_REPLACE(p.category, '[[:space:]]+', ' ')")
+    || !str_contains($pdo->queryText, "MIN(COALESCE(p.brand,'')) AS brand")
+    || !str_contains($pdo->queryText, "MIN(COALESCE(p.unit,'')) AS unit")
     || !str_contains($pdo->queryText, 'HAVING COUNT(DISTINCT p.vendor_id)>1')
     || !str_contains($pdo->queryText, 'LIMIT 200')
     || str_contains(strtoupper($pdo->queryText), 'UPDATE ')
