@@ -2,11 +2,11 @@
 
 ## Session Control
 
-**Last updated:** 2026-12-31 22:31 +05:30
+**Last updated:** 2027-01-01 20:53 +05:30
 **Repository:** `sofiyasoniya121-design/syeh`
 **GitHub account:** `sofiyasoniya121-design`
 **Git branch:** `main`
-**Latest application-code commit:** `518c0e1`
+**Latest application-code commit:** `c5a1d7e`
 **Working rule:** implementation work is phased; database changes and deployment require separate verification and explicit approval.
 
 ## Status Legend
@@ -355,7 +355,7 @@ Features are grouped once by their current status. Phase and subsection labels r
 
 ## LOCAL
 
-- ✅ [DONE] [LOCAL-ONLY] **(Phase 0E - Seller and Admin Controls / Pending)** Admin support inbox now has an order-dispute queue for unresolved order-linked order, payment and return tickets, sorted oldest first. Staff can reply and resolve tickets using the existing workflow; refunds remain a separate payment-provider action. No database migration is required.
+- No local-only application features are currently recorded.
 
 ## MIGRATION
 
@@ -364,6 +364,8 @@ Features are grouped once by their current status. Phase and subsection labels r
 ## PENDING
 
 - [BLOCKED] **(Phase 0D - Orders, Shipping and GST / Pending/blocked)** Live Cashfree verification and webhooks.
+
+- ✅ [PUSHED] [PENDING] **(Phase 0E - Seller and Admin Controls / Pending)** Admin support inbox has an order-dispute queue for unresolved order-linked order, payment and return tickets, sorted oldest first. Staff can reply and resolve tickets using the existing workflow; refunds remain a separate payment-provider action. Commit `c5a1d7e` is on GitHub `main`; Hostinger deployment could not be verified because the shared hPanel session is no longer available to the browser tools.
 
 ## USER-DIRECTED
 
