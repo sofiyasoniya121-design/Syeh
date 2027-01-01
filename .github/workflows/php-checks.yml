@@ -77,6 +77,8 @@ jobs:
         run: php tests/LinkWatchdogTest.php
       - name: Validate application health check
         run: php tests/HealthCheckTest.php
+      - name: Validate Shiprocket serviceability quotes
+        run: php tests/ShiprocketServiceabilityTest.php
       - name: Validate minified static assets
         run: php tests/AssetBuildTest.php
       - name: Validate admin two-factor authentication

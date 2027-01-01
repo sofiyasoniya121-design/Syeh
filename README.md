@@ -8,6 +8,8 @@ Keep database and provider credentials in the hosting environment, never in the 
 
 The site serves generated minified CSS and JavaScript files. With Node.js 22 or newer, run `npm ci` and `npm run build:assets` after changing files under `assets/css` or `assets/js`, then commit the regenerated `.min` files with the sources. CI verifies that generated assets are current.
 
+Seller courier-rate quotes use Shiprocket's read-only serviceability endpoint only. Configure `SHIPROCKET_API_EMAIL`, `SHIPROCKET_API_PASSWORD`, and `SHIPROCKET_PICKUP_POSTCODE` in the protected server environment, using a Shiprocket API user restricted to the Courier module and a pickup PIN registered in that account. Quotes do not create orders, assign AWBs, request pickup, or charge the Shiprocket wallet. Do not share API credentials in chat or source control.
+
 For an isolated subdomain, set the web-server variable `APP_ENV_FILE` to the environment file path relative to the application root (for example, `.env`). When this override is set, the application does not fall back to the legacy environment file path. Protect the file from web access with the site's server rules.
 
 Cashfree is sandbox-only in this source. Before enabling payment transactions on an existing database, apply `bug-fix/migrations/011-cashfree-payment-transactions.sql` after the existing order schema is present. The migration stores provider transaction IDs, status, amount, currency, payment group, capture state, and timestamps; it does not store card details. The application must be configured with sandbox credentials and a non-production return URL.

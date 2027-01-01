@@ -2,11 +2,11 @@
 
 ## Session Control
 
-**Last updated:** 2027-01-01 21:40 +05:30
+**Last updated:** 2027-01-01 23:17 +05:30
 **Repository:** `sofiyasoniya121-design/syeh`
 **GitHub account:** `sofiyasoniya121-design`
 **Git branch:** `main`
-**Latest application-code commit:** `4d31b24`
+**Latest application-code commit:** `5cdc658`
 **Working rule:** implementation work is phased; database changes and deployment require separate verification and explicit approval.
 
 ## Status Legend
@@ -376,6 +376,8 @@ Features are grouped once by their current status. Phase and subsection labels r
 ## BLOCKED
 
 - [BLOCKED] **(Phase 0D - Orders, Shipping and GST / Pending/blocked)** Live Cashfree verification and webhooks require provider configuration and successful production transaction checks.
+
+- ✅ [PUSHED] [PARTIAL] **(Phase 0D - Orders, Shipping and GST / Pending/blocked)** Seller quote-only Shiprocket serviceability integration authenticates with server environment credentials and requests read-only courier rates for that seller's unshipped order. It never creates an order, assigns an AWB, books pickup or charges the wallet. Live quotes remain disabled until Shiprocket API-user credentials and registered pickup PIN are configured; AWB/label/pickup automation remains unimplemented.
 
 ## USER-DIRECTED
 

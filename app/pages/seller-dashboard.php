@@ -6,6 +6,7 @@ require_once __DIR__ . '/../inventory-cycle-counts.php';
 require_once __DIR__ . '/../inventory-temperature-logs.php';
 require_once __DIR__ . '/../seller-inventory-import.php';
 require_once __DIR__ . '/../product-category-templates.php';
+require_once __DIR__ . '/../shipping/ShiprocketServiceability.php';
 
 if (!$user || (string)($user['role'] ?? '') !== 'seller') {
     require_role(['seller'], 'seller-login');
@@ -148,6 +149,8 @@ $sellerAnalytics = null;
 $sellerAnalyticsError = '';
 $sellerOrderDeliveryPreferences = [];
 $sellerOrderDeliveryPreferencesError = '';
+$shippingQuotes = [];
+$shippingQuoteShipmentId = 0;
 $newProductImage = null;
 $sellerProductImportPreview = null;
 $sellerProductImportUrl = '';
@@ -170,11 +173,42 @@ if (in_array($action, ['create_coupon', 'update_coupon', 'deactivate_coupon', 'a
         $sellerError = 'The coupon could not be saved. Please try again.';
     }
 }
-if (in_array($action, ['add', 'import_workbook', 'import_product_url', 'save_imported_seller_product', 'edit', 'delete', 'update_store', 'update_bank_details', 'toggle_store', 'update_shipment', 'request_payout', 'approve_return', 'reject_return', 'update_return_pickup', 'update_payout_schedule', 'record_product_temperature'], true)) {
+if (in_array($action, ['add', 'import_workbook', 'import_product_url', 'save_imported_seller_product', 'edit', 'delete', 'update_store', 'update_bank_details', 'toggle_store', 'update_shipment', 'quote_shipping', 'request_payout', 'approve_return', 'reject_return', 'update_return_pickup', 'update_payout_schedule', 'record_product_temperature'], true)) {
     require_csrf();
     try {
         $pdo = db();
-        if ($action === 'record_product_temperature') {
+        if ($action === 'quote_shipping') {
+            $shippingQuoteShipmentId = filter_var($_POST['shipment_id'] ?? null, FILTER_VALIDATE_INT);
+            $weightInput = trim((string)($_POST['weight_kg'] ?? ''));
+            if ($shippingQuoteShipmentId === false || $shippingQuoteShipmentId < 1 || !is_numeric($weightInput)) {
+                throw new InvalidArgumentException('Choose a valid shipment and package weight.');
+            }
+            $weightKg = (float)$weightInput;
+            $quoteOrderStmt = $pdo->prepare(
+                "SELECT o.pincode,o.payment_method
+                 FROM order_shipments s
+                 INNER JOIN orders o ON o.id=s.order_id
+                 WHERE s.id=? AND s.vendor_id=? AND s.status='order_placed'
+                   AND (s.tracking_id IS NULL OR TRIM(s.tracking_id)='')
+                 LIMIT 1"
+            );
+            $quoteOrderStmt->execute([$shippingQuoteShipmentId, $vendorId]);
+            $quoteOrder = $quoteOrderStmt->fetch(PDO::FETCH_ASSOC);
+            if (!$quoteOrder) {
+                throw new RuntimeException('Courier quotes are only available for your unshipped orders.');
+            }
+            $pickupPostcode = env_value('SHIPROCKET_PICKUP_POSTCODE');
+            if ($pickupPostcode === '') {
+                throw new RuntimeException('Shiprocket quote service is not configured.');
+            }
+            $quoteService = ShiprocketServiceability::fromEnvironment();
+            $shippingQuotes = $quoteService->quote(
+                $pickupPostcode,
+                (string)$quoteOrder['pincode'],
+                $weightKg,
+                (string)$quoteOrder['payment_method'] === 'cod'
+            );
+        } elseif ($action === 'record_product_temperature') {
             $temperatureReading = normalize_product_temperature_log($_POST);
             record_seller_product_temperature($pdo, $vendorId, (int)$user['id'], $temperatureReading);
             audit_log('seller_product_temperature_logged', [
@@ -732,7 +766,19 @@ if (in_array($action, ['add', 'import_workbook', 'import_product_url', 'save_imp
         error_log(($action === 'record_product_temperature' ? 'Seller temperature log action failed: ' : 'Seller product update failed: ') . $e->getMessage());
         $sellerError = $action === 'record_product_temperature'
             ? 'The temperature reading could not be saved. Please try again.'
-            : 'The product could not be updated. Please try again.';
+            : ($action === 'quote_shipping'
+                ? (in_array($e->getMessage(), [
+                    'Shiprocket quote service is not configured.',
+                    'Shiprocket courier quotes are temporarily unavailable.',
+                    'Shiprocket returned an invalid courier quote response.',
+                    'Shiprocket returned an invalid quote response.',
+                    'Shiprocket authentication did not return a valid token.',
+                    'Enter valid six-digit pickup and delivery PIN codes.',
+                    'Package weight must be between 0.01 and 1000 kg.',
+                    'Choose a valid shipment and package weight.',
+                    'Courier quotes are only available for your unshipped orders.',
+                ], true) ? $e->getMessage() : 'Shiprocket courier quotes are temporarily unavailable.')
+                : 'The product could not be updated. Please try again.');
     }
 }
 
@@ -821,7 +867,7 @@ try {
     $couponStmt->execute([(int)$user['id'], $vendorId]);
     $couponRows = $couponStmt->fetchAll(PDO::FETCH_ASSOC);
 
-    $ordersStmt = $pdo->prepare('SELECT s.id AS shipment_id,s.status AS shipment_status,s.tracking_id,s.tracking_note,o.id AS order_id,o.order_number,o.created_at,COUNT(oi.id) AS item_count,SUM(oi.subtotal) AS vendor_subtotal FROM order_shipments s INNER JOIN orders o ON o.id=s.order_id INNER JOIN order_items oi ON oi.order_id=o.id AND oi.vendor_id=s.vendor_id WHERE s.vendor_id=? GROUP BY s.id,s.status,s.tracking_id,s.tracking_note,o.id,o.order_number,o.created_at ORDER BY o.created_at DESC LIMIT 20');
+    $ordersStmt = $pdo->prepare('SELECT s.id AS shipment_id,s.status AS shipment_status,s.tracking_id,s.tracking_note,o.id AS order_id,o.order_number,o.created_at,o.pincode,o.payment_method,COUNT(oi.id) AS item_count,SUM(oi.subtotal) AS vendor_subtotal FROM order_shipments s INNER JOIN orders o ON o.id=s.order_id INNER JOIN order_items oi ON oi.order_id=o.id AND oi.vendor_id=s.vendor_id WHERE s.vendor_id=? GROUP BY s.id,s.status,s.tracking_id,s.tracking_note,o.id,o.order_number,o.created_at,o.pincode,o.payment_method ORDER BY o.created_at DESC LIMIT 20');
     $ordersStmt->execute([$vendorId]);
     $sellerOrders = $ordersStmt->fetchAll(PDO::FETCH_ASSOC);
     $availablePayout = seller_available_payout($pdo, $vendorId);
@@ -1152,7 +1198,7 @@ $categoryAttributeTemplates = array_map(
 <div class="table-wrap"><table><thead><tr><th><?= esc(app_translate('Order')) ?></th><th><?= esc(app_translate('Date')) ?></th><th><?= esc(app_translate('Items')) ?></th><th><?= esc(app_translate('Your subtotal')) ?></th><th><?= esc(app_translate('Status')) ?></th></tr></thead><tbody>
 <?php foreach ($sellerOrders as $order): ?>
 <?php $nextShipmentStatuses = ['order_placed' => ['dispatched'], 'dispatched' => ['shipped'], 'shipped' => ['out_for_delivery'], 'out_for_delivery' => ['delivered']][$order['shipment_status']] ?? []; ?>
-<tr><td><a href="<?= esc(app_url('invoice', ['order_id' => (int)$order['order_id']])) ?>"><?= esc($order['order_number']) ?></a><?php if (!in_array($order['shipment_status'], ['cancelled', 'returned', 'refunded'], true)): ?><br><a href="<?= esc(app_url('packing-slip', ['order_id' => (int)$order['order_id']])) ?>"><?= esc(app_translate('Packing slip')) ?></a><?php endif; ?></td><td><?= esc(date('d M Y', strtotime((string)$order['created_at']))) ?></td><td><?= (int)$order['item_count'] ?></td><td>₹<?= number_format((float)$order['vendor_subtotal'], 2) ?></td><td><?= esc(app_translate(ucwords(str_replace('_', ' ', (string)$order['shipment_status'])))) ?><?php $dispatchSlaState = seller_dispatch_sla_state((string)$order['shipment_status'], (string)$order['created_at']); ?><?php if ($dispatchSlaState === 'due'): ?><br><small class="dispatch-sla-due"><?= esc(app_translate('Dispatch target: within 24 hours')) ?></small><?php elseif ($dispatchSlaState === 'overdue'): ?><br><small class="dispatch-sla-overdue"><?= esc(app_translate('Dispatch overdue · 24-hour target')) ?></small><?php endif; ?><?php if (!empty($order['tracking_id'])): ?><br><small><?= esc(app_translate('Tracking:')) ?> <?= esc($order['tracking_id']) ?></small><?php endif; ?><?php if ($nextShipmentStatuses): ?><details><summary><?= esc(app_translate('Update shipment')) ?></summary><form method="post" class="form-grid"><?= csrf_field() ?><input type="hidden" name="action" value="update_shipment"><input type="hidden" name="shipment_id" value="<?= (int)$order['shipment_id'] ?>"><label><span><?= esc(app_translate('Next status')) ?></span><select name="shipment_status" required><?php foreach ($nextShipmentStatuses as $nextShipmentStatus): ?><option value="<?= esc($nextShipmentStatus) ?>"><?= esc(app_translate(ucwords(str_replace('_', ' ', $nextShipmentStatus)))) ?></option><?php endforeach; ?></select></label><label><span><?= esc(app_translate('Shiprocket AWB / Tracking ID')) ?></span><input name="tracking_id" maxlength="100" value="<?= esc($order['tracking_id'] ?? '') ?>" placeholder="<?= esc(app_translate('Enter exact AWB for live scans')) ?>"></label><label class="full"><span><?= esc(app_translate('Tracking note')) ?></span><input name="tracking_note" maxlength="1000" value="<?= esc($order['tracking_note'] ?? '') ?>"></label><button type="submit"><?= esc(app_translate('Save status')) ?></button></form></details><?php endif; ?></td></tr>
+<tr><td><a href="<?= esc(app_url('invoice', ['order_id' => (int)$order['order_id']])) ?>"><?= esc($order['order_number']) ?></a><?php if (!in_array($order['shipment_status'], ['cancelled', 'returned', 'refunded'], true)): ?><br><a href="<?= esc(app_url('packing-slip', ['order_id' => (int)$order['order_id']])) ?>"><?= esc(app_translate('Packing slip')) ?></a><?php endif; ?></td><td><?= esc(date('d M Y', strtotime((string)$order['created_at']))) ?></td><td><?= (int)$order['item_count'] ?></td><td>₹<?= number_format((float)$order['vendor_subtotal'], 2) ?></td><td><?= esc(app_translate(ucwords(str_replace('_', ' ', (string)$order['shipment_status'])))) ?><?php $dispatchSlaState = seller_dispatch_sla_state((string)$order['shipment_status'], (string)$order['created_at']); ?><?php if ($dispatchSlaState === 'due'): ?><br><small class="dispatch-sla-due"><?= esc(app_translate('Dispatch target: within 24 hours')) ?></small><?php elseif ($dispatchSlaState === 'overdue'): ?><br><small class="dispatch-sla-overdue"><?= esc(app_translate('Dispatch overdue · 24-hour target')) ?></small><?php endif; ?><?php if (!empty($order['tracking_id'])): ?><br><small><?= esc(app_translate('Tracking:')) ?> <?= esc($order['tracking_id']) ?></small><?php endif; ?><?php if ($nextShipmentStatuses): ?><details><summary><?= esc(app_translate('Update shipment')) ?></summary><form method="post" class="form-grid"><?= csrf_field() ?><input type="hidden" name="action" value="update_shipment"><input type="hidden" name="shipment_id" value="<?= (int)$order['shipment_id'] ?>"><label><span><?= esc(app_translate('Next status')) ?></span><select name="shipment_status" required><?php foreach ($nextShipmentStatuses as $nextShipmentStatus): ?><option value="<?= esc($nextShipmentStatus) ?>"><?= esc(app_translate(ucwords(str_replace('_', ' ', $nextShipmentStatus)))) ?></option><?php endforeach; ?></select></label><label><span><?= esc(app_translate('Shiprocket AWB / Tracking ID')) ?></span><input name="tracking_id" maxlength="100" value="<?= esc($order['tracking_id'] ?? '') ?>" placeholder="<?= esc(app_translate('Enter exact AWB for live scans')) ?>"></label><label class="full"><span><?= esc(app_translate('Tracking note')) ?></span><input name="tracking_note" maxlength="1000" value="<?= esc($order['tracking_note'] ?? '') ?>"></label><button type="submit"><?= esc(app_translate('Save status')) ?></button></form></details><?php endif; ?><?php if ((string)$order['shipment_status'] === 'order_placed' && empty($order['tracking_id'])): ?><details<?= $shippingQuoteShipmentId === (int)$order['shipment_id'] ? ' open' : '' ?>><summary><?= esc(app_translate('Compare courier rates (quote only)')) ?></summary><p><?= esc(app_translate('This read-only quote does not book a courier or charge your Shiprocket wallet. Enter the packed shipment weight.')) ?></p><form method="post" class="form-grid"><?= csrf_field() ?><input type="hidden" name="action" value="quote_shipping"><input type="hidden" name="shipment_id" value="<?= (int)$order['shipment_id'] ?>"><label><span><?= esc(app_translate('Package weight (kg)')) ?></span><input name="weight_kg" type="number" min="0.01" max="1000" step="0.01" required></label><button type="submit"><?= esc(app_translate('Get no-charge courier quote')) ?></button></form><?php if ($shippingQuoteShipmentId === (int)$order['shipment_id']): ?><?php if ($shippingQuotes): ?><div class="table-wrap"><table><thead><tr><th><?= esc(app_translate('Courier')) ?></th><th><?= esc(app_translate('Estimated rate')) ?></th><th><?= esc(app_translate('Estimated delivery')) ?></th></tr></thead><tbody><?php foreach ($shippingQuotes as $shippingQuote): ?><tr><td><?= esc($shippingQuote['courier_name']) ?></td><td><?= $shippingQuote['rate'] === null ? esc(app_translate('Rate unavailable')) : '₹' . number_format($shippingQuote['rate'], 2) ?></td><td><?= esc($shippingQuote['estimated_delivery'] ?? '—') ?></td></tr><?php endforeach; ?></tbody></table></div><?php else: ?><p><?= esc(app_translate('No couriers are available for this shipment.')) ?></p><?php endif; ?><?php endif; ?></details><?php endif; ?></td></tr>
 <?php endforeach; ?>
 </tbody></table></div>
 <?php endif; ?></div>
