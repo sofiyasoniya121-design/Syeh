@@ -2,11 +2,11 @@
 
 ## Session Control
 
-**Last updated:** 2027-01-01 21:04 +05:30
+**Last updated:** 2027-01-01 21:11 +05:30
 **Repository:** `sofiyasoniya121-design/syeh`
 **GitHub account:** `sofiyasoniya121-design`
 **Git branch:** `main`
-**Latest application-code commit:** `c5a1d7e`
+**Latest application-code commit:** `a0bd403`
 **Working rule:** implementation work is phased; database changes and deployment require separate verification and explicit approval.
 
 ## Status Legend
@@ -363,7 +363,7 @@ Features are grouped once by their current status. Phase and subsection labels r
 
 ## LOCAL
 
-- ✅ [DONE] [LOCAL-ONLY] **(Phase 0A - Platform Operations / Pending)** `/health` checks the PHP application and a database `SELECT 1`, returning only a generic JSON status; provider-based uptime alerts are not configured.
+- No local-only application features are currently recorded.
 
 ## MIGRATION
 
@@ -372,6 +372,10 @@ Features are grouped once by their current status. Phase and subsection labels r
 ## BLOCKED
 
 - [BLOCKED] **(Phase 0D - Orders, Shipping and GST / Pending/blocked)** Live Cashfree verification and webhooks require provider configuration and successful production transaction checks.
+
+## PENDING
+
+- ✅ [PUSHED] [PENDING] **(Phase 0A - Platform Operations / Pending)** `/health` checks PHP and database readiness with `SELECT 1`, returning generic JSON only. Commit `a0bd403` is on GitHub `main`; Hostinger auto-deployment is off and manual production deployment was interrupted by active user input in the shared UI.
 
 ## USER-DIRECTED
 
