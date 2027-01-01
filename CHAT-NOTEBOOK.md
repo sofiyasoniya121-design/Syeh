@@ -2,11 +2,11 @@
 
 ## Session Control
 
-**Last updated:** 2027-01-01 21:24 +05:30
+**Last updated:** 2027-01-01 21:33 +05:30
 **Repository:** `sofiyasoniya121-design/syeh`
 **GitHub account:** `sofiyasoniya121-design`
 **Git branch:** `main`
-**Latest application-code commit:** `5bbeb5a`
+**Latest application-code commit:** `01ef492`
 **Working rule:** implementation work is phased; database changes and deployment require separate verification and explicit approval.
 
 ## Status Legend
@@ -313,7 +313,7 @@ Features are grouped once by their current status. Phase and subsection labels r
 
 - ✅ [PUSHED] **(Phase 0E - Seller and Admin Controls / Completed)** Top Admin staff page displays the configured permission matrix for each role; this documents role-level capabilities, not per-user overrides.
 
-- ✅ [PUSHED] **(Phase 0E - Seller and Admin Controls / Remaining)** Potential duplicate listings are exact product-name/category matches across different sellers, shown for human review only; similarity is not treated as proof of fraud and no listing is auto-rejected or suspended.
+- ✅ [PUSHED] **(Phase 0E - Seller and Admin Controls / Remaining)** Product duplicate review groups cross-seller listings by name, category, brand and unit after case and whitespace normalization. Candidates remain advisory for human review only; no listing is automatically rejected or suspended. Code is in `01ef492`; authenticated Admin UI behavior was not runtime-verified.
 
 - ✅ [PUSHED] **(Phase 0E - Seller and Admin Controls / Completed)** Support tickets can optionally link to the requester's own order; the order number appears in customer and staff views. Corrected migration `032` is verified applied in production.
 
