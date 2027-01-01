@@ -16,8 +16,8 @@ if (!is_string($feedbackCss)
     throw new RuntimeException('Toast notifications must have visible, responsive styling.');
 }
 if (!is_string($index)
-    || !str_contains($index, 'form-feedback.css?v=20261229-1')
-    || !str_contains($index, 'app.js?v=20261229-4')) {
+    || !str_contains($index, 'form-feedback.min.css?v=20270101-1')
+    || !str_contains($index, 'app.min.js?v=20270101-1')) {
     throw new RuntimeException('Toast assets must use fresh cache keys.');
 }
 

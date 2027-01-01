@@ -395,8 +395,8 @@ document.querySelectorAll('img').forEach((image) => {
   image.addEventListener('error', () => {
     if (!image.dataset.fallback) {
       image.dataset.fallback = '1';
-      const script = document.querySelector('script[src*="/assets/js/app.js"]');
-      const base = script ? script.src.replace(/assets\/js\/app\.js(?:\?.*)?$/, '') : '/';
+      const script = document.querySelector('script[src*="/assets/js/app.min.js"], script[src*="/assets/js/app.js"]');
+      const base = script ? script.src.replace(/assets\/js\/app(?:\.min)?\.js(?:\?.*)?$/, '') : '/';
       image.src = base + 'assets/images/product-fallback.svg';
     }
   });

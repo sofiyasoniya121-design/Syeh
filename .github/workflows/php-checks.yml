@@ -12,6 +12,15 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - name: Build minified static assets
+        run: |
+          npm ci
+          npm run build:assets
+          git diff --exit-code -- assets/css/style.min.css assets/css/form-feedback.min.css assets/css/support.min.css assets/js/app.min.js assets/js/qrcode-generator.min.js
       - name: Set up PHP
         uses: shivammathur/setup-php@v2
         with:
@@ -68,6 +77,8 @@ jobs:
         run: php tests/LinkWatchdogTest.php
       - name: Validate application health check
         run: php tests/HealthCheckTest.php
+      - name: Validate minified static assets
+        run: php tests/AssetBuildTest.php
       - name: Validate admin two-factor authentication
         run: php tests/AdminTwoFactorTest.php
       - name: Validate registration CAPTCHA

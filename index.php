@@ -172,9 +172,9 @@ if (in_array($page, ['reset-password', 'admin-two-factor', 'content-manager'], t
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="<?= esc($siteUrl) ?>assets/css/style.css?v=20261230-1">
-    <link rel="stylesheet" href="<?= esc($siteUrl) ?>assets/css/form-feedback.css?v=20261229-1">
-    <?php if ($page === 'support'): ?><link rel="stylesheet" href="<?= esc($siteUrl) ?>assets/css/support.css?v=20261230-3"><?php endif; ?>
+    <link rel="stylesheet" href="<?= esc($siteUrl) ?>assets/css/style.min.css?v=20270101-1">
+    <link rel="stylesheet" href="<?= esc($siteUrl) ?>assets/css/form-feedback.min.css?v=20270101-1">
+    <?php if ($page === 'support'): ?><link rel="stylesheet" href="<?= esc($siteUrl) ?>assets/css/support.min.css?v=20270101-1"><?php endif; ?>
     <script type="application/ld+json">
     {
         "@context": "https://schema.org",
@@ -302,8 +302,8 @@ require __DIR__ . '/app/pages/' . $page . '.php';
     && $securityAvailable
     && !$securityRecord
     && $securitySetupReady): ?>
-<script src="<?= esc($siteUrl) ?>assets/js/qrcode-generator.js?v=20261229-1"></script>
+<script src="<?= esc($siteUrl) ?>assets/js/qrcode-generator.min.js?v=20270101-1"></script>
 <?php endif; ?>
-<script src="<?= esc($siteUrl) ?>assets/js/app.js?v=20261229-4"></script>
+<script src="<?= esc($siteUrl) ?>assets/js/app.min.js?v=20270101-1"></script>
 </body>
 </html>
