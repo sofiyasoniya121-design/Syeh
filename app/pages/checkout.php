@@ -4,6 +4,7 @@ require_once __DIR__ . '/../payments/CashfreeOrderLifecycle.php';
 require_once __DIR__ . '/../order-status-notifications.php';
 require_once __DIR__ . '/../order-delivery-preferences.php';
 require_once __DIR__ . '/../buyer-gst-details.php';
+require_once __DIR__ . '/../gst-tax-config.php';
 
 $cashfreeGateway = GatewayFactory::make('cashfree');
 $cashfreeAvailable = $cashfreeGateway instanceof CashfreeGateway && $cashfreeGateway->isConfigured();
@@ -123,7 +124,7 @@ if ($cart) {
             throw new RuntimeException('Checkout cart contains no valid product IDs.');
         }
         $placeholders = str_repeat('?,', count($productIds) - 1) . '?';
-        $stmt = $pdo->prepare("SELECT p.id,p.vendor_id,p.name,p.price,p.stock,p.expiry_date FROM products p INNER JOIN vendors v ON v.id=p.vendor_id WHERE p.id IN ($placeholders) AND p.status='approved' AND p.deleted_at IS NULL AND v.status='approved'");
+        $stmt = $pdo->prepare("SELECT p.id,p.vendor_id,p.name,p.price,p.stock,p.expiry_date,p.hsn_code FROM products p INNER JOIN vendors v ON v.id=p.vendor_id WHERE p.id IN ($placeholders) AND p.status='approved' AND p.deleted_at IS NULL AND v.status='approved'");
         $stmt->execute($productIds);
         $dbProducts = $stmt->fetchAll(PDO::FETCH_ASSOC);
         $productMap = [];
@@ -145,6 +146,7 @@ if ($cart) {
                         'vendor_id' => $product['vendor_id'],
                         'name' => $product['name'],
                         'price' => (float)$product['price'],
+                        'hsn_code' => $product['hsn_code'] ?? null,
                         'qty' => $qty,
                     ];
                     $subtotal += (float)$product['price'] * $qty;
@@ -263,6 +265,7 @@ $deliveryFeePreview = delivery_fee_for_pincode(
     max(0, $subtotal - $couponDiscount),
     db()
 );
+$taxPreview = gst_cart_tax_amount($cartItems, $couponDiscount);
 
 if (($_POST['place_order'] ?? '') === '1') {
     require_csrf();
@@ -330,7 +333,7 @@ if (($_POST['place_order'] ?? '') === '1') {
             $pdo->beginTransaction();
             $checkoutIds = array_column($cartItems, 'id');
             $checkoutPlaceholders = implode(',', array_fill(0, count($checkoutIds), '?'));
-            $lockProducts = $pdo->prepare("SELECT p.id,p.vendor_id,p.name,p.price,p.stock,p.expiry_date FROM products p INNER JOIN vendors v ON v.id=p.vendor_id WHERE p.id IN ($checkoutPlaceholders) AND p.status='approved' AND p.deleted_at IS NULL AND v.status='approved' AND v.store_open=1 FOR UPDATE");
+            $lockProducts = $pdo->prepare("SELECT p.id,p.vendor_id,p.name,p.price,p.stock,p.expiry_date,p.hsn_code FROM products p INNER JOIN vendors v ON v.id=p.vendor_id WHERE p.id IN ($checkoutPlaceholders) AND p.status='approved' AND p.deleted_at IS NULL AND v.status='approved' AND v.store_open=1 FOR UPDATE");
             $lockProducts->execute($checkoutIds);
             $lockedProducts = [];
             foreach ($lockProducts->fetchAll(PDO::FETCH_ASSOC) as $product) {
@@ -352,6 +355,7 @@ if (($_POST['place_order'] ?? '') === '1') {
                 $item['vendor_id'] = (int)$product['vendor_id'];
                 $item['name'] = $product['name'];
                 $item['price'] = (float)$product['price'];
+                $item['hsn_code'] = $product['hsn_code'] ?? null;
                 $lockedCartItems[] = $item;
                 $lockedSubtotal += $item['price'] * $item['qty'];
             }
@@ -374,14 +378,15 @@ if (($_POST['place_order'] ?? '') === '1') {
                 }
             }
             $deliveryFee = delivery_fee_for_pincode($pincode, max(0, $subtotal - $discountAmount), $pdo);
-            $orderTotal = max(0, $subtotal - $discountAmount + $deliveryFee);
+            $taxAmount = gst_cart_tax_amount($cartItems, $discountAmount);
+            $orderTotal = max(0, $subtotal - $discountAmount + $deliveryFee + $taxAmount);
 
             $orderNumber = 'AE-' . strtoupper(bin2hex(random_bytes(5)));
             $paymentExpiresAt = $payment === 'cashfree' ? date('Y-m-d H:i:s', time() + 900) : null;
             $orderStatus = $payment === 'cashfree' ? 'awaiting_payment' : 'placed';
             $paymentReference = $payment === 'cashfree' ? $orderNumber : null;
             if ($payment === 'cashfree') {
-                $insertOrder = $pdo->prepare('INSERT INTO orders (user_id,order_number,customer_name,mobile,email,address,city,state,buyer_gstin,buyer_business_name,buyer_business_address,pincode,delivery_slot,coupon_id,coupon_code,discount_amount,subtotal,delivery_fee,total,payment_method,payment_reference,payment_expires_at,payment_status,order_status) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)');
+                $insertOrder = $pdo->prepare('INSERT INTO orders (user_id,order_number,customer_name,mobile,email,address,city,state,buyer_gstin,buyer_business_name,buyer_business_address,pincode,delivery_slot,coupon_id,coupon_code,discount_amount,subtotal,delivery_fee,tax_amount,total,payment_method,payment_reference,payment_expires_at,payment_status,order_status) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)');
                 $insertOrder->execute([
                     $user['id'] ?? null,
                     $orderNumber,
@@ -401,6 +406,7 @@ if (($_POST['place_order'] ?? '') === '1') {
                     $discountAmount,
                     $subtotal,
                     $deliveryFee,
+                    $taxAmount,
                     $orderTotal,
                     $payment,
                     $paymentReference,
@@ -409,7 +415,7 @@ if (($_POST['place_order'] ?? '') === '1') {
                     $orderStatus,
                 ]);
             } else {
-                $insertOrder = $pdo->prepare('INSERT INTO orders (user_id,order_number,customer_name,mobile,email,address,city,state,buyer_gstin,buyer_business_name,buyer_business_address,pincode,delivery_slot,coupon_id,coupon_code,discount_amount,subtotal,delivery_fee,total,payment_method,payment_status,order_status) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)');
+                $insertOrder = $pdo->prepare('INSERT INTO orders (user_id,order_number,customer_name,mobile,email,address,city,state,buyer_gstin,buyer_business_name,buyer_business_address,pincode,delivery_slot,coupon_id,coupon_code,discount_amount,subtotal,delivery_fee,tax_amount,total,payment_method,payment_status,order_status) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)');
                 $insertOrder->execute([
                     $user['id'] ?? null,
                     $orderNumber,
@@ -429,6 +435,7 @@ if (($_POST['place_order'] ?? '') === '1') {
                     $discountAmount,
                     $subtotal,
                     $deliveryFee,
+                    $taxAmount,
                     $orderTotal,
                     $payment,
                     'pending',
@@ -637,8 +644,9 @@ if (($_POST['place_order'] ?? '') === '1') {
                     <div><span><?= esc(app_translate('Subtotal')) ?></span><strong>₹<?= number_format($subtotal, 2) ?></strong></div>
                     <?php if ($couponDiscount > 0): ?><div><span><?= esc(app_translate('Discount')) ?> (<?= esc($appliedCouponCode) ?>)</span><strong>-₹<?= number_format($couponDiscount, 2) ?></strong></div><?php endif; ?>
                     <div><span><?= esc(app_translate('Delivery')) ?></span><strong><?= $deliveryFeePreview > 0 ? '₹' . number_format($deliveryFeePreview, 2) : esc(app_translate('Free')) ?></strong></div>
+                    <?php if ($taxPreview > 0): ?><div><span><?= esc(app_translate('GST')) ?></span><strong>₹<?= number_format($taxPreview, 2) ?></strong></div><?php endif; ?>
                     <hr>
-                    <div><span><?= esc(app_translate('Total')) ?></span><strong>₹<?= number_format(max(0, $subtotal - $couponDiscount + $deliveryFeePreview), 2) ?></strong></div>
+                    <div><span><?= esc(app_translate('Total')) ?></span><strong>₹<?= number_format(max(0, $subtotal - $couponDiscount + $deliveryFeePreview + $taxPreview), 2) ?></strong></div>
                     <p class="form-hint"><?= esc(app_translate('Before ordering, please read our')) ?> <a href="<?= esc(app_url('terms')) ?>"><?= esc(app_translate('Terms & Conditions')) ?></a>, <a href="<?= esc(app_url('privacy-policy')) ?>"><?= esc(app_translate('Privacy Policy')) ?></a>, <a href="<?= esc(app_url('cancellation-policy')) ?>"><?= esc(app_translate('Cancellation Policy')) ?></a>, <a href="<?= esc(app_url('return-policy')) ?>"><?= esc(app_translate('Return Policy')) ?></a> <?= esc(app_translate('and')) ?> <a href="<?= esc(app_url('shipping-policy')) ?>"><?= esc(app_translate('Shipping Policy')) ?></a>. <?= esc(app_translate('See the')) ?> <a href="<?= esc(app_url('refund-policy')) ?>"><?= esc(app_translate('Refund Policy')) ?></a> <?= esc(app_translate('for refund details.')) ?></p>
                     <input type="hidden" name="place_order" value="1">
                     <button class="button primary full" type="submit"><?= esc(app_translate('Place order')) ?></button>

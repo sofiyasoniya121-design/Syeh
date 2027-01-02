@@ -8,6 +8,8 @@ Keep database and provider credentials in the hosting environment, never in the 
 
 The site serves generated minified CSS and JavaScript files. With Node.js 22 or newer, run `npm ci` and `npm run build:assets` after changing files under `assets/css` or `assets/js`, then commit the regenerated `.min` files with the sources. CI verifies that generated assets are current.
 
+GST rates are optional and must be supplied through the protected server environment as `GST_TAX_RATES_JSON`, for example `{"1001":5,"1000":18,"999999":0}`. Keys are numeric HSN prefixes and values are GST percentages. No tax is invented if the setting is missing or an HSN is not matched; configured rates are applied to checkout taxable lines after proportional coupon allocation and stored in the order tax snapshot.
+
 Seller courier-rate quotes use Shiprocket's read-only serviceability endpoint only. Configure `SHIPROCKET_API_EMAIL`, `SHIPROCKET_API_PASSWORD`, and `SHIPROCKET_PICKUP_POSTCODE` in the protected server environment, using a Shiprocket API user restricted to the Courier module and a pickup PIN registered in that account. Quotes do not create orders, assign AWBs, request pickup, or charge the Shiprocket wallet. Do not share API credentials in chat or source control.
 
 For an isolated subdomain, set the web-server variable `APP_ENV_FILE` to the environment file path relative to the application root (for example, `.env`). When this override is set, the application does not fall back to the legacy environment file path. Protect the file from web access with the site's server rules.

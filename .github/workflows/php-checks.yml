@@ -79,6 +79,8 @@ jobs:
         run: php tests/HealthCheckTest.php
       - name: Validate Shiprocket serviceability quotes
         run: php tests/ShiprocketServiceabilityTest.php
+      - name: Validate GST tax configuration
+        run: php tests/InvoiceGstTest.php
       - name: Validate minified static assets
         run: php tests/AssetBuildTest.php
       - name: Validate admin two-factor authentication

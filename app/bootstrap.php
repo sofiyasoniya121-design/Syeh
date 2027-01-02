@@ -885,6 +885,7 @@ function app_translate(string $text): string {
         'Estimated delivery' => 'अनुमानित डिलीवरी',
         'Rate unavailable' => 'दर उपलब्ध नहीं',
         'No couriers are available for this shipment.' => 'इस शिपमेंट के लिए कोई कूरियर उपलब्ध नहीं है।',
+        'GST' => 'GST',
         'Enter valid six-digit pickup and delivery PIN codes.' => 'पिकअप और डिलीवरी के मान्य छह अंकों के PIN कोड दर्ज करें।',
         'Package weight must be between 0.01 and 1000 kg.' => 'पार्सल का वजन 0.01 से 1000 किलो के बीच होना चाहिए।',
         'Choose a valid shipment and package weight.' => 'मान्य शिपमेंट और पार्सल का वजन चुनें।',
