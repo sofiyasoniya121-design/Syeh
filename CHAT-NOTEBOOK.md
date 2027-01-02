@@ -2,11 +2,11 @@
 
 ## Session Control
 
-**Last updated:** 2027-01-01 23:20 +05:30
+**Last updated:** 2027-01-02 10:33 +05:30
 **Repository:** `sofiyasoniya121-design/syeh`
 **GitHub account:** `sofiyasoniya121-design`
 **Git branch:** `main`
-**Latest application-code commit:** `60c59eb`
+**Latest application-code commit:** `89553c5`
 **Working rule:** implementation work is phased; database changes and deployment require separate verification and explicit approval.
 
 ## Status Legend
@@ -364,6 +364,8 @@ Features are grouped once by their current status. Phase and subsection labels r
 - ✅ [DONE] **(Phase 1 - Marketplace Operations / Priority 1)** Coupon eligibility checks for active dates, usage limit, minimum order and seller applicability.
 
 - ✅ [DONE] **(Phase 2 - Scale and Personalization)** Global popularity feed uses product view counts on Home and the Shop popular sort.
+
+- ✅ [DONE] **(Phase 0D - Orders, Shipping and GST / Pending/blocked)** HSN-prefix GST configuration is supported through protected `GST_TAX_RATES_JSON` environment settings. Checkout previews and order snapshots apply verified configured rates after coupon allocation and invoice tax breakdown remains CGST/SGST or IGST based on seller/buyer state. Missing configuration or unmatched HSN produces zero local tax; no rates were invented and provider e-invoice/e-way-bill integration remains pending.
 
 ## LOCAL
 
